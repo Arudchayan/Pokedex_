@@ -109,6 +109,7 @@ describe('VirtualPokemonList Pagination', () => {
     );
 
     const grid = screen.getByRole('grid').firstElementChild as HTMLElement;
-    expect(grid.style.gridTemplateColumns).toBe('repeat(2, minmax(0, 1fr))');
+    // jsdom >= 31 serializes the zero length as `0px`; both forms are equivalent CSS.
+    expect(grid.style.gridTemplateColumns).toMatch(/^repeat\(2, minmax\(0(px)?, 1fr\)\)$/);
   });
 });
