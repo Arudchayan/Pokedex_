@@ -60,13 +60,28 @@ test('the production worker separates artwork and reuses current and legacy imag
   await page.reload();
   await decoded(0, `${thumb}1.webp`);
   await expect.poll(() => cached('catalog-thumbnails', `${thumb}1.webp`)).toEqual(['basic', 200]);
+  // No compact sprite or full illustration has been requested for Bulbasaur.
+  expect(await cached('pokeapi-sprites', `${base}1.png`)).toBeUndefined();
+  expect(await cached('pokeapi-artwork', `${art}1.png`)).toBeUndefined();
+  await session.send('Network.clearBrowserCache');
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'List View' }).click();
+  await decoded(0, `${base}1.png`);
+  await expect(images.first()).toHaveJSProperty('naturalWidth', 256);
+  await page.getByRole('button', { name: 'Grid View' }).click();
+  await page.evaluate(() => sessionStorage.setItem('saveData', 'true'));
+  await page.reload();
+  await decoded(0, `${base}1.png`);
+  await expect(images.first()).toHaveJSProperty('naturalWidth', 256);
+  expect(await cached('pokeapi-sprites', `${base}1.png`)).toBeUndefined();
+  await context.setOffline(false);
   await page.evaluate(async (url) => {
     await (await fetch(url)).blob();
   }, `${art}1.png`);
   await expect.poll(() => cached('pokeapi-artwork', `${art}1.png`)).toEqual(['cors', 200]);
   expect(await cached('pokeapi-sprites', `${art}1.png`)).toBeUndefined();
 
-  await page.evaluate(() => sessionStorage.setItem('saveData', 'true'));
+  // Reconnecting should fill the compact cache with the real sprite.
   await page.reload();
   await decoded(0, `${base}1.png`);
   await expect.poll(() => cached('pokeapi-sprites', `${base}1.png`)).toEqual(['cors', 200]);

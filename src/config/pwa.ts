@@ -117,6 +117,21 @@ export const pwaWorkbox = {
           maxEntries: 800,
           maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
         },
+        plugins: [
+          {
+            // A user can switch to List View or Save-Data after going offline.
+            handlerDidError: async ({ request }) => {
+              if (request.destination !== 'image') return;
+              const match = new URL(request.url).pathname.match(
+                /^\/PokeAPI\/sprites\/master\/sprites\/pokemon\/((?:shiny\/)?\d+)\.png$/
+              );
+              if (!match) return;
+              return caches.match(`/sprites/pokemon/official-artwork/v1/${match[1]}.webp`, {
+                cacheName: 'catalog-thumbnails',
+              });
+            },
+          },
+        ],
       },
     },
   ],
