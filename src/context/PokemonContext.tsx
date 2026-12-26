@@ -22,13 +22,15 @@ import type { PokemonListItem, TeamMember } from '../types';
 import { fetchAllPokemons, fetchCatalogSnapshot } from '../services/pokeapiService';
 import { CatalogBackup } from './CatalogBackup';
 
+const snapshotKey = ['catalogSnapshot'] as const;
+
 const usePokemonQuerySync = () => {
   const retryingRef = useRef(false);
   const mountedRef = useRef(true);
 
   // Keep the opt-in copy separate: cached or freshly downloaded live rows always win.
   const backup = useQuery({
-    queryKey: ['catalogSnapshot'],
+    queryKey: snapshotKey,
     queryFn: ({ signal }) => fetchCatalogSnapshot(signal),
     enabled: false,
     networkMode: 'always',
@@ -44,16 +46,19 @@ const usePokemonQuerySync = () => {
   } = useQuery({
     queryKey: ['pokemonList'],
     networkMode: 'always', // IndexedDB is available even when the browser is offline.
-    queryFn: ({ signal, client, queryKey }) =>
-      fetchAllPokemons(
+    queryFn: ({ signal, client, queryKey }) => {
+      // Tools can retry before the snapshot request triggers another render.
+      const snapshot = client.getQueryState(snapshotKey);
+      return fetchAllPokemons(
         signal,
         (cached) => {
           if (!client.getQueryData(queryKey)) {
             client.setQueryData(queryKey, cached, { updatedAt: 1 });
           }
         },
-        Boolean(backup.data)
-      ),
+        snapshot?.fetchStatus === 'fetching' || snapshot?.data !== undefined
+      );
+    },
     staleTime: 24 * 60 * 60 * 1000,
     // fetchAllPokemons already performs the bounded 3-attempt cycle with backoff.
     // React Query must not add another retry chain on top of it, and a terminal

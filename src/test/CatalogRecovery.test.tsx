@@ -169,6 +169,7 @@ it.each(['backup first', 'live first'])(
     );
     await waitFor(() => expect(store.getState().error).toBeTruthy());
     expect(fetchCatalogSnapshot).not.toHaveBeenCalled();
+    expect(vi.mocked(fetchAllPokemons).mock.calls[0][2]).toBe(false);
     fireEvent.click(screen.getByText('Backup'));
     expect(fetchCatalogSnapshot).toHaveBeenCalledOnce();
     if (order === 'backup first') {
@@ -189,6 +190,9 @@ it.each(['backup first', 'live first'])(
     await waitFor(() => expect(ids()).toEqual([2]));
     expect(store.getState().error).toBeNull();
     expect(fetchAllPokemons).toHaveBeenCalledTimes(2);
+    // Other tools can retry the live request before the snapshot has finished downloading.
+    // Both orderings must require the complete catalog before publishing or caching it.
+    expect(vi.mocked(fetchAllPokemons).mock.calls[1][2]).toBe(true);
   }
 );
 
