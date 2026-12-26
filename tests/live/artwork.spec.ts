@@ -6,6 +6,7 @@ test('the production worker separates artwork and reuses current and legacy imag
 }) => {
   const base = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
   const art = `${base}other/official-artwork/`;
+  const thumb = '/sprites/pokemon/official-artwork/v1/';
   const session = await context.newCDPSession(page);
   await session.send('Network.enable');
 
@@ -32,6 +33,15 @@ test('the production worker separates artwork and reuses current and legacy imag
   });
   await page.goto('/');
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  const precached = await page.evaluate(async (path) => {
+    const names = (await caches.keys()).filter((name) => name.includes('precache'));
+    const keys = await Promise.all(names.map(async (name) => (await caches.open(name)).keys()));
+    return keys
+      .flat()
+      .map((request) => new URL(request.url).pathname)
+      .filter((url) => url.startsWith(path) || url === '/index.html');
+  }, thumb);
+  expect(precached).toEqual(['/index.html']);
   const images = page.locator('.dex-art img');
   const decoded = async (index: number, url: string) => {
     const image = images.nth(index);
@@ -48,29 +58,54 @@ test('the production worker separates artwork and reuses current and legacy imag
     );
 
   await page.reload();
-  await decoded(0, `${art}1.png`);
+  await decoded(0, `${thumb}1.webp`);
+  await expect.poll(() => cached('catalog-thumbnails', `${thumb}1.webp`)).toEqual(['basic', 200]);
+  // No compact sprite or full illustration has been requested for Bulbasaur.
+  expect(await cached('pokeapi-sprites', `${base}1.png`)).toBeUndefined();
+  expect(await cached('pokeapi-artwork', `${art}1.png`)).toBeUndefined();
+  await session.send('Network.clearBrowserCache');
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'List View' }).click();
+  await decoded(0, `${base}1.png`);
+  await expect(images.first()).toHaveJSProperty('naturalWidth', 256);
+  await page.getByRole('button', { name: 'Grid View' }).click();
+  await page.evaluate(() => sessionStorage.setItem('saveData', 'true'));
+  await page.reload();
+  await decoded(0, `${base}1.png`);
+  await expect(images.first()).toHaveJSProperty('naturalWidth', 256);
+  expect(await cached('pokeapi-sprites', `${base}1.png`)).toBeUndefined();
+  await context.setOffline(false);
+  await page.evaluate(async (url) => {
+    await (await fetch(url)).blob();
+  }, `${art}1.png`);
   await expect.poll(() => cached('pokeapi-artwork', `${art}1.png`)).toEqual(['cors', 200]);
   expect(await cached('pokeapi-sprites', `${art}1.png`)).toBeUndefined();
 
-  await page.evaluate(() => sessionStorage.setItem('saveData', 'true'));
+  // Reconnecting should fill the compact cache with the real sprite.
   await page.reload();
   await decoded(0, `${base}1.png`);
   await expect.poll(() => cached('pokeapi-sprites', `${base}1.png`)).toEqual(['cors', 200]);
   expect(await cached('pokeapi-artwork', `${base}1.png`)).toBeUndefined();
 
   // Leave only the legacy copies for cards two and three.
-  await page.evaluate(async (art) => {
-    sessionStorage.removeItem('saveData');
-    const cache = await caches.open('pokeapi-artwork');
-    await cache.delete(`${art}2.png`);
-    await cache.delete(`${art}3.png`);
-  }, art);
+  await page.evaluate(
+    async ({ art, thumb }) => {
+      sessionStorage.removeItem('saveData');
+      const cache = await caches.open('pokeapi-artwork');
+      await cache.delete(`${art}2.png`);
+      await cache.delete(`${art}3.png`);
+      const thumbnails = await caches.open('catalog-thumbnails');
+      await thumbnails.delete(`${thumb}2.webp`);
+      await thumbnails.delete(`${thumb}3.webp`);
+    },
+    { art, thumb }
+  );
   await session.send('Network.clearBrowserCache');
   await context.setOffline(true);
   await page.reload();
-  await decoded(0, `${art}1.png`);
+  await decoded(0, `${thumb}1.webp`);
   await decoded(1, `${base}2.png`);
-  await decoded(2, `${art}3.png`);
+  await decoded(2, `${thumb}3.webp`);
   await page.evaluate(() => sessionStorage.setItem('saveData', 'true'));
   await page.reload();
   await decoded(0, `${base}1.png`);

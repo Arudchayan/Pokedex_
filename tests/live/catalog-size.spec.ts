@@ -22,7 +22,7 @@ for (const [width, height, minimumCards] of [
       const transfers = new Map<string, number>();
       const images: string[] = [];
       session.on('Network.requestWillBeSent', ({ requestId, request }) => {
-        if (request.url.includes('/PokeAPI/sprites/master/sprites/pokemon/')) {
+        if (request.url.includes('/sprites/pokemon/')) {
           transfers.set(requestId, 0);
           images.push(request.url);
         }
@@ -59,8 +59,13 @@ for (const [width, height, minimumCards] of [
       expect(layout.fullCards).toBeGreaterThanOrEqual(minimumCards);
       expect(images.length).toBeGreaterThanOrEqual(minimumCards);
       expect(images.length).toBeLessThanOrEqual(width === 390 ? 10 : 16);
+      const desktopBudget = saveData ? 32 : 256;
+      expect(bytes).toBeLessThanOrEqual((width === 390 ? desktopBudget / 2 : desktopBudget) * 1024);
       expect([...transfers.values()].every((size) => size > 0)).toBe(true);
-      for (const url of images) expect(url.includes('/official-artwork/')).toBe(!saveData);
+      for (const url of images) {
+        expect(url.includes('/official-artwork/')).toBe(!saveData);
+        if (!saveData) expect(url).toMatch(/\/v1\/\d+\.webp$/);
+      }
       const decoded = await cards.locator('.dex-art img').evaluateAll(async (images) => {
         const visible = images.filter((image) => {
           const { top, bottom } = image.getBoundingClientRect();

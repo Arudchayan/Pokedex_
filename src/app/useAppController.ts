@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { useLocalStorage } from '../hooks/useLocalStorage';
 import { playUISound, toggleAudio, isAudioEnabled } from '../services/soundService';
 import { usePokemon } from '../context/PokemonContext';
 import { usePokemonStore } from '../store/usePokemonStore';
@@ -68,7 +69,8 @@ export const useAppController = () => {
   const [selectedPokemonId, setSelectedPokemonId] = useState<number | null>(null);
   const [keepNationalOrder, setKeepNationalOrder] = useState(false);
   const [audioEnabled, setAudioEnabled] = useState(isAudioEnabled());
-  const [viewMode, setViewMode] = useState<ViewMode>('grid');
+  const [storedView, setViewMode] = useLocalStorage<ViewMode>('pokedex.catalogView', 'grid');
+  const viewMode: ViewMode = storedView === 'list' ? 'list' : 'grid';
   const [isPaginationEnabled, setIsPaginationEnabled] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
