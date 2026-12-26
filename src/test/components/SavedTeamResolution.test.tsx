@@ -238,7 +238,7 @@ describe('saved team resolution', () => {
     });
   }, 10000);
 
-  it('retains the team name and full library after a quota failure and allows retry', () => {
+  it('retains the team name and full library after a quota failure and allows retry', async () => {
     const savedTeams = Array.from({ length: 50 }, (_, i) => ({
       id: String(i),
       name: `Saved ${i}`,
@@ -263,13 +263,13 @@ describe('saved team resolution', () => {
       throw new DOMException('Full', 'QuotaExceededError');
     });
     fireEvent.click(save);
-    expect(screen.getByRole('alert')).toHaveTextContent(/could not save/i);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not save/i);
     expect(input).toHaveValue('Retry me');
     expect(usePokemonStore.getState().savedTeams).toBe(savedTeams);
     expect(localStorage.getItem('pokedex-storage')).toBe(before);
     spy.mockRestore();
     fireEvent.click(save);
-    expect(input).toHaveValue('');
+    await waitFor(() => expect(input).toHaveValue(''));
     expect(usePokemonStore.getState().savedTeams[0].name).toBe('Retry me');
     expect(screen.queryByText(/could not save/i)).not.toBeInTheDocument();
   });

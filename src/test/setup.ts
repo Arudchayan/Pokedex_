@@ -67,6 +67,10 @@ vi.mock('idb-keyval', () => {
 });
 
 // Mock LocalStorage
+Object.defineProperty(navigator, 'locks', {
+  configurable: true,
+  value: { request: async (_name: string, commit: () => boolean) => commit() },
+});
 const localStorageMock = (() => {
   let store: Record<string, string> = {};
   return {

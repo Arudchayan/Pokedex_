@@ -149,13 +149,6 @@ export const usePokemonStoreEffects = () => {
   // 3. Sync Theme/Accent to DOM
   useEffect(() => {
     const updateDOM = (theme: 'dark' | 'light', accent: AccentColor) => {
-      try {
-        localStorage.setItem('theme', theme);
-        localStorage.setItem('accent', accent);
-      } catch {
-        // Storage can be blocked or full; still apply the preferences in this tab.
-      }
-
       if (theme === 'dark') {
         document.documentElement.classList.add('dark');
       } else {

@@ -4,6 +4,7 @@ import { onlineManager, useQuery } from '@tanstack/react-query';
 import {
   usePokemonStore,
   useStorageConflict,
+  useStorageUnavailable,
   watchStorage,
   STORAGE_CONFLICT_MESSAGE,
   isCyberpunkAccent,
@@ -131,6 +132,7 @@ export const PokemonProvider: React.FC<{ children: ReactNode }> = ({ children })
   usePokemonQuerySync();
   const retryRegional = usePokemonStoreEffects();
   const conflict = useStorageConflict();
+  const unavailable = useStorageUnavailable();
   useLayoutEffect(() => {
     if (!conflict) return;
     const url = new URL(window.location.href);
@@ -152,6 +154,14 @@ export const PokemonProvider: React.FC<{ children: ReactNode }> = ({ children })
   return (
     <>
       {children}
+      {unavailable && !conflict && (
+        <div
+          role="alert"
+          className="fixed bottom-4 left-1/2 z-[10000] w-max max-w-[90vw] -translate-x-1/2 rounded-lg bg-slate-900 px-4 py-3 text-sm text-white"
+        >
+          Browser saving unavailable. Export your data before leaving this tab.
+        </div>
+      )}
       {conflict && (
         <div
           role="alert"
