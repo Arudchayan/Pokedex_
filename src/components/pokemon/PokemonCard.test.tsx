@@ -25,6 +25,31 @@ describe('PokemonCard', () => {
   const onAddToTeam = vi.fn();
   const onToggleFavorite = vi.fn();
 
+  it('uses the small shiny sprite on limited data and falls back if it is unavailable', () => {
+    const base = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
+    const official = `${base}other/official-artwork/shiny/25.png`;
+    renderWithProvider(
+      <PokemonCard
+        pokemon={{ ...mockPokemon, shinyImageUrl: official }}
+        onSelect={onSelect}
+        theme="dark"
+        isShiny
+        reducedData
+      />
+    );
+    const image = screen.getByAltText('pikachu');
+    expect(image).toHaveAttribute('src', `${base}shiny/25.png`);
+    fireEvent.error(image);
+    expect(image).toHaveAttribute('src', official);
+  });
+
+  it('retains a custom image on limited data', () => {
+    renderWithProvider(
+      <PokemonCard pokemon={mockPokemon} onSelect={onSelect} theme="light" reducedData />
+    );
+    expect(screen.getByAltText('pikachu')).toHaveAttribute('src', 'pikachu.png');
+  });
+
   it('only previews shiny artwork for a hovering pointer, including on hybrid devices', () => {
     renderWithProvider(<PokemonCard pokemon={mockPokemon} onSelect={onSelect} theme="light" />);
     const image = screen.getByAltText('pikachu');
