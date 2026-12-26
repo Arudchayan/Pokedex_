@@ -11,21 +11,16 @@ interface EntryHazardAnalysisProps {
 const EntryHazardAnalysis: React.FC<EntryHazardAnalysisProps> = ({ team, theme }) => {
   const analysis = useMemo(() => {
     return team.map((member) => {
-      // 1. Check Immunities (Item/Ability)
-      const item = (member.selectedItem || '').toLowerCase();
-      const abilities = member.selectedAbility
-        ? [abilityKey(member.selectedAbility)]
-        : (member.abilities ?? []).map(abilityKey);
-
-      const hasHeavyDutyBoots = item === 'heavy-duty boots';
-      const hasMagicGuard = abilities.includes('magic-guard');
-      const hasLevitate = abilities.includes('levitate');
-      const hasAirBalloon = item === 'air balloon';
-      const hasClearBody = abilities.includes('clear-body');
-      const hasWhiteSmoke = abilities.includes('white-smoke');
+      // Use the editor's default when no explicit choice is stored.
+      const ability = abilityKey(member.selectedAbility || member.abilities?.[0] || '');
+      const item =
+        ability === 'klutz' ? '' : (member.selectedItem ?? '').toLowerCase().replace(/[-\s]/g, '');
+      const hasHeavyDutyBoots = item === 'heavydutyboots';
+      const hasMagicGuard = ability === 'magic-guard';
 
       const isFlying = member.types.some((t) => t.toLowerCase() === 'flying');
-      const isGrounded = !isFlying && !hasLevitate && !hasAirBalloon;
+      const isGrounded =
+        item === 'ironball' || (!isFlying && ability !== 'levitate' && item !== 'airballoon');
 
       const isPoison = member.types.some((t) => t.toLowerCase() === 'poison');
       const isSteel = member.types.some((t) => t.toLowerCase() === 'steel');
@@ -54,35 +49,33 @@ const EntryHazardAnalysis: React.FC<EntryHazardAnalysisProps> = ({ team, theme }
         spikesStatus = 'Immune';
       }
 
-      // --- Toxic Spikes ---
-      // Grounded pokemon are poisoned.
-      // Immune if: Not grounded OR Poison OR Steel OR Heavy-Duty Boots OR Magic Guard (immune to damage but maybe gets status? No, Magic Guard prevents status damage but not status itself? Actually Magic Guard prevents hazard damage).
-      // Toxic Spikes poisons the pokemon upon entry.
-      // Poison types (grounded) remove them.
+      // Grounded Poison types remove Toxic Spikes even through Heavy-Duty Boots.
       let toxicSpikesStatus = 'Susceptible';
-      if (hasHeavyDutyBoots || !isGrounded || isSteel) {
-        toxicSpikesStatus = 'Immune';
-      } else if (isPoison && isGrounded) {
+      if (isPoison && isGrounded) {
         toxicSpikesStatus = 'Absorbs';
-      } else if (hasMagicGuard) {
-        // Magic Guard prevents poison *damage*, but they still get poisoned?
-        // In Showdown, Magic Guard prevents taking damage from hazards, but Toxic Spikes applies status.
-        // However, for simplicity, usually listed as Immune to the *hazard effect* which is damage over time?
-        // Actually, Toxic Spikes applies Poison/Badly Poison status. Magic Guard users don't take poison damage.
-        // So functionally immune.
+      } else if (
+        hasHeavyDutyBoots ||
+        !isGrounded ||
+        isSteel ||
+        ['immunity', 'comatose', 'purifying-salt', 'pastel-veil'].includes(ability)
+      ) {
         toxicSpikesStatus = 'Immune';
-        // Technically they get the status, but take no damage.
+      } else if (hasMagicGuard) {
+        toxicSpikesStatus = 'Poisoned, no damage';
       }
 
-      // --- Sticky Web ---
-      // Lowers speed by 1 stage if grounded.
-      // Immune if: Not grounded OR Heavy-Duty Boots OR Clear Body/White Smoke/Full Metal Body?
-      // Actually Clear Body prevents stat drops.
-      let stickyWebStatus = 'Susceptible';
-      if (hasHeavyDutyBoots || !isGrounded || hasClearBody || hasWhiteSmoke) {
+      let stickyWebStatus = '-1 Speed';
+      if (hasHeavyDutyBoots || !isGrounded) {
         stickyWebStatus = 'Immune';
-      } else {
-        stickyWebStatus = '-1 Speed';
+      } else if (ability === 'contrary') {
+        stickyWebStatus = '+1 Speed';
+      } else if (
+        item === 'clearamulet' ||
+        ['clear-body', 'white-smoke', 'full-metal-body', 'mirror-armor'].includes(ability)
+      ) {
+        stickyWebStatus = 'Immune';
+      } else if (ability === 'simple') {
+        stickyWebStatus = '-2 Speed';
       }
 
       return {
@@ -222,6 +215,10 @@ const EntryHazardAnalysis: React.FC<EntryHazardAnalysisProps> = ({ team, theme }
             ))}
           </tbody>
         </table>
+        <p className="sticky left-0 text-xs text-[var(--guide-muted)] p-3">
+          Modern switch-in estimates use the selected ability or the first listed one. Field
+          effects, existing status and reactions after entry are excluded.
+        </p>
       </div>
       <p className="analysis-note">
         Scroll across for all four hazards. Estimates include types, items and abilities.
