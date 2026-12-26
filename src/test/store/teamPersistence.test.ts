@@ -29,6 +29,7 @@ const edits = {
 };
 
 describe('team link hydration and migration', () => {
+  const canExit = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
   beforeEach(async () => {
     store.setState({ ...store.getInitialState(), team: [], teamCustomizations: {} });
     localStorage.clear();
@@ -393,7 +394,6 @@ describe('team link hydration and migration', () => {
       },
     });
     const tab = store.getState();
-    const canExit = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
     const save = tab.saveTeamEntry({ id: 'a', name: 'A', team: list, updatedAt: 1 });
     expect(canExit()).toBe(false);
     tab.setTeam(list);
@@ -436,6 +436,23 @@ describe('team link hydration and migration', () => {
     expect(useStorageConflict.getState()).toBe(true);
     expect(localStorage.getItem('pokedex-storage')).toBe(remote);
     expect(localStorage.getItem('pokedex_favorites')).toBeNull();
+    expect(canExit()).toBe(false);
+    localStorage.removeItem('pokedex-storage');
+    vi.unstubAllGlobals();
+    store.getState().toggleFavorite(25);
+    await waitFor(() => expect(canExit()).toBe(true));
+    expect(JSON.parse(localStorage.getItem('pokedex-storage')!).state.favorites).toEqual([1, 25]);
+  });
+
+  it('protects edits after a rejected lock until the edit is reverted', async () => {
+    const request = vi.fn().mockRejectedValue(new Error('Lock unavailable'));
+    vi.stubGlobal('navigator', { locks: { request } });
+    store.getState().toggleFavorite(25);
+    await waitFor(() => expect(useStorageUnavailable.getState()).toBe(true));
+    expect(canExit()).toBe(false);
+    store.getState().toggleFavorite(25);
+    expect(canExit()).toBe(true);
+    expect(request).toHaveBeenCalledOnce();
   });
 
   it('accepts unchanged edits only for a present member with current storage', () => {

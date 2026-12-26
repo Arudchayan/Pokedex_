@@ -291,15 +291,39 @@ function serialize(state: PokemonState) {
 }
 
 const pendingWrites = createStore<number>(() => 0);
+// Implicit edits are already visible in memory when the lock request starts.
+// Settling that request does not mean the edit reached storage.
+let unsavedEdits = false;
+export const useExitWarning = create<boolean>(() => false);
+
+function updateExitWarning(dirty = unsavedEdits) {
+  unsavedEdits = dirty;
+  useExitWarning.setState(dirty || pendingWrites.getState() > 0);
+}
+
 function warnBeforeExit(event: BeforeUnloadEvent) {
   event.preventDefault();
   event.returnValue = true;
 }
 
-pendingWrites.subscribe((count, previous) => {
-  if (!previous) window.addEventListener('beforeunload', warnBeforeExit);
-  if (!count) window.removeEventListener('beforeunload', warnBeforeExit);
+pendingWrites.subscribe(() => updateExitWarning());
+useExitWarning.subscribe((warn) => {
+  if (warn) window.addEventListener('beforeunload', warnBeforeExit);
+  else window.removeEventListener('beforeunload', warnBeforeExit);
 });
+
+export function reloadLatestData() {
+  if (useExitWarning.getState()) {
+    if (!window.confirm('Discard unsaved changes in this tab and reload the latest saved data?'))
+      return;
+    // Avoid a second prompt, but restore protection if navigation is cancelled.
+    window.removeEventListener('beforeunload', warnBeforeExit);
+    window.setTimeout(() => {
+      if (useExitWarning.getState()) window.addEventListener('beforeunload', warnBeforeExit);
+    }, 0);
+  }
+  window.location.reload();
+}
 
 // A queued snapshot may be superseded by another edit. Only consume an incoming
 // link once the current state, including any such edit, has reached storage.
@@ -387,6 +411,7 @@ function writeSnapshot(value: string) {
   localStorage.setItem(STORAGE_KEY, value);
   preserveBaseline = false;
   baseline = lastSnapshot = value;
+  updateExitWarning(false);
   useStorageUnavailable.setState(false);
   // Update legacy mirrors only after the authoritative record succeeds.
   try {
@@ -729,6 +754,7 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
         storage: {
           getItem: (key) => {
             hydration++;
+            updateExitWarning(false);
             preserveBaseline = false;
             baseline = null;
             lastSnapshot = undefined;
@@ -751,6 +777,7 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
             const value = JSON.stringify(record);
             // A newer edit, revert or explicit commit supersedes queued snapshots.
             const pending = ++revision;
+            if (!useStorageRecovery.getState()) updateExitWarning(value !== lastSnapshot);
             if (value === lastSnapshot) return;
             return withStorageLock(() => pending === revision && writeSnapshot(value));
           },
