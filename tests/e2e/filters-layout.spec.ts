@@ -74,6 +74,12 @@ test('a first visit supports number lookup, favorites and recovery without a tou
   await mockCatalogQuery(page);
   await page.goto('/');
   const search = page.locator('#main-search');
+  const team = page.getByRole('banner').getByRole('button', { name: /^Team: 0\/6/ });
+  await expect(team).toBeVisible();
+  await team.click();
+  await expect(page.getByRole('dialog', { name: 'Team Builder' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(team).toBeFocused();
   const favorites = page.getByRole('button', { name: 'Show favorites only' });
   await expect(favorites).toHaveAccessibleName(/^Favorites 0 /);
   const results = page.getByRole('region', { name: 'Pokemon results' });
@@ -163,7 +169,7 @@ async function expectReadableCard(page: Page, card: Locator) {
   expect(box.width).toBeGreaterThanOrEqual(MIN_READABLE_CARD_WIDTH);
 }
 
-/** The floating team button must never cover the filter controls. */
+/** The team shortcut must never cover the filter controls. */
 async function expectTeamFabClearsFilters(page: Page, filterPanel: Locator) {
   const fab = page.locator('button[aria-label^="Team:"]:visible').first();
   if ((await fab.count()) === 0) return;
@@ -179,7 +185,7 @@ async function expectTeamFabClearsFilters(page: Page, filterPanel: Locator) {
     fabBox.x + fabBox.width > panelBox.x &&
     fabBox.y < panelBox.y + panelBox.height &&
     fabBox.y + fabBox.height > panelBox.y;
-  expect(overlaps, 'team FAB should not cover the filter panel').toBe(false);
+  expect(overlaps, 'team shortcut should not cover the filter panel').toBe(false);
 }
 
 test.describe('expanded filters keep results visible on tablet widths', () => {
@@ -309,6 +315,23 @@ test('desktop layout at 1440 still stacks filters above results', async ({ page 
   if (!filterBox || !resultsBox) return;
   expect(resultsBox.y).toBeGreaterThanOrEqual(filterBox.y + filterBox.height);
   await expectTopWithinViewport(page, page.locator('[aria-label^="View details for"]').first());
+  const rows = page.getByRole('grid', { name: 'Pokemon list' }).getByRole('row');
+  await expect(rows).toHaveCount(2);
+  for (const row of await rows.all()) {
+    await expect(row.getByRole('gridcell')).toHaveCount(4);
+    await expect(row).toBeInViewport({ ratio: 1 });
+  }
+  await page.getByRole('button', { name: 'Show favorites only' }).focus();
+  for (const name of [
+    'Infinite Scroll',
+    'Pagination',
+    'Grid View',
+    'List View',
+    'Number (Pokedex #)',
+  ]) {
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name, exact: true })).toBeFocused();
+  }
   await expectNoHorizontalOverflow(page);
   await testInfo.attach('filters-layout-1440x900', {
     body: await page.screenshot(),

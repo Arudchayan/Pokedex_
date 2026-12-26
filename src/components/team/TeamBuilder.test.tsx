@@ -65,7 +65,7 @@ describe('TeamBuilder', () => {
         screen.getByRole('button', { name: `Add a Pokémon to slot ${i} of 6` })
       ).toHaveTextContent(`Slot ${i}`);
     }
-    expect(screen.getByRole('button', { name: 'Show saved teams' })).toHaveTextContent('Save');
+    expect(screen.getByRole('button', { name: 'Save or load a team' })).toHaveTextContent('Save');
     expect(screen.getByTitle('Undo')).toBeDisabled();
     expect(screen.getByTitle('Export Team')).toHaveTextContent('Export');
   });

@@ -15,9 +15,10 @@ const TeamBuilder = lazy(() => import('../components/team/TeamBuilder'));
 
 type Props = {
   controller: AppController;
+  teamAnchor?: HTMLSpanElement | null;
 };
 
-export default function AppMain({ controller }: Props) {
+export default function AppMain({ controller, teamAnchor }: Props) {
   const {
     theme,
     isCyberpunk,
@@ -721,8 +722,9 @@ export default function AppMain({ controller }: Props) {
           </Suspense>
         </div>
 
-        {/* Mobile team builder - FAB + bottom sheet */}
+        {/* Keep the team shortcut in the sticky header, clear of card actions. */}
         <MobileTeamSheet
+          triggerContainer={teamAnchor}
           team={teamPokemon}
           onRemove={handleRemoveFromTeam}
           onClear={handleClearTeam}

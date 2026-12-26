@@ -19,9 +19,10 @@ import { getFocusRingClassName } from '../../utils/focusRing';
 
 interface AppHeaderProps {
   onRandomPokemon: () => void;
+  teamAnchorRef?: React.Ref<HTMLSpanElement>;
 }
 
-const AppHeader: React.FC<AppHeaderProps> = memo(({ onRandomPokemon }) => {
+const AppHeader: React.FC<AppHeaderProps> = memo(({ onRandomPokemon, teamAnchorRef }) => {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [audioEnabled, setAudioEnabled] = useState(isAudioEnabled());
   const menuId = useId();
@@ -218,6 +219,7 @@ const AppHeader: React.FC<AppHeaderProps> = memo(({ onRandomPokemon }) => {
           </div>
         </div>
         <div className="guide-nav flex">
+          <span ref={teamAnchorRef} className="lg:hidden" />
           {/* Mobile drawer toggle - visible below md */}
           <button
             type="button"

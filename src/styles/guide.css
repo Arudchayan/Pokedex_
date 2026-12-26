@@ -179,6 +179,24 @@ body,
 .guide-random:hover {
   border-color: currentColor;
 }
+.guide-nav .guide-team-trigger {
+  height: 42px;
+  color: var(--guide-accent);
+  background-color: var(--guide-active);
+}
+@media (min-width: 768px) and (max-width: 879px) {
+  .guide-header-inner {
+    gap: 10px;
+  }
+  .guide-nav .guide-team-trigger {
+    padding-inline: 8px;
+    gap: 4px;
+  }
+  .guide-search input:placeholder-shown {
+    padding-right: 8px;
+    font-size: 0.85rem;
+  }
+}
 .guide-nav [role='menu'] {
   background-color: var(--guide-panel);
   border-color: var(--guide-line);

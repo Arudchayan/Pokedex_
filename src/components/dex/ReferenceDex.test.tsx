@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest';
 import AbilityDex from './AbilityDex';
 import ItemDex from './ItemDex';
 import MoveDex from './MoveDex';
+import * as api from '../../services/pokeapiService';
 
 const entries = Array.from({ length: 123 }, (_, index) => {
   const name = `entry-${index + 1}`;
@@ -22,6 +23,32 @@ const entries = Array.from({ length: 123 }, (_, index) => {
     accuracy: 90,
     damageClass: 'physical',
   };
+});
+
+it('retains the search when an item request fails and is retried', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const request = vi.spyOn(api, 'fetchItemDex').mockRejectedValueOnce(new Error('Offline'));
+  try {
+    const user = userEvent.setup();
+    render(
+      <QueryClientProvider client={client}>
+        <ItemDex onClose={vi.fn()} />
+      </QueryClientProvider>
+    );
+    const input = screen.getByLabelText('Search items');
+    await user.type(input, 'entry-123');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Unable to load items');
+    request.mockResolvedValueOnce(entries);
+    await user.click(within(alert).getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('entry 123')).toBeVisible();
+    expect(input).toHaveValue('entry-123');
+    expect(screen.getByRole('status')).toHaveTextContent('1–1 of 1 items');
+    expect(request).toHaveBeenCalledTimes(2);
+  } finally {
+    request.mockRestore();
+    client.clear();
+  }
 });
 
 it.each([

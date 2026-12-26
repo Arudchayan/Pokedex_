@@ -215,10 +215,10 @@ const PokemonCard: React.FC<PokemonCardProps> = ({
                 title={compareLabel}
                 aria-label={
                   isInComparison
-                    ? `${name} is in comparison`
+                    ? `Added ${name} to comparison`
                     : comparisonIsFull
                       ? compareLabel
-                      : `Add ${name} to comparison`
+                      : `Compare ${name}`
                 }
                 disabled={isInComparison || comparisonIsFull}
                 aria-pressed={!!isInComparison}

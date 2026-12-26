@@ -82,7 +82,7 @@ export default function TeamBuilderActions(props: TeamBuilderActionsProps) {
         <button
           type="button"
           title="Saved Teams"
-          aria-label="Show saved teams"
+          aria-label="Save or load a team"
           onClick={props.onShowSavedTeams}
         >
           <Icon name="save" />
@@ -112,7 +112,7 @@ export default function TeamBuilderActions(props: TeamBuilderActionsProps) {
         <button
           type="button"
           title="Randomize Team"
-          aria-label="Randomize team"
+          aria-label="Random team members for empty slots"
           disabled={!props.hasFilteredPokemon}
           onClick={props.onRandomize}
         >
@@ -144,7 +144,7 @@ export default function TeamBuilderActions(props: TeamBuilderActionsProps) {
         <button
           type="button"
           title="Toggle Analytics"
-          aria-label="Toggle team analytics"
+          aria-label="Team analysis"
           aria-pressed={props.showAnalytics}
           onClick={props.onShowAnalytics}
         >
