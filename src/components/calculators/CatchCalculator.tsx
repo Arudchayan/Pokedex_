@@ -92,7 +92,7 @@ const CatchCalculator: React.FC<CatchCalculatorProps> = ({ onClose, initialPokem
     const isMaster = selectedBall === 'MASTER_BALL';
 
     return calculateCatchProbability({
-      captureRate: pokemon.captureRate || 45, // Default to 45 if missing
+      captureRate: pokemon.captureRate ?? 45,
       ballMultiplier,
       statusMultiplier,
       hpPercent,
@@ -182,7 +182,9 @@ const CatchCalculator: React.FC<CatchCalculatorProps> = ({ onClose, initialPokem
                 />
                 <div className="flex-1">
                   <h3 className="font-bold capitalize">{pokemon.name}</h3>
-                  <p className="text-sm text-slate-500">Base Capture Rate: {pokemon.captureRate}</p>
+                  <p className="text-sm text-slate-500">
+                    Base Capture Rate: {pokemon.captureRate ?? '45 (assumed)'}
+                  </p>
                 </div>
                 <button
                   onClick={() => {
@@ -246,10 +248,33 @@ const CatchCalculator: React.FC<CatchCalculatorProps> = ({ onClose, initialPokem
                 >
                   {Object.entries(BALL_TYPES).map(([key, value]) => (
                     <option key={key} value={key}>
-                      {value.name} (x{value.multiplier})
+                      {value.name} (
+                      {key === 'MASTER_BALL'
+                        ? 'Guaranteed'
+                        : `x${Number(getBallMultiplier(key, pokemon.types, isNight, turn).toFixed(2))}`}
+                      )
                     </option>
                   ))}
                 </select>
+                {selectedBall === 'TIMER_BALL' && (
+                  <label className="mt-3 block text-sm">
+                    Completed turns
+                    <select
+                      className={`mt-1 w-full rounded-lg border p-3 ${formFieldClasses(theme)}`}
+                      value={turn - 1}
+                      onChange={(e) => setTurn(Number(e.target.value) + 1)}
+                    >
+                      {Array.from({ length: 11 }, (_, count) => (
+                        <option key={count} value={count}>
+                          {count === 10 ? '10+' : count}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="text-xs">
+                      Start at 0 on the first turn. The bonus reaches 4× after 10 turns.
+                    </span>
+                  </label>
+                )}
               </div>
 
               {/* Status Selector */}
@@ -310,7 +335,12 @@ const CatchCalculator: React.FC<CatchCalculatorProps> = ({ onClose, initialPokem
               </div>
 
               {/* Contextual Tips */}
-              <div className="mt-8 w-full space-y-3">
+              <div className="relative mt-8 w-full space-y-3">
+                <p className="text-xs">
+                  Linear estimate (modified catch rate ÷ 255) for ordinary wild encounters with Gen
+                  VII ball bonuses. Excludes Ultra Beasts, raids, shake checks and critical
+                  captures.
+                </p>
                 {selectedBall === 'NET_BALL' &&
                   !pokemon.types.includes('water') &&
                   !pokemon.types.includes('bug') && (

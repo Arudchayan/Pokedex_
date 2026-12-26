@@ -2,16 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchAllPokemons, fetchAllMoves, fetchAllItems } from './pokeapiService';
 
 describe('pokeapiService fresh data validation', () => {
-  let consoleWarnSpy: any;
-
   beforeEach(() => {
     localStorage.clear();
     vi.restoreAllMocks();
-    // Mock console.warn to avoid noise and check calls
-    consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
 
-  it('fetchAllPokemons: filters out invalid entries from API', async () => {
+  it('fetchAllPokemons: rejects a mixed response instead of accepting a partial catalog', async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -33,10 +29,7 @@ describe('pokeapiService fresh data validation', () => {
       }),
     } as any);
 
-    const pokemons = await fetchAllPokemons();
-    expect(pokemons).toHaveLength(1);
-    expect(pokemons[0].id).toBe(1);
-    expect(consoleWarnSpy).toHaveBeenCalledTimes(3);
+    await expect(fetchAllPokemons()).rejects.toThrow(/invalid/i);
   });
 
   it('fetchAllMoves: filters out invalid entries from API', async () => {
