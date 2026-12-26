@@ -49,7 +49,7 @@ export interface ShinyMethod {
   id: string;
   name: string;
   odds: number;
-  /** Gen 9 shiny rolls out of 4096 before modifiers. Defaults to the base roll. */
+  /** Independent Gen 9 rolls before modifiers, each with a 1/4096 chance. */
   rolls?: number;
   charmOdds?: number;
   note?: string;
@@ -136,10 +136,10 @@ export const SHINY_METHODS: Record<GenerationKey, ShinyMethod[]> = {
     { id: 'dynamax_adventures', name: 'Dynamax Adventures', odds: 1 / 300, charmOdds: 1 / 100 },
   ],
   gen9: [
-    { id: 'random', name: 'Random Encounters', odds: 1 / 4096, rolls: 1 },
+    { id: 'random', name: 'Random Encounters', odds: oneOrMore(1), rolls: 1 },
     // Masuda eggs get six rolls; Sparkling Power only affects wild encounters.
-    { id: 'masuda', name: 'Masuda Method', odds: 1 / 683, rolls: 6 },
-    { id: 'outbreak', name: 'Mass Outbreak (60+ KOs)', odds: 1 / 1365, rolls: 3 },
+    { id: 'masuda', name: 'Masuda Method', odds: oneOrMore(6), rolls: 6 },
+    { id: 'outbreak', name: 'Mass Outbreak (60+ KOs)', odds: oneOrMore(3), rolls: 3 },
   ],
 };
 
@@ -168,15 +168,12 @@ export function calculateShinyOdds(
   const id = method.id;
   const charmActive = hasCharm && isShinyCharmAvailable(gen);
 
-  // --- Gen 9: rolls out of 4096 ---
-  // Base 1 roll, the Shiny Charm adds 2, and Sparkling Power adds one roll
-  // per level. Masuda eggs start at 6 rolls and ignore Sparkling Power
-  // because it only applies to wild encounters.
+  // Gen 9: the Charm adds two rolls. Sparkling Power adds one per level for wild encounters.
   if (gen === 'gen9') {
     const methodRolls = method.rolls ?? 1;
     const sparklingRolls = id === 'masuda' ? 0 : SPARKLING_POWER_ROLLS[sparklingPower];
     const totalRolls = methodRolls + (charmActive ? 2 : 0) + sparklingRolls;
-    const odds = totalRolls / 4096;
+    const odds = oneOrMore(totalRolls);
     return { odds, text: `1 in ${Math.round(1 / odds)}` };
   }
 

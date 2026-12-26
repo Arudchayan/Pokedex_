@@ -254,7 +254,7 @@ const ShinyOddsCalculator: React.FC<ShinyOddsCalculatorProps> = ({ onClose }) =>
           <p className="mt-2 text-xs">
             Rounded estimates for eligible encounters only. Shiny locks and special events are
             excluded.
-            {['gen4', 'gen5', 'gen9'].includes(generation) &&
+            {['gen4', 'gen5'].includes(generation) &&
               activeMethod !== 'radar' &&
               ' Multiple rolls use a linear approximation.'}
           </p>
