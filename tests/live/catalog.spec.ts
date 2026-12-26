@@ -1,5 +1,60 @@
 import { expect, test } from '@playwright/test';
 
+test('an offline upgrade retains the old catalog and refreshes ability order on reconnect', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('.guide-total')).toContainText('1,025');
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  const readOrder = () =>
+    page.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const open = indexedDB.open('keyval-store');
+        open.onsuccess = () => resolve(open.result);
+        open.onerror = () => reject(open.error);
+      });
+      const rows = db.transaction('keyval').objectStore('keyval').get('pokedex_master_list_v3');
+      db.close();
+      return new Promise<string | undefined>((resolve, reject) => {
+        rows.onerror = () => reject(rows.error);
+        rows.onsuccess = () =>
+          resolve(rows.result?.find((p: { id: number }) => p.id === 437)?.abilities[0]);
+      });
+    });
+  await expect.poll(readOrder).toBe('levitate');
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('keyval-store');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction('keyval', 'readwrite');
+          const store = tx.objectStore('keyval');
+          const rows = store.get('pokedex_master_list_v3');
+          rows.onsuccess = () => {
+            const bronzong = rows.result.find((p: { id: number }) => p.id === 437);
+            bronzong.abilities = bronzong.abilitiesLower = ['heatproof', 'levitate', 'heavy-metal'];
+            store.put(rows.result, 'pokedex_master_list_v2');
+            store.put(Date.now(), 'pokedex_master_list_timestamp');
+            store.delete('pokedex_master_list_v3');
+            store.delete('pokedex_master_list_v3_timestamp');
+          };
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(tx.error);
+          db.close();
+        };
+      })
+  );
+  await context.setOffline(true);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.locator('.guide-total')).toContainText('1,025');
+  expect(await readOrder()).toBeUndefined();
+  await context.setOffline(false);
+  await expect.poll(readOrder, { timeout: 30_000 }).toBe('levitate');
+});
+
 test('a cold offline launch retains the catalog and refreshes on reconnect', async ({
   page,
   context,
@@ -61,8 +116,8 @@ test('a cold offline launch retains the catalog and refreshes on reconnect', asy
         const db = open.result;
         const transaction = db.transaction('keyval', 'readwrite');
         const store = transaction.objectStore('keyval');
-        const rows = store.get('pokedex_master_list_v2');
-        store.put(1, 'pokedex_master_list_timestamp');
+        const rows = store.get('pokedex_master_list_v3');
+        store.put(1, 'pokedex_master_list_v3_timestamp');
         transaction.oncomplete = () => {
           db.close();
           resolve(rows.result?.length);
