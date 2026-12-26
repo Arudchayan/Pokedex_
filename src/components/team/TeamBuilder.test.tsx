@@ -57,6 +57,19 @@ describe('TeamBuilder', () => {
     onReorderTeam,
   };
 
+  it('shows six numbered slot buttons and the main actions before adding members', () => {
+    renderWithProvider(<TeamBuilder {...defaultProps} team={[]} canUndo={false} />);
+    expect(screen.getByText('0/6')).toBeVisible();
+    for (let i = 1; i <= 6; i++) {
+      expect(
+        screen.getByRole('button', { name: `Add a Pokémon to slot ${i} of 6` })
+      ).toHaveTextContent(`Slot ${i}`);
+    }
+    expect(screen.getByRole('button', { name: 'Show saved teams' })).toHaveTextContent('Save');
+    expect(screen.getByTitle('Undo')).toBeDisabled();
+    expect(screen.getByTitle('Export Team')).toHaveTextContent('Export');
+  });
+
   it('renders current team members', () => {
     renderWithProvider(<TeamBuilder {...defaultProps} />);
 

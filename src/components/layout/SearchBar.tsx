@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { MAX_INPUT_LENGTH } from '../../utils/securityUtils';
 
+const editingSelector =
+  'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"]';
+
 interface SearchBarProps {
   value: string;
   onChange: (value: string) => void;
@@ -28,14 +31,21 @@ const SearchBar: React.FC<SearchBarProps> = ({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const activeElement = document.activeElement as HTMLElement;
-      const isInputActive =
-        activeElement &&
-        (activeElement.tagName === 'INPUT' ||
-          activeElement.tagName === 'TEXTAREA' ||
-          activeElement.isContentEditable);
-
-      if (e.key === '/' && !isInputActive) {
+      if (
+        e.key === '/' &&
+        !e.shiftKey &&
+        !e.repeat &&
+        !e.isComposing &&
+        !e.defaultPrevented &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !(e.target instanceof Element && e.target.closest(editingSelector)) &&
+        !document.activeElement?.closest(editingSelector) &&
+        !document.querySelector(
+          'dialog[open], :is([role="dialog"], [role="alertdialog"]):not([aria-hidden="true"], [hidden])'
+        )
+      ) {
         e.preventDefault();
         inputRef.current?.focus();
       }
@@ -43,7 +53,7 @@ const SearchBar: React.FC<SearchBarProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [inputRef]);
 
   // Sync local state if prop changes externally (e.g. clear filters)
   useEffect(() => {
@@ -55,7 +65,7 @@ const SearchBar: React.FC<SearchBarProps> = ({
       if (localValue !== value) {
         onChange(localValue);
       }
-    }, 300); // 300ms debounce
+    }, 100);
 
     return () => {
       clearTimeout(handler);
@@ -105,7 +115,13 @@ const SearchBar: React.FC<SearchBarProps> = ({
         value={localValue}
         onChange={handleChange}
         maxLength={MAX_INPUT_LENGTH}
-        placeholder={isCyberpunk ? `${placeholder} [/]` : `${placeholder} (Press /)`}
+        placeholder={
+          id === 'main-search'
+            ? placeholder
+            : isCyberpunk
+              ? `${placeholder} [/]`
+              : `${placeholder} (Press /)`
+        }
         aria-label={placeholder}
         className={`block w-full rounded-md border py-2 pl-10 pr-10 transition focus:outline-none focus:ring-2 ${
           isCyberpunk
@@ -115,6 +131,11 @@ const SearchBar: React.FC<SearchBarProps> = ({
               : 'border-slate-300 bg-white text-slate-900 placeholder-slate-400 focus:ring-primary-500 focus:border-primary-500'
         }`}
       />
+      {!localValue && id === 'main-search' && (
+        <kbd aria-hidden="true" className="guide-key">
+          /
+        </kbd>
+      )}
       {localValue && (
         <button
           type="button"

@@ -1,5 +1,6 @@
 import { useState, useEffect, useId, useRef, Suspense, lazy, useCallback, useMemo } from 'react';
 import ReactDOM from 'react-dom';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import FilterControls from '../components/layout/FilterControls';
 import { PokemonGridSkeleton } from '../components/base/SkeletonComposites';
 import SortingControls from '../components/layout/SortingControls';
@@ -7,6 +8,7 @@ import VirtualPokemonList from '../components/pokemon/VirtualPokemonList';
 import MobileTeamSheet from '../components/team/MobileTeamSheet';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useMediaQuery } from '../hooks/useMediaQuery';
+import { usePokemonStore } from '../store/usePokemonStore';
 import type { AppController } from './useAppController';
 
 const TeamBuilder = lazy(() => import('../components/team/TeamBuilder'));
@@ -37,6 +39,8 @@ export default function AppMain({ controller }: Props) {
     teamIds,
     teamIsFull,
     favorites,
+    favoritesOnly,
+    setFavoritesOnly,
     comparisonList,
     MAX_COMPARISON,
     TEAM_CAPACITY,
@@ -55,6 +59,7 @@ export default function AppMain({ controller }: Props) {
     handleGenerationChange,
     handleTypeToggle,
     handleFlavorTextChange,
+    handleSearchChange,
     handleClearFilters,
     handleAddToTeam,
     handleRemoveFromTeam,
@@ -74,7 +79,34 @@ export default function AppMain({ controller }: Props) {
   const fullBuilderHeadingRef = useRef<HTMLHeadingElement>(null);
   const fullBuilderTitleId = useId();
   const mobileFiltersPanelId = `mobile-filters-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  // Reset a paged view for a new query, but keep the page when a star is removed.
+  const pageQuery = usePokemonStore((s) =>
+    isPaginationEnabled
+      ? JSON.stringify([
+          favoritesOnly,
+          s.searchTerm,
+          s.selectedGeneration,
+          s.selectedTypes,
+          s.flavorTextSearch,
+          s.minStats,
+          s.selectedAbility,
+          s.isMonoType,
+          s.minBST,
+          s.sortBy,
+          s.sortOrder,
+          s.selectedPokedex,
+        ])
+      : 'infinite'
+  );
+  const advancedCount = usePokemonStore(
+    (s) =>
+      Object.keys(s.minStats).length +
+      Number(Boolean(s.selectedAbility)) +
+      Number(s.isMonoType) +
+      Number(s.minBST > 0)
+  );
   const mobileFilterCount =
+    advancedCount +
     selectedTypes.length +
     (selectedGeneration !== 'all' ? 1 : 0) +
     (flavorTextSearch.trim() ? 1 : 0);
@@ -94,14 +126,7 @@ export default function AppMain({ controller }: Props) {
     if (isDesktop) setMobileFullBuilderOpen(false);
   }, [isDesktop]);
 
-  useEffect(() => {
-    if (!mobileFullBuilderOpen) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [mobileFullBuilderOpen]);
+  useBodyScrollLock(mobileFullBuilderOpen);
 
   const handleTeamSelect = useCallback(
     (id: number) => {
@@ -246,165 +271,194 @@ export default function AppMain({ controller }: Props) {
   }, [loading, error, isRetrying, retryStatus]);
 
   return (
-    <main
-      id="main-content"
-      tabIndex={-1}
-      className="mx-auto w-full max-w-7xl px-3 py-4 sm:px-6 sm:py-8 outline-none"
-    >
-      <div className="flex flex-col gap-4 sm:gap-8 lg:flex-row">
+    <main id="main-content" tabIndex={-1} className="guide-main w-full outline-none">
+      <div className="flex flex-col gap-4 lg:gap-6 lg:flex-row">
         <section className="min-w-0 flex-1">
-          <div className="mb-3 sm:mb-4">
-            <div className="flex flex-col items-start justify-between gap-3 sm:gap-4 md:flex-row md:items-center">
-              <SortingControls
-                sortBy={sortBy}
-                sortOrder={sortOrder}
-                onSortChange={handleSortChange}
-                onOrderChange={handleOrderChange}
-                theme={theme}
-                selectedPokedex={selectedPokedex}
-                onPokedexChange={handlePokedexChange}
-              />
-
-              <div className="flex gap-2 sm:gap-4">
-                <div
-                  className={`flex rounded-lg border p-1 ${
-                    theme === 'dark' ? 'bg-black/20 border-white/10' : 'bg-white border-slate-200'
-                  }`}
-                  role="group"
-                  aria-label="Pagination Mode"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setIsPaginationEnabled(false)}
-                    className={`rounded-md p-2 transition-colors ${
-                      !isPaginationEnabled
-                        ? theme === 'dark'
-                          ? 'bg-white/10 text-white'
-                          : 'bg-slate-100 text-slate-900'
-                        : theme === 'dark'
-                          ? 'text-slate-400 hover:text-slate-200'
-                          : 'text-slate-500 hover:text-slate-700'
-                    }`}
-                    title="Infinite Scroll"
-                    aria-label="Infinite Scroll"
-                    aria-pressed={!isPaginationEnabled}
-                  >
-                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M19 13l-7 7-7-7m14-8l-7 7-7-7"
-                      />
-                    </svg>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsPaginationEnabled(true)}
-                    className={`rounded-md p-2 transition-colors ${
-                      isPaginationEnabled
-                        ? theme === 'dark'
-                          ? 'bg-white/10 text-white'
-                          : 'bg-slate-100 text-slate-900'
-                        : theme === 'dark'
-                          ? 'text-slate-400 hover:text-slate-200'
-                          : 'text-slate-500 hover:text-slate-700'
-                    }`}
-                    title="Pagination"
-                    aria-label="Pagination"
-                    aria-pressed={isPaginationEnabled}
-                  >
-                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                      />
-                    </svg>
-                  </button>
+          <div className="guide-toolbar">
+            <div className="guide-summary">
+              <h2>{favoritesOnly ? 'Favorites' : 'Pokémon'}</h2>
+              {!isInitialLoading && !error && (
+                <div role="status" aria-live="polite" aria-atomic="true" className="guide-total">
+                  <p>
+                    <span className="sr-only">Showing </span>
+                    {filteredPokemon.length.toLocaleString('en-US')}
+                    <span className="sr-only"> Pokémon</span>
+                  </p>
                 </div>
-
-                <div
-                  className={`flex rounded-lg border p-1 ${
-                    theme === 'dark' ? 'bg-black/20 border-white/10' : 'bg-white border-slate-200'
-                  }`}
-                  role="group"
-                  aria-label="View Mode"
+              )}
+              <button
+                type="button"
+                className="guide-favorites"
+                aria-label={`Favorites ${favorites.size} — show favorites only`}
+                aria-pressed={Boolean(favoritesOnly)}
+                title="Show favorites only"
+                onClick={() => setFavoritesOnly(!favoritesOnly)}
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill={favoritesOnly ? 'currentColor' : 'none'}
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
                 >
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('grid')}
-                    className={`rounded-md p-2 transition-colors ${
-                      viewMode === 'grid'
-                        ? theme === 'dark'
-                          ? 'bg-white/10 text-white'
-                          : 'bg-slate-100 text-slate-900'
-                        : theme === 'dark'
-                          ? 'text-slate-400 hover:text-slate-200'
-                          : 'text-slate-500 hover:text-slate-700'
-                    }`}
-                    title="Grid View"
-                    aria-label="Grid View"
-                    aria-pressed={viewMode === 'grid'}
+                  <path d="m12 2 3 6.6 7 .9-5.2 5 1.4 7.1L12 18l-6.2 3.6 1.4-7.1-5.2-5 7-.9z" />
+                </svg>
+                <span>Favorites</span> {favorites.size}
+              </button>
+            </div>
+            <div className="guide-views flex gap-2" data-tour="view-toggle">
+              <div
+                className={`flex rounded-lg border p-1 ${
+                  theme === 'dark' ? 'bg-black/20 border-white/10' : 'bg-white border-slate-200'
+                }`}
+                role="group"
+                aria-label="Pagination Mode"
+              >
+                <button
+                  type="button"
+                  onClick={() => setIsPaginationEnabled(false)}
+                  className={`rounded-md p-2 transition-colors ${
+                    !isPaginationEnabled
+                      ? theme === 'dark'
+                        ? 'bg-white/10 text-white'
+                        : 'bg-slate-100 text-slate-900'
+                      : theme === 'dark'
+                        ? 'text-slate-400 hover:text-slate-200'
+                        : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                  title="Infinite Scroll"
+                  aria-label="Infinite Scroll"
+                  aria-pressed={!isPaginationEnabled}
+                >
+                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M19 13l-7 7-7-7m14-8l-7 7-7-7"
+                    />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsPaginationEnabled(true)}
+                  className={`rounded-md p-2 transition-colors ${
+                    isPaginationEnabled
+                      ? theme === 'dark'
+                        ? 'bg-white/10 text-white'
+                        : 'bg-slate-100 text-slate-900'
+                      : theme === 'dark'
+                        ? 'text-slate-400 hover:text-slate-200'
+                        : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                  title="Pagination"
+                  aria-label="Pagination"
+                  aria-pressed={isPaginationEnabled}
+                >
+                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                    />
+                  </svg>
+                </button>
+              </div>
+
+              <div
+                className={`flex rounded-lg border p-1 ${
+                  theme === 'dark' ? 'bg-black/20 border-white/10' : 'bg-white border-slate-200'
+                }`}
+                role="group"
+                aria-label="View Mode"
+              >
+                <button
+                  type="button"
+                  onClick={() => setViewMode('grid')}
+                  className={`rounded-md p-2 transition-colors ${
+                    viewMode === 'grid'
+                      ? theme === 'dark'
+                        ? 'bg-white/10 text-white'
+                        : 'bg-slate-100 text-slate-900'
+                      : theme === 'dark'
+                        ? 'text-slate-400 hover:text-slate-200'
+                        : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                  title="Grid View"
+                  aria-label="Grid View"
+                  aria-pressed={viewMode === 'grid'}
+                >
+                  <svg
+                    className="h-5 w-5"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    aria-hidden="true"
                   >
-                    <svg
-                      className="h-5 w-5"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                      aria-hidden="true"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"
-                      />
-                    </svg>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('list')}
-                    className={`rounded-md p-2 transition-colors ${
-                      viewMode === 'list'
-                        ? theme === 'dark'
-                          ? 'bg-white/10 text-white'
-                          : 'bg-slate-100 text-slate-900'
-                        : theme === 'dark'
-                          ? 'text-slate-400 hover:text-slate-200'
-                          : 'text-slate-500 hover:text-slate-700'
-                    }`}
-                    title="List View"
-                    aria-label="List View"
-                    aria-pressed={viewMode === 'list'}
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"
+                    />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('list')}
+                  className={`rounded-md p-2 transition-colors ${
+                    viewMode === 'list'
+                      ? theme === 'dark'
+                        ? 'bg-white/10 text-white'
+                        : 'bg-slate-100 text-slate-900'
+                      : theme === 'dark'
+                        ? 'text-slate-400 hover:text-slate-200'
+                        : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                  title="List View"
+                  aria-label="List View"
+                  aria-pressed={viewMode === 'list'}
+                >
+                  <svg
+                    className="h-5 w-5"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    aria-hidden="true"
                   >
-                    <svg
-                      className="h-5 w-5"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                      aria-hidden="true"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M4 6h16M4 12h16M4 18h16"
-                      />
-                    </svg>
-                  </button>
-                </div>
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M4 6h16M4 12h16M4 18h16"
+                    />
+                  </svg>
+                </button>
               </div>
             </div>
+            <SortingControls
+              sortBy={sortBy}
+              sortOrder={sortOrder}
+              onSortChange={handleSortChange}
+              onOrderChange={handleOrderChange}
+              theme={theme}
+              selectedPokedex={selectedPokedex}
+              onPokedexChange={handlePokedexChange}
+            />
           </div>
 
           {/*
             Below the desktop filter breakpoint, filters sit beside the results so
             opening them never pushes the first row off screen.
           */}
-          <div className="flex flex-col gap-4 sm:gap-8 md:max-xl:grid md:max-xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] md:max-xl:items-start md:max-xl:gap-6 lg:max-xl:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
-            <div>
+          <div
+            className={`flex flex-col gap-4 ${mobileFiltersOpen ? 'md:max-xl:grid md:max-xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] md:max-xl:items-start md:max-xl:gap-5 lg:max-xl:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]' : ''}`}
+          >
+            <div data-tour="filter-panel">
               {/* Filters disclosure below the desktop filter breakpoint */}
               <div className="xl:hidden">
                 <button
@@ -415,7 +469,7 @@ export default function AppMain({ controller }: Props) {
                   aria-label={
                     mobileFilterCount > 0 ? `Filters (${mobileFilterCount} active)` : 'Filters'
                   }
-                  className={`w-full flex items-center justify-between px-4 py-3 rounded-xl border text-sm font-semibold transition-colors ${
+                  className={`guide-filter-toggle w-full flex items-center justify-between px-4 py-3 rounded-xl border text-sm font-semibold transition-colors ${
                     theme === 'dark'
                       ? 'border-white/10 bg-slate-950/80 text-slate-200 hover:bg-white/5'
                       : 'border-slate-200 bg-white/80 text-slate-700 hover:bg-slate-50'
@@ -469,6 +523,7 @@ export default function AppMain({ controller }: Props) {
               {/* Desktop filter controls - always visible from the wide desktop breakpoint up */}
               <div className="hidden xl:block">
                 <FilterControls
+                  compact
                   selectedGeneration={selectedGeneration}
                   onGenerationChange={handleGenerationChange}
                   selectedTypes={selectedTypes}
@@ -492,6 +547,7 @@ export default function AppMain({ controller }: Props) {
               <div>
                 <div
                   ref={resultsRef}
+                  data-tour="pokemon-grid"
                   role="region"
                   aria-label="Pokemon results"
                   aria-busy={isInitialLoading || Boolean(isRetrying)}
@@ -503,6 +559,7 @@ export default function AppMain({ controller }: Props) {
                   ) : error ? null : (
                     <>
                       <VirtualPokemonList
+                        key={pageQuery}
                         pokemonList={virtualList}
                         viewMode={viewMode}
                         onSelect={handleSelectPokemon}
@@ -519,7 +576,9 @@ export default function AppMain({ controller }: Props) {
                         isShiny={isShiny}
                         isCyberpunk={isCyberpunk}
                         isPaginationEnabled={isPaginationEnabled}
-                        gridColumnsOverride={isXlViewport ? undefined : 2}
+                        gridColumnsOverride={
+                          isXlViewport ? undefined : !mobileFiltersOpen && isDesktop ? 3 : 2
+                        }
                       />
 
                       {filteredPokemon.length === 0 && (
@@ -559,17 +618,24 @@ export default function AppMain({ controller }: Props) {
                           <p
                             className={`text-xl font-semibold ${theme === 'dark' ? 'text-slate-200' : 'text-slate-700'}`}
                           >
-                            No Pokemon match your filters
+                            {favoritesOnly && !favorites.size
+                              ? 'No favorites yet'
+                              : 'No Pokemon match your filters'}
                           </p>
                           <p
                             className={`mt-2 text-sm ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}
                           >
-                            Try adjusting your search criteria or clear all filters to see every
-                            Pokemon.
+                            {favoritesOnly && !favorites.size
+                              ? 'Star a Pokémon to find it here.'
+                              : 'Try a different name or number, or remove a filter.'}
                           </p>
                           <button
                             type="button"
-                            onClick={handleClearFilters}
+                            onClick={() => {
+                              handleSearchChange('');
+                              handleClearFilters();
+                              document.getElementById('main-search')?.focus();
+                            }}
                             className={`mt-5 inline-flex items-center gap-2 rounded-full px-6 py-2.5 text-sm font-semibold transition-all ${
                               theme === 'dark'
                                 ? 'bg-primary-500/20 text-primary-300 hover:bg-primary-500/30 border border-primary-500/30'
@@ -593,48 +659,6 @@ export default function AppMain({ controller }: Props) {
                           </button>
                         </div>
                       )}
-
-                      <div
-                        role="status"
-                        aria-live="polite"
-                        aria-atomic="true"
-                        className={`mt-8 rounded-xl border p-4 text-center ${
-                          isCyberpunk
-                            ? 'cyber-panel'
-                            : theme === 'dark'
-                              ? 'bg-black/20 border-white/10'
-                              : 'bg-white border-slate-200 shadow-sm'
-                        }`}
-                      >
-                        <p
-                          className={`text-sm ${
-                            isCyberpunk
-                              ? 'cyber-text'
-                              : theme === 'dark'
-                                ? 'text-slate-400'
-                                : 'text-slate-600'
-                          }`}
-                        >
-                          {isCyberpunk ? 'PC Box:' : 'Showing'}{' '}
-                          <span
-                            className={`font-bold ${isCyberpunk ? 'cyber-text-pink' : 'text-primary-500'}`}
-                          >
-                            {filteredPokemon.length}
-                          </span>{' '}
-                          Pokemon {isCyberpunk ? 'found' : ''}
-                          {favorites.size > 0 && (
-                            <span className="ml-4">
-                              -{' '}
-                              <span
-                                className={`font-bold ${isCyberpunk ? 'cyber-text-yellow' : 'text-yellow-500'}`}
-                              >
-                                {favorites.size}
-                              </span>{' '}
-                              {isCyberpunk ? 'Marked' : 'Favorites'}
-                            </span>
-                          )}
-                        </p>
-                      </div>
                     </>
                   )}
                 </div>

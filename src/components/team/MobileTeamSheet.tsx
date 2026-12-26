@@ -7,6 +7,7 @@ import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { playUISound } from '../../services/soundService';
 import ReactDOM from 'react-dom';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
 interface MobileTeamSheetProps {
   team: TeamMember[];
@@ -84,16 +85,7 @@ const MobileTeamSheet: React.FC<MobileTeamSheetProps> = ({
     }
   }, [pickerSlot, isOpen]);
 
-  useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
-    return () => {
-      document.body.style.overflow = '';
-    };
-  }, [isOpen]);
+  useBodyScrollLock(isOpen);
 
   // The sheet is display:none at the lg breakpoint; close it instead of
   // leaving focus trapped inside a hidden dialog.
@@ -123,13 +115,7 @@ const MobileTeamSheet: React.FC<MobileTeamSheetProps> = ({
       <button
         type="button"
         onClick={handleFabClick}
-        className={`lg:hidden fixed right-4 z-[55] flex items-center gap-2 rounded-2xl px-4 py-3.5 shadow-2xl transition-all active:scale-95 ${
-          safeTeam.length > 0 ? 'animate-fab-pulse' : ''
-        } ${
-          isDark
-            ? 'bg-indigo-600 text-white hover:bg-indigo-500 border border-indigo-400/30'
-            : 'bg-indigo-600 text-white hover:bg-indigo-500 border border-indigo-400/30'
-        }`}
+        className="lg:hidden fixed right-4 z-[55] flex items-center gap-2 rounded-[14px] px-4 py-3.5 shadow-md bg-teal-700 text-white hover:bg-teal-800"
         style={{ bottom: 'calc(5rem + var(--chrome-bottom-offset, 0px))' }}
         aria-label={`Team: ${safeTeam.length}/${teamCapacity}. Tap to manage team.`}
       >
@@ -156,10 +142,7 @@ const MobileTeamSheet: React.FC<MobileTeamSheetProps> = ({
         ReactDOM.createPortal(
           <div className="fixed inset-0 z-[1060] lg:hidden">
             {/* Backdrop */}
-            <div
-              className="absolute inset-0 bg-black/50 backdrop-blur-sm"
-              onClick={() => setIsOpen(false)}
-            />
+            <div className="absolute inset-0 bg-black/50" onClick={() => setIsOpen(false)} />
 
             {/* Sheet */}
             <div
@@ -183,7 +166,7 @@ const MobileTeamSheet: React.FC<MobileTeamSheetProps> = ({
 
               {/* Sheet header */}
               <div
-                className={`flex items-center justify-between px-5 py-3 border-b ${isDark ? 'border-white/10' : 'border-slate-200'}`}
+                className={`flex flex-wrap gap-2 items-center justify-between px-4 py-3 border-b ${isDark ? 'border-white/10' : 'border-slate-200'}`}
               >
                 <div>
                   <h2
@@ -210,11 +193,7 @@ const MobileTeamSheet: React.FC<MobileTeamSheetProps> = ({
                         setIsOpen(false);
                         onOpenFullBuilder();
                       }}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                        isDark
-                          ? 'bg-indigo-600 text-white hover:bg-indigo-500'
-                          : 'bg-indigo-600 text-white hover:bg-indigo-500'
-                      }`}
+                      className="px-3 py-2 rounded-lg text-xs font-semibold bg-teal-700 text-white hover:bg-teal-800"
                     >
                       Edit team
                     </button>
@@ -305,7 +284,7 @@ const MobileTeamSheet: React.FC<MobileTeamSheetProps> = ({
                           Details unavailable
                         </p>
                       ) : (
-                        <div className="flex gap-1 mt-0.5">
+                        <div className="flex flex-wrap gap-1 mt-0.5">
                           {member.types.map((type) => (
                             <TypeBadge key={type} type={type} />
                           ))}
@@ -372,39 +351,43 @@ const MobileTeamSheet: React.FC<MobileTeamSheetProps> = ({
                 ))}
 
                 {/* Empty slots */}
-                {Array.from({ length: Math.max(teamCapacity - safeTeam.length, 0) }).map((_, i) => {
-                  const slotNumber = safeTeam.length + i + 1;
-                  return (
-                    <button
-                      key={`empty-${i}`}
-                      type="button"
-                      onClick={(event) => handleEmptySlotClick(slotNumber, event.currentTarget)}
-                      aria-haspopup="dialog"
-                      aria-expanded={pickerSlot === slotNumber}
-                      aria-label={`Add a Pokémon to slot ${slotNumber} of ${teamCapacity}`}
-                      className={`w-full flex items-center justify-center gap-2 p-3 rounded-xl border border-dashed text-xs font-semibold uppercase tracking-wide transition-colors ${
-                        isDark
-                          ? 'border-white/15 text-slate-500 hover:border-white/30 hover:bg-white/5'
-                          : 'border-slate-300 text-slate-400 hover:border-primary-400 hover:bg-primary-50'
-                      }`}
-                    >
-                      <svg
-                        className="h-4 w-4 opacity-50"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        stroke="currentColor"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M12 4v16m8-8H4"
-                        />
-                      </svg>
-                      <span>Slot {slotNumber}</span>
-                    </button>
-                  );
-                })}
+                <div className="grid grid-cols-2 gap-2">
+                  {Array.from({ length: Math.max(teamCapacity - safeTeam.length, 0) }).map(
+                    (_, i) => {
+                      const slotNumber = safeTeam.length + i + 1;
+                      return (
+                        <button
+                          key={`empty-${i}`}
+                          type="button"
+                          onClick={(event) => handleEmptySlotClick(slotNumber, event.currentTarget)}
+                          aria-haspopup="dialog"
+                          aria-expanded={pickerSlot === slotNumber}
+                          aria-label={`Add a Pokémon to slot ${slotNumber} of ${teamCapacity}`}
+                          className={`w-full flex items-center justify-center gap-2 p-3 rounded-xl border border-dashed text-xs font-semibold uppercase tracking-wide transition-colors ${
+                            isDark
+                              ? 'border-white/25 text-slate-300 hover:border-teal-400'
+                              : 'border-slate-300 text-slate-600 hover:border-teal-700'
+                          }`}
+                        >
+                          <svg
+                            className="h-4 w-4 opacity-50"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            stroke="currentColor"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth={2}
+                              d="M12 4v16m8-8H4"
+                            />
+                          </svg>
+                          <span>Slot {slotNumber}</span>
+                        </button>
+                      );
+                    }
+                  )}
+                </div>
               </div>
 
               {/* Team Analytics summary */}
@@ -476,11 +459,7 @@ const MobileTeamSheet: React.FC<MobileTeamSheetProps> = ({
                       setIsOpen(false);
                       onOpenFullBuilder();
                     }}
-                    className={`w-full flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition-colors ${
-                      isDark
-                        ? 'bg-indigo-600 text-white hover:bg-indigo-500'
-                        : 'bg-indigo-600 text-white hover:bg-indigo-500'
-                    }`}
+                    className="w-full flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold bg-teal-700 text-white hover:bg-teal-800"
                   >
                     <svg
                       className="w-4 h-4"

@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import AppHeader from '../components/layout/AppHeader';
-import AnnouncementBanner from '../components/layout/AnnouncementBanner';
 import KeyboardShortcuts from '../components/layout/KeyboardShortcuts';
 import ScrollToTop from '../components/layout/ScrollToTop';
 import CommandPalette from '../components/layout/CommandPalette';
@@ -59,18 +58,6 @@ export default function AppShell() {
   });
 
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-        e.preventDefault();
-        setIsPaletteOpen((prev) => !prev);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
-
-  useEffect(() => {
     const onUpdateAvailable = (event: Event) => {
       const customEvent = event as CustomEvent<ServiceWorkerUpdateEventDetail>;
       updateRef.current = customEvent.detail?.applyUpdate ?? null;
@@ -110,9 +97,7 @@ export default function AppShell() {
 
   return (
     <div
-      className={`min-h-screen ${
-        theme === 'dark' ? 'bg-slate-950 text-white' : 'bg-slate-100 text-slate-900'
-      } ${isCyberpunk ? 'cyber-scanlines' : ''}`}
+      className={`guide-shell min-h-screen ${isCyberpunk ? 'cyber-scanlines' : ''}`}
       style={{ ['--chrome-bottom-offset' as string]: chromeBottomOffset }}
     >
       <a
@@ -127,8 +112,15 @@ export default function AppShell() {
       >
         Skip to content
       </a>
-      <AnnouncementBanner />
-      <KeyboardShortcuts onRandom={handleRandomPokemon} />
+      <KeyboardShortcuts
+        onRandom={handleRandomPokemon}
+        isPaletteOpen={isPaletteOpen}
+        onTogglePalette={() => setIsPaletteOpen((open) => !open)}
+        appModalOpen={
+          controller.selectedPokemonId !== null ||
+          Object.values(controller.modals).some((modal) => modal.show)
+        }
+      />
 
       <AppHeader onRandomPokemon={handleRandomPokemon} />
 

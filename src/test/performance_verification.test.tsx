@@ -68,7 +68,7 @@ describe('App Performance', () => {
     console.log('Initial Render Count:', initialRenderCount);
 
     // Type in search bar
-    const searchInput = screen.getByPlaceholderText(/Search Pokemon.../i);
+    const searchInput = screen.getByRole('searchbox', { name: /name or number/i });
 
     // Change input to something that matches (so hasFilteredPokemon boolean doesn't flip)
     await act(async () => {

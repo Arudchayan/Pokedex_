@@ -18,8 +18,17 @@ for (const { width, height } of viewports) {
     await expect(dexSelect).toHaveValue('national');
     await expect(dexSelect).toHaveAccessibleName('Dex:');
 
-    // The stat sort combobox keeps its own, distinct name.
-    await expect(page.getByRole('combobox', { name: 'Sort by Stat' })).toBeVisible();
+    // The compact menu combines field and stat sorting, with the same stat choices.
+    const sort = page.getByRole('combobox', {
+      name: width < 768 ? 'Sort by' : 'Sort by Stat',
+      exact: true,
+    });
+    await expect(sort).toBeVisible();
+    await expect(sort.locator('option[value="speed"]')).toHaveText('Speed');
+    if (width < 768) {
+      await sort.selectOption('name');
+      await expect(sort).toHaveValue('name');
+    }
 
     // The visible label is associated with the select, not just decorative text.
     await page.getByText('Dex:', { exact: true }).click();

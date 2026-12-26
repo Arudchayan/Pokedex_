@@ -21,22 +21,6 @@ export default function WalkthroughManager() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  // Auto-open welcome modal on first visit
-  useEffect(() => {
-    if (progress.isFirstVisit && !progress.hasSkippedOnboarding) {
-      const timer = setTimeout(() => {
-        setIsModalOpen(true);
-      }, 1000); // Slight delay to let the app load
-      return () => clearTimeout(timer);
-    }
-  }, [progress.isFirstVisit, progress.hasSkippedOnboarding]);
-
-  // Handle welcome reopen request from badge
-  const handleOpenWelcome = () => {
-    reopenWelcome();
-    setIsModalOpen(true);
-  };
-
   const handleCloseModal = () => {
     setIsModalOpen(false);
     // If first visit and they close without starting, mark as handled
@@ -51,14 +35,15 @@ export default function WalkthroughManager() {
     // For now, we'll just continue - user can use skip button
   };
 
-  // Expose handleOpenWelcome globally for badge access
+  // Tours are opt-in so a first visit never interrupts a search or deep link.
   useEffect(() => {
-    // Store reference for badge to access
-    (window as any).__openWalkthroughModal = handleOpenWelcome;
-    return () => {
-      delete (window as any).__openWalkthroughModal;
+    const showTours = () => {
+      reopenWelcome();
+      setIsModalOpen(true);
     };
-  }, []);
+    window.addEventListener('pokedex:open-tours', showTours);
+    return () => window.removeEventListener('pokedex:open-tours', showTours);
+  }, [reopenWelcome]);
 
   return (
     <>
@@ -91,7 +76,5 @@ export default function WalkthroughManager() {
 
 // Export helper for badge
 export function openWalkthroughModal() {
-  if ((window as any).__openWalkthroughModal) {
-    (window as any).__openWalkthroughModal();
-  }
+  window.dispatchEvent(new Event('pokedex:open-tours'));
 }

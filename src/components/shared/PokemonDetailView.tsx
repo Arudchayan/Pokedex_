@@ -22,7 +22,6 @@ import EncountersTab from '../pokemon-detail/EncountersTab';
 import { TYPE_COLORS_HEX } from '../../constants';
 import { calculateTypeEffectiveness } from '../../domain/typeEffectiveness';
 import { usePokemon } from '../../context/PokemonContext';
-import { DEFAULT_DOCUMENT_TITLE } from '../../hooks/usePokemonDetailSharer';
 import '../pokemon/entries.css';
 
 interface PokemonDetailViewProps {
@@ -200,16 +199,13 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
 
   // Sync document title with open Pokémon
   useEffect(() => {
-    if (!pokemon) {
-      document.title = 'Pokemon details · Pokedex';
-      return () => {
-        document.title = DEFAULT_DOCUMENT_TITLE;
-      };
-    }
-    const name = pokemon.name.charAt(0).toUpperCase() + pokemon.name.slice(1);
-    document.title = `${name} · Pokedex`;
+    const catalogTitle = document.title;
+    const name = pokemon
+      ? pokemon.name.charAt(0).toUpperCase() + pokemon.name.slice(1)
+      : 'Pokémon details';
+    document.title = `${name} · Pokédex`;
     return () => {
-      document.title = DEFAULT_DOCUMENT_TITLE;
+      document.title = catalogTitle;
     };
   }, [pokemon]);
 

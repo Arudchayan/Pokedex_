@@ -2,6 +2,7 @@ import React, { memo, useId } from 'react';
 import { DEFAULT_POKEDEX, POKEDEX_OPTIONS } from '../../constants';
 import type { SortOption } from '../../types/sorting';
 import { getFocusRingClassName } from '../../utils/focusRing';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 
 export type { SortOption } from '../../types/sorting';
 
@@ -24,11 +25,11 @@ const SortingControls: React.FC<SortingControlsProps> = ({
   selectedPokedex = DEFAULT_POKEDEX,
   onPokedexChange,
 }) => {
-  const sortOptions: { value: SortOption; label: string; icon: string }[] = [
-    { value: 'id', label: 'Pokedex #', icon: '#' },
-    { value: 'name', label: 'Name', icon: 'A-Z' },
-    { value: 'type', label: 'Type', icon: '◆' },
-    { value: 'favorite', label: 'Favorites', icon: '★' },
+  const sortOptions: { value: SortOption; label: string }[] = [
+    { value: 'id', label: 'Number' },
+    { value: 'name', label: 'Name' },
+    { value: 'type', label: 'Type' },
+    { value: 'favorite', label: sortOrder === 'asc' ? 'Starred first' : 'Starred last' },
   ];
 
   const statOptions: { value: SortOption; label: string }[] = [
@@ -42,6 +43,7 @@ const SortingControls: React.FC<SortingControlsProps> = ({
   ];
 
   const isStatSelected = statOptions.some((opt) => opt.value === sortBy);
+  const compact = useMediaQuery('(max-width: 767px)');
 
   // Multiple instances can be mounted at once, so label/control ids are namespaced.
   const idPrefix = `sorting-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
@@ -52,43 +54,46 @@ const SortingControls: React.FC<SortingControlsProps> = ({
   const focusRingClassName = getFocusRingClassName({ theme });
 
   return (
-    <div className="flex flex-wrap gap-2 sm:gap-3 items-center w-full sm:w-auto">
-      <div
-        className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto scrollbar-hide"
-        role="group"
-        aria-labelledby={sortLabelId}
-      >
+    <div className="guide-sorting">
+      <div className="guide-sort-fields" role="group" aria-labelledby={sortLabelId}>
         <label
           id={sortLabelId}
           className={`text-xs sm:text-sm font-semibold whitespace-nowrap flex-shrink-0 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}
         >
           Sort by:
         </label>
-        <div className="flex gap-1.5 sm:gap-2 flex-nowrap sm:flex-wrap">
-          {sortOptions.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              onClick={() => onSortChange(option.value)}
-              aria-pressed={sortBy === option.value}
-              className={`px-2.5 py-2 rounded-lg text-xs sm:text-sm sm:px-3 font-semibold whitespace-nowrap transition-all ${focusRingClassName} flex-shrink-0 ${
-                sortBy === option.value
-                  ? 'bg-primary-500/30 text-primary-300 border border-primary-400/60 shadow-lg'
-                  : theme === 'dark'
-                    ? 'bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10 hover:text-white'
-                    : 'bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200 hover:text-slate-900'
-              }`}
-            >
-              <span className="mr-1">{option.icon}</span>
-              {option.label}
-            </button>
-          ))}
+        <div className="guide-sort-options">
+          {!compact &&
+            sortOptions.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => onSortChange(option.value)}
+                aria-label={
+                  option.value === 'id'
+                    ? 'Number (Pokedex #)'
+                    : option.value === 'favorite'
+                      ? `${option.label} (favorites)`
+                      : option.label
+                }
+                aria-pressed={sortBy === option.value}
+                className={`px-2.5 py-2 rounded-lg text-xs sm:text-sm sm:px-3 font-semibold whitespace-nowrap transition-all ${focusRingClassName} flex-shrink-0 ${
+                  sortBy === option.value
+                    ? 'bg-primary-500/30 text-primary-300 border border-primary-400/60 shadow-lg'
+                    : theme === 'dark'
+                      ? 'bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10 hover:text-white'
+                      : 'bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200 hover:text-slate-900'
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
 
           <div className="relative">
             <select
-              value={isStatSelected ? sortBy : ''}
+              value={isStatSelected || compact ? sortBy : ''}
               onChange={(e) => onSortChange(e.target.value as SortOption)}
-              aria-label="Sort by Stat"
+              aria-label={compact ? 'Sort by' : 'Sort by Stat'}
               className={`appearance-none pl-2.5 pr-7 sm:pl-3 sm:pr-8 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${focusRingClassName} cursor-pointer flex-shrink-0 ${
                 isStatSelected
                   ? 'bg-primary-500/30 text-primary-300 border border-primary-400/60 shadow-lg'
@@ -97,20 +102,37 @@ const SortingControls: React.FC<SortingControlsProps> = ({
                     : 'bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200 hover:text-slate-900'
               }`}
             >
-              <option value="" disabled className={theme === 'dark' ? 'bg-slate-800' : 'bg-white'}>
-                Stats...
-              </option>
-              {statOptions.map((option) => (
+              {compact ? (
+                <optgroup label="Sort by">
+                  {sortBy === 'regional-dex' && <option value="regional-dex">Regional #</option>}
+                  {sortOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : (
                 <option
-                  key={option.value}
-                  value={option.value}
-                  className={
-                    theme === 'dark' ? 'bg-slate-800 text-slate-300' : 'bg-white text-slate-700'
-                  }
+                  value=""
+                  disabled
+                  className={theme === 'dark' ? 'bg-slate-800' : 'bg-white'}
                 >
-                  {option.label}
+                  Stats
                 </option>
-              ))}
+              )}
+              <optgroup label="Base stats">
+                {statOptions.map((option) => (
+                  <option
+                    key={option.value}
+                    value={option.value}
+                    className={
+                      theme === 'dark' ? 'bg-slate-800 text-slate-300' : 'bg-white text-slate-700'
+                    }
+                  >
+                    {option.label}
+                  </option>
+                ))}
+              </optgroup>
             </select>
             <div
               className={`pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 ${isStatSelected ? 'text-primary-300' : theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}
@@ -128,7 +150,7 @@ const SortingControls: React.FC<SortingControlsProps> = ({
         </div>
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="guide-dex flex items-center gap-2">
         <div className="flex items-center gap-2">
           <label
             htmlFor={dexSelectId}
