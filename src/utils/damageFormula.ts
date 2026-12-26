@@ -87,13 +87,16 @@ const slug = (name = '') =>
     .toLowerCase()
     .replace(/[\s_]+/g, '-');
 
+// PokéAPI uses power 1 for attacks like Ruination and Comeuppance.
+export const hasListedPower = (power: number | null) => (power ?? 0) > 1;
+
 export const calculateDamage = (ctx: BattleContext): DamageResult => {
   const { attacker, defender, move } = ctx;
   const attackAbility = slug(attacker.ability);
   const defenseAbility = slug(defender.ability);
   const item = slug(attacker.item);
 
-  if (move.power === 0) {
+  if (!hasListedPower(move.power)) {
     return {
       min: 0,
       max: 0,

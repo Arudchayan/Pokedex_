@@ -33,8 +33,10 @@ const EntryHazardAnalysis: React.FC<EntryHazardAnalysisProps> = ({ team, theme }
         rockWeakness *= TYPE_RELATIONS['rock'][t.toLowerCase()] ?? 1;
       });
 
-      let stealthRockDamage = 12.5 * rockWeakness;
-      let stealthRockStatus = `${stealthRockDamage}%`;
+      // Damaging hazards deal at least 1 HP, Shedinja's entire health bar.
+      const isShedinja = member.id === 292 || member.name.toLowerCase() === 'shedinja';
+      let stealthRockDamage = isShedinja ? 100 : 12.5 * rockWeakness;
+      let stealthRockStatus = isShedinja ? 'KO' : `${stealthRockDamage}%`;
 
       if (hasHeavyDutyBoots || hasMagicGuard) {
         stealthRockDamage = 0;
@@ -44,7 +46,7 @@ const EntryHazardAnalysis: React.FC<EntryHazardAnalysisProps> = ({ team, theme }
       // --- Spikes ---
       // Grounded pokemon take damage.
       // Immune if: Not grounded OR Magic Guard OR Heavy-Duty Boots
-      let spikesStatus = 'Susceptible';
+      let spikesStatus = isShedinja ? 'KO' : 'Susceptible';
       if (hasHeavyDutyBoots || hasMagicGuard || !isGrounded) {
         spikesStatus = 'Immune';
       }
@@ -165,9 +167,13 @@ const EntryHazardAnalysis: React.FC<EntryHazardAnalysisProps> = ({ team, theme }
                         ? theme === 'dark'
                           ? 'bg-green-500/20 text-green-400'
                           : 'bg-green-100 text-green-700'
-                        : theme === 'dark'
-                          ? 'text-slate-400'
-                          : 'text-slate-600'
+                        : spikes.status === 'KO'
+                          ? theme === 'dark'
+                            ? 'bg-red-500/20 text-red-200 font-bold'
+                            : 'bg-red-100 text-red-800 font-bold'
+                          : theme === 'dark'
+                            ? 'text-slate-400'
+                            : 'text-slate-600'
                     }`}
                   >
                     {spikes.status}
