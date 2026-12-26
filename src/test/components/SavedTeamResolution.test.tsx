@@ -238,8 +238,8 @@ describe('saved team resolution', () => {
     });
   }, 10000);
 
-  it('retains the team name and full library after a quota failure and allows retry', async () => {
-    const savedTeams = Array.from({ length: 50 }, (_, i) => ({
+  it('retains the team name and library after a quota failure on the last slot and allows retry', async () => {
+    const savedTeams = Array.from({ length: 49 }, (_, i) => ({
       id: String(i),
       name: `Saved ${i}`,
       team: [resolvedPokemon()],

@@ -8,6 +8,7 @@ import {
   STORAGE_CONFLICT_MESSAGE,
 } from '../../store/usePokemonStore';
 import type { SavedTeamEntry } from '../../store/pokemonStoreTypes';
+import { useSavedTeamDraft } from '../../store/teamDrafts';
 import Modal from '../base/Modal';
 
 const MAX_TEAM_NAME_LENGTH = 30;
@@ -28,8 +29,7 @@ const SavedTeamsModal: React.FC<SavedTeamsModalProps> = memo(
     const saveTeamEntry = usePokemonStore((s) => s.saveTeamEntry);
     const deleteSavedTeam = usePokemonStore((s) => s.deleteSavedTeam);
 
-    const [newTeamName, setNewTeamName] = useState('');
-    const [saving, setSaving] = useState(false);
+    const { newTeamName, saving } = useSavedTeamDraft();
     const [error, setError] = useState<string | null>(null);
     const [deleteConfirmationId, setDeleteConfirmationId] = useState<string | null>(null);
     const deleteConfirmTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -37,7 +37,6 @@ const SavedTeamsModal: React.FC<SavedTeamsModalProps> = memo(
 
     useEffect(() => {
       if (isOpen) {
-        setNewTeamName('');
         setError(null);
         setDeleteConfirmationId(null);
       }
@@ -87,9 +86,9 @@ const SavedTeamsModal: React.FC<SavedTeamsModalProps> = memo(
         updatedAt: Date.now(),
       };
 
-      setSaving(true);
+      useSavedTeamDraft.setState({ saving: true });
       const saved = await saveTeamEntry(newTeam);
-      setSaving(false);
+      useSavedTeamDraft.setState(saved ? useSavedTeamDraft.getInitialState() : { saving: false });
       if (!saved) {
         if (usePokemonStore.getState().savedTeams.length >= UI_CONSTANTS.MAX_SAVED_TEAMS) return;
         setError(
@@ -99,7 +98,6 @@ const SavedTeamsModal: React.FC<SavedTeamsModalProps> = memo(
         );
         return;
       }
-      setNewTeamName('');
       setError(null);
     };
 
@@ -144,7 +142,7 @@ const SavedTeamsModal: React.FC<SavedTeamsModalProps> = memo(
                 type="text"
                 value={newTeamName}
                 disabled={saving}
-                onChange={(e) => setNewTeamName(e.target.value)}
+                onChange={(e) => useSavedTeamDraft.setState({ newTeamName: e.target.value })}
                 placeholder="e.g., Rain Dance Team"
                 maxLength={MAX_TEAM_NAME_LENGTH}
                 aria-label="New team name"

@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import SavedTeamsModal from '../../components/team/SavedTeamsModal';
 import { TeamMember } from '../../types';
@@ -59,21 +59,24 @@ describe('SavedTeamsModal', () => {
     expect(screen.getByLabelText('New team name')).toBeDefined();
   });
 
-  it('blocks Enter at capacity and keeps the draft ready after a confirmed deletion', () => {
+  it('keeps the name across closing for backup and clears it after saving in a freed slot', async () => {
     const savedTeams = Array.from({ length: 50 }, (_, i) => ({
       ...mockSavedTeams[0],
       id: String(i),
     }));
     usePokemonStore.setState({ savedTeams });
-    render(
-      <SavedTeamsModal
-        isOpen
-        onClose={() => {}}
-        currentTeam={mockTeam}
-        onLoadTeam={() => {}}
-        theme="light"
-      />
-    );
+    const open = () => {
+      const view = render(
+        <SavedTeamsModal
+          isOpen
+          onClose={() => view.unmount()}
+          currentTeam={mockTeam}
+          onLoadTeam={() => {}}
+          theme="light"
+        />
+      );
+    };
+    open();
     const name = screen.getByLabelText('New team name');
     const save = screen.getByRole('button', { name: 'Save' });
     fireEvent.change(name, { target: { value: 'Storm' } });
@@ -81,12 +84,21 @@ describe('SavedTeamsModal', () => {
     expect(save).toBeDisabled();
     expect(save).toHaveAccessibleDescription(/50.*export.*delete/i);
     expect(usePokemonStore.getState().savedTeams).toBe(savedTeams);
+    fireEvent.click(screen.getByLabelText('Close'));
+    expect(screen.queryByLabelText('New team name')).toBeNull();
+    open();
     fireEvent.click(screen.getAllByLabelText('Delete team')[0]);
     fireEvent.click(screen.getByLabelText('Confirm deletion'));
-    expect(name).toHaveValue('Storm');
-    expect(save).toBeEnabled();
+    expect(screen.getByLabelText('New team name')).toHaveValue('Storm');
     expect(screen.queryByText(/slots are full/i)).toBeNull();
     expect(usePokemonStore.getState().savedTeams).toEqual(savedTeams.slice(1));
+    expect(localStorage.getItem('pokedex-storage')).not.toContain('Storm');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.getByLabelText('New team name')).toHaveValue(''));
+    expect(usePokemonStore.getState().savedTeams[0].name).toBe('Storm');
+    fireEvent.click(screen.getByLabelText('Close'));
+    open();
+    expect(screen.getByLabelText('New team name')).toHaveValue('');
   });
 
   it('requires confirmation to delete a team', () => {
