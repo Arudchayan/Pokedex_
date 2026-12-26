@@ -7,6 +7,13 @@ const match = (href: string) =>
   pwaWorkbox.runtimeCaching.find(({ urlPattern }) => urlPattern({ url: new URL(href) }));
 
 describe('Workbox image routes', () => {
+  it.each(['1.gif', 'shiny/10100.gif'])('keeps animated sprites separate for %s', (file) => {
+    expect(match(`${sprites}/pokemon/other/showdown/${file}`)?.options).toMatchObject({
+      cacheName: 'species-gifs',
+      expiration: { maxEntries: 60 },
+      cacheableResponse: { statuses: [200] },
+    });
+  });
   it.each(['1.webp', 'shiny/25.webp'])('bounds local thumbnail storage for %s', (file) => {
     const path = `/sprites/pokemon/official-artwork/v1/${file}`;
     expect(match(`${location.origin}${path}`)?.options).toMatchObject({

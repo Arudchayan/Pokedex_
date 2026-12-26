@@ -7,6 +7,8 @@ import PaginationControls from '../layout/PaginationControls';
 import { POKEMON_PER_PAGE } from '../../constants';
 import { useCatalogLayout } from '../../hooks/useCatalogLayout';
 import { useReducedData } from '../../hooks/useReducedData';
+import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
+import { useSpriteStore } from '../../store/useSpriteStore';
 import type { SortOption } from '../../types/sorting';
 
 interface VirtualPokemonListProps {
@@ -60,6 +62,8 @@ const VirtualPokemonList: React.FC<VirtualPokemonListProps> = ({
   const currentPage = Math.min(requestedPage, totalPages);
   const { columns, isMobile, style } = useCatalogLayout(viewMode, gridColumnsOverride);
   const reducedData = useReducedData();
+  const reducedMotion = usePrefersReducedMotion();
+  const animated = useSpriteStore((s) => s.animated) && !reducedMotion && !reducedData;
   const isVirtualized = !isPaginationEnabled;
 
   const itemsToRender = useMemo(() => {
@@ -204,6 +208,7 @@ const VirtualPokemonList: React.FC<VirtualPokemonListProps> = ({
                   {...props}
                   sortBy={sortBy}
                   reducedData={reducedData}
+                  animated={animated}
                   canAddToComparison={comparisonList.length < MAX_COMPARISON}
                 />
               ) : (
