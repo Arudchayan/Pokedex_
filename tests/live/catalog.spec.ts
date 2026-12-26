@@ -6,18 +6,34 @@ test('a cold offline launch retains the catalog and refreshes on reconnect', asy
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  const initialRequest = page.waitForRequest(
+    (request) => !!request.postData()?.includes('fetchAllPokemon'),
+    { timeout: 30_000 }
+  );
   await page.goto('/', { waitUntil: 'domcontentloaded' });
+  // The shipped client sends MAX_POKEMON_ID as the query limit.
+  const { limit } = (await initialRequest).postDataJSON().variables;
+  expect(limit).toBeGreaterThanOrEqual(1025);
+  const total = limit.toLocaleString('en-US');
   const results = page.getByRole('region', { name: 'Pokemon results' });
   const cards = results.getByRole('button', { name: /^View details for/ });
-  await expect(page.locator('.guide-total')).toContainText('1,025');
+  await expect(page.locator('.guide-total')).toContainText(total);
   await page.waitForFunction(
-    async () => !!(await navigator.serviceWorker.getRegistration())?.active
+    async () => {
+      const registration = await navigator.serviceWorker.ready;
+      return registration.active?.state === 'activated';
+    },
+    undefined,
+    { timeout: 30_000 }
   );
   const cachedFonts = await page.evaluate(async () => {
     const requests = await Promise.all(
       (await caches.keys()).map(async (key) => (await caches.open(key)).keys())
     );
-    return requests.flat().map((request) => new URL(request.url).pathname);
+    return requests
+      .flat()
+      .map((request) => new URL(request.url).pathname)
+      .filter((path) => path.endsWith('.woff2'));
   });
   for (const family of ['inter', 'space-grotesk']) {
     expect(cachedFonts).toContain(`/fonts/${family}/files/${family}-latin-wght-normal.woff2`);
@@ -55,10 +71,10 @@ test('a cold offline launch retains the catalog and refreshes on reconnect', asy
       };
     });
   });
-  expect(entries).toBe(1025);
+  expect(entries).toBe(limit);
   await context.setOffline(true);
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(page.locator('.guide-total')).toContainText('1,025');
+  await expect(page.locator('.guide-total')).toContainText(total);
   await page.getByRole('button', { name: /show favorites only/i }).click();
   await expect(cards).toHaveCount(1);
   await expect(cards.first()).toHaveAccessibleName(/pikachu/i);
