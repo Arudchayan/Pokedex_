@@ -5,13 +5,15 @@ import KeyboardShortcuts from './KeyboardShortcuts';
 
 vi.mock('../../context/PokemonContext', () => ({ usePokemon: () => ({ theme: 'light' }) }));
 
+const paletteProps = { isPaletteOpen: false, onTogglePalette: vi.fn(), appModalOpen: false };
+
 it('opens named help with Shift+/, traps Tab and restores focus on Escape', async () => {
   const user = userEvent.setup();
   const random = vi.fn();
   render(
     <>
       <button>Start</button>
-      <KeyboardShortcuts onRandom={random} />
+      <KeyboardShortcuts {...paletteProps} onRandom={random} />
     </>
   );
   const start = screen.getByText('Start');
@@ -36,7 +38,7 @@ it('leaves editing, browser shortcuts and open dialogs alone', () => {
   const random = vi.fn();
   const { container } = render(
     <>
-      <KeyboardShortcuts onRandom={random} />
+      <KeyboardShortcuts {...paletteProps} onRandom={random} />
       <input />
       <textarea />
       <select />
@@ -46,6 +48,7 @@ it('leaves editing, browser shortcuts and open dialogs alone', () => {
   );
   const shortcut = { key: 'R', shiftKey: true };
   for (const field of container.querySelectorAll('input,textarea,select,[contenteditable]')) {
+    expect(fireEvent.keyDown(field, { key: 'k', ctrlKey: true })).toBe(true);
     expect(fireEvent.keyDown(field, shortcut)).toBe(true);
     expect(fireEvent.keyDown(field, { key: '?', shiftKey: true })).toBe(true);
   }
@@ -53,6 +56,7 @@ it('leaves editing, browser shortcuts and open dialogs alone', () => {
     expect(fireEvent.keyDown(window, { ...shortcut, [modifier]: true })).toBe(true);
   }
   expect(random).not.toHaveBeenCalled();
+  expect(paletteProps.onTogglePalette).not.toHaveBeenCalled();
   fireEvent.keyDown(window, shortcut);
   expect(random).toHaveBeenCalledTimes(1);
   container.querySelector('[role="dialog"]')!.removeAttribute('aria-hidden');
