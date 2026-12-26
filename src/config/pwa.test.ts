@@ -47,8 +47,15 @@ describe('Workbox image routes', () => {
     }
   );
 
-  it('leaves walkers and unrelated sources alone', () => {
-    expect(match(`${raw}/pack/media/1_8fps.gif`)?.options.cacheName).toBe('walkers-sprites');
+  it('caches only successful CORS responses for walker images', () => {
+    expect(match(`${raw}/pack/media/1_8fps.gif`)?.options).toMatchObject({
+      cacheName: 'walkers-sprites',
+      fetchOptions: { mode: 'cors', credentials: 'omit' },
+      cacheableResponse: { statuses: [200] },
+    });
+  });
+
+  it('leaves unrelated sources alone', () => {
     expect(match(`${raw}/other/PokeAPI/sprites/1.png`)).toBeUndefined();
     expect(match('https://example.org/PokeAPI/sprites/1.png')).toBeUndefined();
   });
