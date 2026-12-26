@@ -2,17 +2,20 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-li
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { beforeEach, afterEach, it, expect, vi } from 'vitest';
 import { PokemonProvider } from '../context/PokemonContext';
+import { CatalogBackup } from '../context/CatalogBackup';
 import EncountersTab from '../components/pokemon-detail/EncountersTab';
 import { usePokemonStoreEffects } from '../hooks/usePokemonStoreEffects';
 import { usePokemonStore as store } from '../store/usePokemonStore';
 import {
   fetchAllPokemons,
+  fetchCatalogSnapshot,
   fetchEncounterLocations,
   fetchRegionalDexMap,
 } from '../services/pokeapiService';
 
 vi.mock('../services/pokeapiService', () => ({
   fetchAllPokemons: vi.fn(),
+  fetchCatalogSnapshot: vi.fn(),
   fetchRegionalDexMap: vi.fn(),
   fetchEncounterLocations: vi.fn(),
 }));
@@ -144,6 +147,54 @@ it('shows national order on regional failure and retries the active sort', async
   await waitFor(() => expect(ids()).toEqual([2, 1]));
   expect(screen.queryByRole('alert')).toBeNull();
 });
+
+it.each(['backup first', 'live first'])(
+  'prefers live results when requests overlap: %s',
+  async (order) => {
+    store.setState({ sortBy: 'id', masterPokemonList: [] });
+    const client = new QueryClient();
+    const snapshot = defer<typeof list>();
+    vi.mocked(fetchCatalogSnapshot).mockReturnValue(snapshot.promise);
+    vi.mocked(fetchAllPokemons)
+      .mockRejectedValueOnce(new Error('Unavailable'))
+      .mockResolvedValue([list[1]]);
+    render(
+      <QueryClientProvider client={client}>
+        <PokemonProvider>
+          <CatalogBackup.Consumer>
+            {(backup) => <button onClick={backup?.open}>Backup</button>}
+          </CatalogBackup.Consumer>
+        </PokemonProvider>
+      </QueryClientProvider>
+    );
+    await waitFor(() => expect(store.getState().error).toBeTruthy());
+    expect(fetchCatalogSnapshot).not.toHaveBeenCalled();
+    expect(vi.mocked(fetchAllPokemons).mock.calls[0][2]).toBe(false);
+    fireEvent.click(screen.getByText('Backup'));
+    expect(fetchCatalogSnapshot).toHaveBeenCalledOnce();
+    if (order === 'backup first') {
+      await act(async () => snapshot.resolve(list));
+      await waitFor(() => expect(ids()).toEqual([1, 2]));
+      expect(client.getQueryData(['pokemonList'])).toBeUndefined();
+      expect(store.getState().error).toBeNull();
+      await act(async () => {
+        onlineManager.setOnline(false);
+        onlineManager.setOnline(true);
+      });
+    } else {
+      await act(async () => store.getState().reload());
+      await waitFor(() => expect(ids()).toEqual([2]));
+      await act(async () => snapshot.resolve(list));
+    }
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    await waitFor(() => expect(ids()).toEqual([2]));
+    expect(store.getState().error).toBeNull();
+    expect(fetchAllPokemons).toHaveBeenCalledTimes(2);
+    // Other tools can retry the live request before the snapshot has finished downloading.
+    // Both orderings must require the complete catalog before publishing or caching it.
+    expect(vi.mocked(fetchAllPokemons).mock.calls[1][2]).toBe(true);
+  }
+);
 
 it.each(['offline event', 'cold offline launch'])(
   'retains a cached catalog and refreshes after %s',

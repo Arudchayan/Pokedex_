@@ -63,7 +63,7 @@ function Modal({
           'bg-white dark:bg-slate-900 shadow-xl overflow-y-auto',
           'rounded-t-2xl sm:rounded-2xl',
           'max-h-[92vh] sm:max-h-[90vh]',
-          'animate-modal-enter-mobile sm:animate-modal-enter',
+          'modal-panel',
           className,
         ]
           .filter(Boolean)
@@ -111,36 +111,6 @@ function Modal({
         {/* Body */}
         <div className="px-4 sm:px-6 py-4">{children}</div>
       </div>
-
-      {/* Inline keyframes for the enter animation */}
-      <style>{`
-        @keyframes modal-enter {
-          from {
-            opacity: 0;
-            transform: scale(0.95);
-          }
-          to {
-            opacity: 1;
-            transform: scale(1);
-          }
-        }
-        @keyframes modal-enter-mobile {
-          from {
-            opacity: 0;
-            transform: translateY(100%);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-        .animate-modal-enter {
-          animation: modal-enter 0.2s ease-out;
-        }
-        .animate-modal-enter-mobile {
-          animation: modal-enter-mobile 0.3s ease-out;
-        }
-      `}</style>
     </div>,
     document.body
   );
