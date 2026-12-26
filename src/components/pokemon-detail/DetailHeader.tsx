@@ -15,6 +15,7 @@ interface DetailHeaderProps {
   onAddToTeam?: () => void;
   onRemoveFromTeam?: () => void;
   isInTeam: boolean;
+  teamRestriction?: string;
   teamIsFull: boolean;
   megaForm: PokemonForm | null;
   isMegaEvolved: boolean;
@@ -36,6 +37,7 @@ const DetailHeader: React.FC<DetailHeaderProps> = ({
   onAddToTeam,
   onRemoveFromTeam,
   isInTeam,
+  teamRestriction,
   teamIsFull,
   megaForm,
   isMegaEvolved,
@@ -67,7 +69,7 @@ const DetailHeader: React.FC<DetailHeaderProps> = ({
           id={titleId}
           className={`text-3xl sm:text-5xl font-extrabold capitalize ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}
         >
-          {pokemon.name}
+          {selectedForm.isDefault ? pokemon.name : selectedForm.name}
         </h2>
         <button
           onClick={onToggleShiny}
@@ -145,14 +147,15 @@ const DetailHeader: React.FC<DetailHeaderProps> = ({
         {(onAddToTeam || onRemoveFromTeam) && (
           <button
             onClick={isInTeam ? onRemoveFromTeam : onAddToTeam}
-            disabled={!isInTeam && teamIsFull}
+            disabled={!!teamRestriction || (!isInTeam && teamIsFull)}
             className={`rounded-full px-4 py-2 text-sm font-semibold uppercase tracking-wide transition focus:outline-none focus:ring-2 focus:ring-primary-400/60 ${
               isInTeam
                 ? 'border border-red-400/60 bg-red-50 text-red-800 hover:bg-red-100 dark:bg-red-950 dark:text-red-200 dark:hover:bg-red-900'
                 : 'border border-teal-600 bg-teal-700 text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60'
             }`}
           >
-            {isInTeam ? 'Remove from team' : teamIsFull ? 'Team full' : 'Add to team'}
+            {teamRestriction ??
+              (isInTeam ? 'Remove from team' : teamIsFull ? 'Team full' : 'Add to team')}
           </button>
         )}
         {megaForm && (
@@ -188,7 +191,7 @@ const DetailHeader: React.FC<DetailHeaderProps> = ({
         ))}
       </div>
 
-      {pokemon.genSprites && (
+      {selectedForm.isDefault && pokemon.genSprites && (
         <GenSpriteSelector
           theme={theme}
           genSprites={pokemon.genSprites}

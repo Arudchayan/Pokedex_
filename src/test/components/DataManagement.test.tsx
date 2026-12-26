@@ -178,6 +178,18 @@ describe('DataManagement', () => {
     }
   });
 
+  it('blocks an unrestorable download without discarding unresolved slot edits', async () => {
+    usePokemonStore.setState({
+      team: [26],
+      teamCustomizations: { 26: { formId: 0, selectedMoves: ['Psychic'] } },
+    });
+    openImport();
+    fireEvent.click(screen.getByText('Download JSON'));
+    expect(await screen.findByText(/backup unavailable/i)).toBeVisible();
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(usePokemonStore.getState().teamCustomizations[26].selectedMoves).toEqual(['Psychic']);
+  });
+
   it('exports saved teams from the Zustand store', () => {
     usePokemonStore.setState({
       savedTeams: [{ id: '123', name: 'My Team', team: [], updatedAt: 12345 }],

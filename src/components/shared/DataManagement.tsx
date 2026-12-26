@@ -173,6 +173,13 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
     const savedTeams = usePokemonStore.getState().savedTeams;
     const data = buildPersistenceData({ team, favorites, savedTeams, theme });
     const json = JSON.stringify(data);
+    if (!parsePersistenceBackup(json).ok) {
+      addToast(
+        'Backup unavailable. Check for unresolved forms or invalid team data before downloading.',
+        'error'
+      );
+      return;
+    }
 
     // Create download link
     const blob = new Blob([json], { type: 'application/json' });

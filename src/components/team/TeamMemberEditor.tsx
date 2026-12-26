@@ -51,7 +51,7 @@ const TeamMemberEditor: React.FC<TeamMemberEditorProps> = (props) => {
         if (event.target === event.currentTarget) props.onClose();
       }}
     >
-      <EditorForm key={props.member.id} {...props} />
+      <EditorForm key={props.member.formId ?? props.member.id} {...props} />
     </div>,
     document.body
   );
@@ -125,10 +125,17 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
           return;
         }
 
-        const movesData = await fetchPokemonMovesQuery(queryClient, pokemonData.id);
+        const variety = member.formId
+          ? pokemonData.forms.find((form) => form.id === member.formId && form.name === member.name)
+          : pokemonData;
+        if (!variety) {
+          setError('This form is unavailable. Reload Pokémon data before editing.');
+          return;
+        }
+        const movesData = await fetchPokemonMovesQuery(queryClient, variety.id);
         if (!isMounted) return;
 
-        setDetails({ ...pokemonData, moves: movesData });
+        setDetails({ ...pokemonData, ...variety, moves: movesData });
         setItems(itemsData || []);
 
         // Initialize state from existing member data or defaults
@@ -138,8 +145,7 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
           setMoves(newMoves);
         }
         if (member.selectedAbility) setAbility(member.selectedAbility);
-        else if (pokemonData && pokemonData.abilities.length > 0)
-          setAbility(pokemonData.abilities[0].name);
+        else if (variety.abilities.length > 0) setAbility(variety.abilities[0].name);
 
         if (member.selectedNature) setNature(member.selectedNature);
         if (member.selectedItem) {

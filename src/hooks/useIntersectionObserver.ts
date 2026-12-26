@@ -77,7 +77,7 @@ export interface UseIntersectionObserverOptions {
  * ```
  */
 export function useIntersectionObserver<T extends HTMLElement = HTMLElement>(
-  elementRef: RefObject<T>,
+  elementRef: RefObject<T | null>,
   options: UseIntersectionObserverOptions = {}
 ): {
   isIntersecting: boolean;
@@ -135,7 +135,7 @@ export function useIntersectionObserver<T extends HTMLElement = HTMLElement>(
  * ```
  */
 export function useIsVisible<T extends HTMLElement = HTMLElement>(
-  elementRef: RefObject<T>,
+  elementRef: RefObject<T | null>,
   options?: UseIntersectionObserverOptions
 ): boolean {
   const { isIntersecting } = useIntersectionObserver(elementRef, options);

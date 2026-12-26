@@ -6,6 +6,7 @@ import { TeamMember } from '../types';
 import { sanitizeString, validateSafeNumber, sanitizeUrl } from './securityUtils';
 import { UI_CONSTANTS } from '../constants';
 import { logger } from './logger';
+import { resolveRegionalMember, validFormIdentity } from './regionalForms';
 
 /** @deprecated Prefer Zustand savedTeams; kept for legacy migration/tests. */
 const TEAM_KEY = 'pokedex_team';
@@ -51,6 +52,7 @@ export const validateTeamMember = (data: any): TeamMember | null => {
   // Essential fields
   if (!Number.isSafeInteger(data.id) || data.id <= 0) return null;
   if (typeof data.name !== 'string') return null;
+  if (!validFormIdentity(data)) return null;
 
   // Sanitize strings
   const safeName = sanitizeString(data.name);
@@ -88,7 +90,9 @@ export const validateTeamMember = (data: any): TeamMember | null => {
     ivs: validateStatsObject(data.ivs, 31), // IVs max 31
   };
 
-  return member;
+  return data.formId === undefined
+    ? member
+    : resolveRegionalMember({ ...member, formId: data.formId });
 };
 
 export const validateSavedTeam = (data: any): SavedTeam | null => {
@@ -96,6 +100,12 @@ export const validateSavedTeam = (data: any): SavedTeam | null => {
   if (typeof data.id !== 'string') return null;
   if (typeof data.name !== 'string') return null;
   if (!Array.isArray(data.team)) return null;
+  if (
+    data.team
+      .slice(0, UI_CONSTANTS.MAX_TEAM_SIZE)
+      .some((m: TeamMember) => m && typeof m.name === 'string' && !validFormIdentity(m))
+  )
+    return null;
 
   // SECURITY: Limit team size to prevent DoS
   const safeTeam = data.team

@@ -221,11 +221,10 @@
   }
 }
 @container (max-width:184px) {
-  .dex-card .dex-actions span {
-    display: none;
-  }
-  .dex-card .dex-actions svg {
-    width: 20px;
+  .dex-card .dex-actions button {
+    flex-direction: column;
+    gap: 2px;
+    line-height: 1.2;
   }
 }
 .dex-row {
