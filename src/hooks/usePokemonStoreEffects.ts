@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePokemonStore, isCyberpunkAccent, resolveTeamIds } from '../store/usePokemonStore';
-import { ACCENT_COLORS, AccentColor, UI_CONSTANTS } from '../constants';
+import { ACCENT_COLORS, AccentColor } from '../constants';
+import { env } from '../config/env';
 import { fetchRegionalDexMap } from '../services/pokeapiService';
 import { applyFilters, applySort } from '../domain/pokemonList';
 import { decompressTeam } from '../utils/urlCompression';
@@ -89,8 +90,9 @@ export const usePokemonStoreEffects = () => {
         incoming = decompressTeam(encoded, masterPokemonList);
       } else {
         if (!simple || simple.length > 120 || !/^\d+(,\d+)*$/.test(simple)) return;
-        const ids = [...new Set(simple.split(',').map(Number))];
-        if (ids.length > UI_CONSTANTS.MAX_TEAM_SIZE) return;
+        const slots = simple.split(',');
+        if (slots.length > env.teamCapacity) return;
+        const ids = [...new Set(slots.map(Number))];
         // The automatic URL only records membership. Never replay it over slot edits.
         if (ids.length === team.length && ids.every((id, i) => team[i] === id)) return;
         incoming = resolveTeamIds(ids, masterPokemonList).map((member) => ({

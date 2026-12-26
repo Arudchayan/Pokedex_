@@ -3,6 +3,9 @@ import { useShallow } from 'zustand/react/shallow';
 import { useQuery } from '@tanstack/react-query';
 import {
   usePokemonStore,
+  useStorageConflict,
+  watchStorage,
+  STORAGE_CONFLICT_MESSAGE,
   isCyberpunkAccent,
   PokemonState,
   useTeamPokemon,
@@ -13,7 +16,6 @@ import { usePokemonStoreEffects } from '../hooks/usePokemonStoreEffects';
 import { AccentColor } from '../constants';
 import type { PokemonListItem, TeamMember } from '../types';
 import { fetchAllPokemons } from '../services/pokeapiService';
-import { getFavorites } from '../utils/favorites';
 
 const usePokemonQuerySync = () => {
   const retryingRef = useRef(false);
@@ -88,15 +90,7 @@ const usePokemonQuerySync = () => {
     usePokemonStore.getState().setReload(reload);
   }, [reload]);
 
-  useEffect(() => {
-    // One-time legacy migration: only seed from pokedex_favorites when Zustand has none.
-    const current = usePokemonStore.getState().favorites;
-    if (current.size > 0) return;
-    const storedFavorites = getFavorites();
-    if (storedFavorites.size > 0) {
-      usePokemonStore.getState().setFavorites(storedFavorites);
-    }
-  }, []);
+  useEffect(watchStorage, []);
 };
 
 export type { Action };
@@ -133,9 +127,37 @@ export interface PokemonContextType
 export const PokemonProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   usePokemonQuerySync();
   const retryRegional = usePokemonStoreEffects();
+  const conflict = useStorageConflict();
+  useEffect(() => {
+    if (!conflict) return;
+    const url = new URL(window.location.href);
+    // Never replay this tab's automatic roster over the other tab's restore.
+    if (
+      url.searchParams.has('team_data') ||
+      url.searchParams.get('team') !== usePokemonStore.getState().team.join(',')
+    )
+      return;
+    url.searchParams.delete('team');
+    window.history.replaceState(window.history.state, '', url);
+  }, [conflict]);
   return (
     <>
       {children}
+      {conflict && (
+        <div
+          role="alert"
+          className="fixed top-4 left-1/2 z-[10000] w-max max-w-[90vw] -translate-x-1/2 rounded-lg bg-slate-900 px-4 py-3 text-sm text-white shadow-lg"
+        >
+          {STORAGE_CONFLICT_MESSAGE}{' '}
+          <button
+            type="button"
+            className="font-bold underline"
+            onClick={() => window.location.reload()}
+          >
+            Reload latest data
+          </button>
+        </div>
+      )}
       {retryRegional && (
         <div
           role="alert"

@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePokemonStoreEffects } from '../../hooks/usePokemonStoreEffects';
-import { usePokemonStore as store } from '../../store/usePokemonStore';
+import { usePokemonStore as store, useStorageConflict } from '../../store/usePokemonStore';
 import { compressTeam } from '../../utils/urlCompression';
 
 const list = [1, 25].map((id) => ({
@@ -31,6 +31,66 @@ describe('team link hydration and migration', () => {
     vi.restoreAllMocks();
     history.replaceState(null, '', '/');
   });
+
+  it('blocks stale writes before a storage event and resumes after rehydration', async () => {
+    const saved = { id: 'old', name: 'Old', team: list, updatedAt: 1 };
+    store.setState({ team: [1], favorites: new Set([1]), savedTeams: [saved] });
+    const remote = JSON.stringify({
+      version: 1,
+      state: {
+        team: [25],
+        teamCustomizations: { 25: edits },
+        favorites: [25],
+        savedTeams: [{ ...saved, id: 'new' }],
+      },
+    });
+    localStorage.setItem('pokedex-storage', remote);
+    localStorage.setItem('pokedex_favorites', '[25]');
+    const tab = store.getState();
+    tab.setSearchTerm('pikachu');
+    tab.setTheme('light');
+    tab.toggleFavorite(1);
+    tab.updateTeamMember(1, { selectedItem: 'Berry' });
+    tab.deleteSavedTeam('old');
+    expect(tab.saveTeamEntry({ ...saved, id: 'other' })).toBe(false);
+    expect(
+      tab.restoreBackup({ team: [], favorites: [], savedTeams: [], theme: 'dark', timestamp: '' })
+    ).toBe(false);
+    expect(useStorageConflict.getState()).toBe(true);
+    expect(store.getState()).toMatchObject({
+      searchTerm: 'pikachu',
+      favorites: new Set([1]),
+      savedTeams: [saved],
+      teamCustomizations: {},
+    });
+    expect(localStorage.getItem('pokedex-storage')).toBe(remote);
+    expect(localStorage.getItem('pokedex_favorites')).toBe('[25]');
+    await store.persist.rehydrate();
+    expect(useStorageConflict.getState()).toBe(false);
+    store.getState().toggleFavorite(1);
+    expect(JSON.parse(localStorage.getItem('pokedex-storage')!).state).toMatchObject({
+      team: [25],
+      teamCustomizations: { 25: edits },
+      favorites: [25, 1],
+      savedTeams: [{ id: 'new' }],
+    });
+  });
+
+  it.each(['team', 'team_data'])(
+    'rejects over-capacity %s without confirmation or URL changes',
+    (key) => {
+      const members = Array.from({ length: 7 }, (_, i) => ({ ...list[0], id: i + 1 }));
+      const value = key === 'team' ? '1,2,3,4,5,6,7' : compressTeam(members);
+      store.setState({ team: [25], teamCustomizations: { 25: edits } });
+      history.replaceState(null, '', `/?${key}=${encodeURIComponent(value)}&other=x#dex`);
+      const original = location.href;
+      renderHook(usePokemonStoreEffects);
+      act(() => store.getState().setMasterPokemonList([...members, list[1]]));
+      expect(window.confirm).not.toHaveBeenCalled();
+      expect(store.getState()).toMatchObject({ team: [25], teamCustomizations: { 25: edits } });
+      expect(location.href).toBe(original);
+    }
+  );
 
   it('restores matching automatic IDs without losing persisted edits or order', async () => {
     store.setState({ team: [25, 1], teamCustomizations: { 25: edits } });

@@ -1,7 +1,7 @@
 import LZString from 'lz-string';
 import { PokemonListItem, TeamMember } from '../types';
 import { sanitizeString, MAX_DECOMPRESSED_LENGTH, MAX_COMPRESSED_LENGTH } from './securityUtils';
-import { UI_CONSTANTS } from '../constants';
+import { env } from '../config/env';
 
 interface CompressedTeamMember {
   id: number;
@@ -80,6 +80,14 @@ export const compressTeam = (team: TeamMember[]): string => {
   return LZString.compressToEncodedURIComponent(jsonString);
 };
 
+export function teamShareUrl(team: TeamMember[]): string {
+  const url = new URL(window.location.href);
+  url.search = '';
+  url.hash = '';
+  url.searchParams.set('team_data', compressTeam(team));
+  return url.href;
+}
+
 export const decompressTeam = (compressed: string, masterList: PokemonListItem[]): TeamMember[] => {
   if (!compressed || !masterList || masterList.length === 0) return [];
 
@@ -102,7 +110,7 @@ export const decompressTeam = (compressed: string, masterList: PokemonListItem[]
     const simplifiedTeam: CompressedTeamMember[] = JSON.parse(jsonString);
     if (!Array.isArray(simplifiedTeam)) return [];
 
-    if (simplifiedTeam.length > UI_CONSTANTS.MAX_TEAM_SIZE) {
+    if (simplifiedTeam.length > env.teamCapacity) {
       return [];
     }
 
