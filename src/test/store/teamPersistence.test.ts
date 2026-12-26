@@ -10,6 +10,8 @@ import {
   recoverStorage,
 } from '../../store/usePokemonStore';
 import { compressTeam, decompressTeam } from '../../utils/urlCompression';
+import { parsePersistenceBackup, PERSISTENCE_VERSION } from '../../utils/persistenceSchema';
+import LZString from 'lz-string';
 
 const list = [1, 25].map((id) => ({
   id,
@@ -41,6 +43,80 @@ describe('team link hydration and migration', () => {
     history.replaceState(null, '', '/');
   });
 
+  it.each([
+    { types: Array(33).fill('grass') },
+    { abilities: Array(33).fill('overgrow') },
+    { stats: Array(17).fill({ name: 'hp', value: 1 }) },
+    { evs: Object.fromEntries(Array.from({ length: 17 }, (_, i) => [String(i), 1])) },
+    { ivs: { speed: NaN } },
+  ])('keeps existing backup data exportable after rejecting %o', async (fields) => {
+    const tab = store.getState();
+    const saved = { id: 'original', name: 'Original', team: list, updatedAt: 1 };
+    expect(await tab.saveTeamEntry(saved)).toBe(true);
+    tab.toggleFavorite(25);
+    const team = [{ ...list[0], ...fields }];
+    expect(tab.setTeam(team)).toBe(false);
+    expect(await tab.saveTeamEntry({ ...saved, id: 'bad', team })).toBe(false);
+    const { favorites, savedTeams } = store.getState();
+    expect(savedTeams).toEqual([saved]);
+    expect([...favorites]).toEqual([25]);
+    expect(
+      parsePersistenceBackup(
+        JSON.stringify({
+          version: PERSISTENCE_VERSION,
+          team: [],
+          favorites: [...favorites],
+          savedTeams,
+          theme: 'dark',
+          timestamp: new Date().toISOString(),
+        })
+      ).ok
+    ).toBe(true);
+  });
+
+  it('refuses unsupported moves before a link, edit or saved roster can block backup', async () => {
+    const selectedMoves = Array(33).fill('tackle');
+    const link = LZString.compressToEncodedURIComponent(
+      JSON.stringify([{ id: 1, m: selectedMoves }])
+    );
+    expect(decompressTeam(link, list)).toEqual([]);
+    const roster = [{ ...list[0], selectedMoves }];
+    expect(() => compressTeam(roster)).toThrow();
+    const tab = store.getState();
+    tab.setTeam(list);
+    expect(tab.setTeam(roster)).toBe(false);
+    expect(tab.updateTeamMember(1, { selectedMoves })).toBe(false);
+    expect(await tab.saveTeamEntry({ id: 'bad', name: 'Bad', updatedAt: 1, team: roster })).toBe(
+      false
+    );
+    expect(store.getState().team).toEqual([1, 25]);
+    expect(store.getState().savedTeams).toEqual([]);
+  });
+
+  it('round-trips the supported move-list boundary from a link through save and restore', async () => {
+    const selectedMoves = Array(32).fill('tackle');
+    const team = decompressTeam(compressTeam([{ ...list[0], selectedMoves }]), list);
+    const tab = store.getState();
+    expect(tab.setTeam(team)).toBe(true);
+    expect(await tab.saveTeamEntry({ id: 'ok', name: 'Test', updatedAt: 1, team })).toBe(true);
+    const parsed = parsePersistenceBackup(
+      JSON.stringify({
+        version: PERSISTENCE_VERSION,
+        team,
+        favorites: [25],
+        savedTeams: store.getState().savedTeams,
+        theme: 'dark',
+        timestamp: new Date().toISOString(),
+      })
+    );
+    if (!parsed.ok) throw new Error(parsed.error);
+    tab.clearTeam();
+    expect(await tab.restoreBackup(parsed.backup)).toBe(true);
+    expect(store.getState().teamCustomizations[1].selectedMoves).toEqual(selectedMoves);
+    expect(store.getState().savedTeams[0].team[0].selectedMoves).toEqual(selectedMoves);
+    expect(store.getState().favorites.has(25)).toBe(true);
+  });
+
   const collection = JSON.stringify({
     version: 1,
     state: {
@@ -57,6 +133,23 @@ describe('team link hydration and migration', () => {
   });
 
   it.each([
+    JSON.stringify({
+      version: 1,
+      state: { team: [1], teamCustomizations: { 1: { selectedMoves: Array(33).fill('tackle') } } },
+    }),
+    JSON.stringify({
+      version: 1,
+      state: {
+        savedTeams: [
+          {
+            id: 'old',
+            name: 'Old',
+            updatedAt: 1,
+            team: [{ ...list[0], selectedMoves: Array(33).fill('tackle') }],
+          },
+        ],
+      },
+    }),
     collection + '!',
     'null',
     '{}',

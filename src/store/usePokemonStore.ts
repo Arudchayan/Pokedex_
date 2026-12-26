@@ -22,6 +22,7 @@ import type {
 } from './pokemonStoreTypes';
 import { reducePokemonStore } from './pokemonStoreReducer';
 import { validateSavedTeam, validateTeamMember } from '../utils/teamStorage';
+import { hasSupportedCollections } from '../utils/rosterLimits';
 import { regionalForm } from '../utils/regionalForms';
 import type { PersistenceRestorePayload } from '../utils/persistenceSchema';
 import { sanitizeFavoriteIds, saveFavorites } from '../utils/favorites';
@@ -192,6 +193,11 @@ function validateSnapshot(raw: string): StorageValue<PersistedPokemonState> {
     throw new Error('Unsupported Pokédex snapshot');
   if (state.team && normalizeTeam(state.team, []).length !== state.team.length)
     throw new Error('Loading this snapshot would discard a roster member');
+  if (
+    !(state.team ?? []).every(hasSupportedCollections) ||
+    !Object.values(state.teamCustomizations ?? {}).every(hasSupportedCollections)
+  )
+    throw new Error('Unsupported collections in saved roster');
   if (
     state.favorites &&
     sanitizeFavoriteIds(state.favorites).size !== new Set(state.favorites).size
@@ -441,7 +447,7 @@ function normalizeTeamCustomizations(
   const allowed = new Set(teamIds);
 
   const ingest = (id: number, raw: unknown) => {
-    if (!allowed.has(id)) return;
+    if (!allowed.has(id) || !hasSupportedCollections(raw)) return;
     if (raw && typeof raw === 'object' && 'formId' in raw) {
       const form = regionalForm(id, raw.formId);
       // Validate the edits independently of a corrupt identity. Never trust stored artwork.
@@ -566,6 +572,15 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
         };
 
         const dispatchAction = (action: Action) => {
+          if (
+            (action.type === 'ADD_TO_TEAM' && !hasSupportedCollections(action.payload)) ||
+            (action.type === 'UPDATE_TEAM_MEMBER' &&
+              !hasSupportedCollections(action.payload.updates)) ||
+            (action.type === 'SET_TEAM' && !action.payload.every(hasSupportedCollections)) ||
+            (action.type === 'SET_SAVED_TEAMS' &&
+              action.payload.some((entry) => !entry.team.every(hasSupportedCollections)))
+          )
+            return false;
           const current = get();
           const changes = reducePokemonStore(current, action, reducerContext);
           if (
@@ -661,6 +676,7 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
             dispatchAction({ type: 'RECORD_GAME_RESULT', payload: { gameId, win } }),
           saveTeamEntry: (entry) =>
             withStorageLock(() => {
+              if (!entry.team.every(hasSupportedCollections)) return false;
               const current = get();
               const changes = reducePokemonStore(
                 current,
@@ -678,6 +694,8 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
               // Never replace local edits made while waiting for another tab.
               if (
                 backup.savedTeams.length > UI_CONSTANTS.MAX_SAVED_TEAMS ||
+                !backup.team.every(hasSupportedCollections) ||
+                backup.savedTeams.some((entry) => !entry.team.every(hasSupportedCollections)) ||
                 current.team !== requested.team ||
                 current.teamCustomizations !== requested.teamCustomizations ||
                 current.favorites !== requested.favorites ||

@@ -3,6 +3,7 @@ import { PokemonListItem, TeamMember } from '../types';
 import { sanitizeString, MAX_DECOMPRESSED_LENGTH, MAX_COMPRESSED_LENGTH } from './securityUtils';
 import { regionalForm, resolveRegionalMember } from './regionalForms';
 import { env } from '../config/env';
+import { hasSupportedCollections, isRosterList } from './rosterLimits';
 
 interface CompressedTeamMember {
   id: number;
@@ -25,6 +26,7 @@ export const compressTeam = (team: TeamMember[]): string => {
   if (!team || team.length === 0) return '';
 
   const simplifiedTeam: CompressedTeamMember[] = team.map((member) => {
+    if (!hasSupportedCollections(member)) throw new Error('Unsupported roster data');
     const data: CompressedTeamMember = { id: member.id };
     if (member.formId !== undefined) {
       if (!regionalForm(member.id, member.formId)) throw new Error('Unsupported team form');
@@ -135,6 +137,7 @@ export const resolveCompressedTeam = (
     for (const data of simplifiedTeam) {
       if (!Number.isSafeInteger(data?.id) || data.id <= 0 || ids.has(data.id)) return [];
       if (data.f !== undefined && !regionalForm(data.id, data.f)) return [];
+      if (data.m !== undefined && !isRosterList(data.m)) return [];
       ids.add(data.id);
     }
     const team: TeamMember[] = [];
@@ -143,6 +146,7 @@ export const resolveCompressedTeam = (
       const original = masterList.find((p) => p.id === data.id);
       // Never offer a partial roster when the species list is incomplete.
       if (!original) return null;
+      if (!hasSupportedCollections(original)) return [];
 
       // Clone basic Pokemon data
       // SECURITY: Sanitize all string inputs to prevent XSS
