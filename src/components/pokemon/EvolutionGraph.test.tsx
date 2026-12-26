@@ -125,4 +125,39 @@ describe('EvolutionGraph', () => {
     fireEvent.click(itemButton);
     expect(handleOpenItemDex).toHaveBeenCalledWith('water stone');
   });
+
+  it('keeps the viewed species and sibling branches distinct without duplicate image labels', () => {
+    const chain = [
+      ...itemChain,
+      { ...itemChain[1], id: 135, name: 'jolteon', item: 'thunder stone' },
+    ];
+    renderWithProvider(<EvolutionGraph chain={chain} currentId={133} onSelectPokemon={vi.fn()} />);
+    expect(screen.getByRole('button', { name: /^eevee viewing$/i })).toBeDisabled();
+    const branches = screen.getByRole('list', { name: /evolutions of eevee/i });
+    expect(branches.children).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'jolteon' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /thunder stone/i })).toBeNull();
+  });
+
+  it('shows alternate methods without changing the species selection', () => {
+    const select = vi.fn();
+    const openItem = vi.fn();
+    const evolved = {
+      ...complexChain[2],
+      alternatives: [{ item: 'water stone' }, { minLevel: 25, location: 'Mountain' }],
+    };
+    renderWithProvider(
+      <EvolutionGraph
+        chain={[...complexChain.slice(0, 2), evolved]}
+        onSelectPokemon={select}
+        onOpenItemDex={openItem}
+      />
+    );
+    const other = screen.getByText(/2 other methods/);
+    fireEvent.click(other);
+    fireEvent.click(screen.getByRole('button', { name: 'water stone' }));
+    expect(openItem).toHaveBeenCalledWith('water stone');
+    expect(select).not.toHaveBeenCalled();
+    expect(screen.getByText('Mountain')).toBeVisible();
+  });
 });

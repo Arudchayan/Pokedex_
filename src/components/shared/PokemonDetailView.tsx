@@ -153,12 +153,15 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
     const getFocusable = () =>
       Array.from(
         dialog.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          'a[href], button:not([disabled]), summary, textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
         )
       ).filter(isVisibleFocusable);
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing) return;
+      // A linked index or calculator owns Escape, Tab and arrows until it closes.
+      const activeDialog = e.target instanceof Element ? e.target.closest('[role="dialog"]') : null;
+      if (dialog.closest('[inert]') || (activeDialog && activeDialog !== dialog)) return;
       if (e.key === 'Escape') {
         onCloseRef.current();
         return;
@@ -465,8 +468,13 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
                     <DetailSection title="Evolution Chain" theme={theme}>
                       <EvolutionGraph
                         chain={pokemon.evolutionChain}
+                        currentId={pokemon.id}
                         onSelectPokemon={(id) => {
                           if (onSelect && id !== pokemon.id) {
+                            // The old evolution button unmounts while the next profile loads.
+                            dialogRef.current
+                              ?.querySelector<HTMLButtonElement>('button[aria-label="Close"]')
+                              ?.focus({ preventScroll: true });
                             onSelect(id);
                           }
                         }}
