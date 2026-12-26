@@ -1,4 +1,5 @@
-import { useEffect, useRef, useId } from 'react';
+import { useRef, useId } from 'react';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import ReactDOM from 'react-dom';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 
@@ -38,17 +39,7 @@ function Modal({
     onEscape: onClose,
   });
 
-  // Lock body scroll while the modal is open
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const originalOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    return () => {
-      document.body.style.overflow = originalOverflow;
-    };
-  }, [isOpen]);
+  useBodyScrollLock(isOpen);
 
   if (!isOpen) return null;
 

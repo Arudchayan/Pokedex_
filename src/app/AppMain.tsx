@@ -1,5 +1,6 @@
 import { useState, useEffect, useId, useRef, Suspense, lazy, useCallback, useMemo } from 'react';
 import ReactDOM from 'react-dom';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import FilterControls from '../components/layout/FilterControls';
 import { PokemonGridSkeleton } from '../components/base/SkeletonComposites';
 import SortingControls from '../components/layout/SortingControls';
@@ -106,14 +107,7 @@ export default function AppMain({ controller }: Props) {
     if (isDesktop) setMobileFullBuilderOpen(false);
   }, [isDesktop]);
 
-  useEffect(() => {
-    if (!mobileFullBuilderOpen) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [mobileFullBuilderOpen]);
+  useBodyScrollLock(mobileFullBuilderOpen);
 
   const handleTeamSelect = useCallback(
     (id: number) => {
