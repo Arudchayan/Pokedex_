@@ -1,6 +1,8 @@
 import { PokemonListItem, TeamMember } from '../types';
 import { NATURES } from '../constants';
 import { sanitizeString, MAX_INPUT_LENGTH } from './securityUtils';
+import { regionalData } from './regionalData';
+import { resolveRegionalMember } from './regionalForms';
 
 // Mapping from API stat names to Showdown stat names
 const STAT_NAME_MAP: Record<string, string> = {
@@ -33,7 +35,8 @@ export const exportToShowdown = (team: TeamMember[]): string => {
   if (!team || team.length === 0) return '';
 
   return team
-    .map((pokemon) => {
+    .map((entry) => {
+      const pokemon = resolveRegionalMember(entry);
       // Explicitly mark unresolved members instead of emitting a fake species name.
       if (pokemon.detailsUnavailable) {
         return `#${pokemon.id} (details unavailable)`;
@@ -41,6 +44,7 @@ export const exportToShowdown = (team: TeamMember[]): string => {
 
       // 1. Name & Item
       let header = pokemon.name.charAt(0).toUpperCase() + pokemon.name.slice(1);
+      if (pokemon.formId) header = header.replace(/-[a-z]/g, (part) => part.toUpperCase());
       if (pokemon.selectedItem) {
         header += ` @ ${pokemon.selectedItem}`;
       }
@@ -133,6 +137,11 @@ const createPokemonMap = (masterList: PokemonListItem[]): Map<string, PokemonLis
     const cleanName = p.name.toLowerCase().replace(/[^a-z0-9]/g, '');
     map.set(cleanName, p);
   });
+  const byId = new Map(masterList.map((p) => [p.id, p]));
+  for (const [id, formId, name] of regionalData) {
+    const base = byId.get(id);
+    if (base) map.set(name.replaceAll('-', ''), resolveRegionalMember({ ...base, formId }));
+  }
   return map;
 };
 
@@ -208,11 +217,15 @@ export const importFromShowdown = (
   const safeText = text.length > MAX_INPUT_LENGTH ? text.substring(0, MAX_INPUT_LENGTH) : text;
 
   // Normalize line endings
-  const normalizedText = safeText.replace(/\r\n/g, '\n');
+  const normalizedText = safeText.trim().replace(/\r\n?/g, '\n');
 
   // Split by double newline to separate Pokemon
   // But strictly, Showdown export uses double newlines between sets.
   const blocks = normalizedText.split(/\n\s*\n/);
+  if (onError && (blocks.length > 6 || text.length > MAX_INPUT_LENGTH)) {
+    onError('Import at most 6 complete sets within the input limit.');
+    return [];
+  }
 
   const foundTeam: TeamMember[] = [];
   const pokemonMap = createPokemonMap(masterList);
@@ -221,6 +234,13 @@ export const importFromShowdown = (
 
   for (const block of blocks) {
     if (!block.trim()) continue;
+    if (onError) {
+      const error = validateShowdownSet(block);
+      if (error) {
+        onError(`Set ${processedCount + 1}, ${error}`);
+        return [];
+      }
+    }
     if (processedCount >= 6) break; // Limit to 6 Pokemon usually, but let caller decide.
     // Safety limits: keep parsing bounded to prevent DoS.
     if (foundTeam.length >= 20) break; // Hard limit for safety
@@ -287,7 +307,14 @@ export const importFromShowdown = (
     }
 
     const basePokemon = findPokemonInMap(speciesName, pokemonMap);
-    if (!basePokemon) continue;
+    if (!basePokemon) {
+      onError?.(`Set ${processedCount + 1}: species or form not recognized.`);
+      return [];
+    }
+    if (onError && foundTeam.some((p) => p.id === basePokemon.id)) {
+      onError('Remove duplicate species before importing. Each species can appear only once.');
+      return [];
+    }
 
     const member: TeamMember = {
       ...basePokemon,

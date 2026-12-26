@@ -1,9 +1,11 @@
 import type { TeamMember } from '../types';
+import { regionalForm, resolveRegionalMember } from '../utils/regionalForms';
 
 /** Fields that decorate a roster slot beyond the species identity. */
 export type TeamMemberCustomization = Partial<
   Pick<
     TeamMember,
+    | 'formId'
     | 'selectedMoves'
     | 'selectedAbility'
     | 'selectedNature'
@@ -45,15 +47,26 @@ function shouldStoreCustomizationValue(
   return true;
 }
 
-export function extractTeamCustomization(value: unknown): TeamMemberCustomization | null {
+export function extractTeamCustomization(
+  value: unknown,
+  speciesId?: number
+): TeamMemberCustomization | null {
   if (!value || typeof value !== 'object') return null;
 
   const source = value as Record<string, unknown>;
   const result: TeamMemberCustomization = {};
   let hasFields = false;
+  // Identity is set only on add/replace. Editor updates cannot change species or form.
+  if (source.formId !== undefined) {
+    const form = regionalForm(speciesId ?? Number(source.id), source.formId);
+    if (!form) return null;
+    result.formId = form[1];
+    hasFields = true;
+  }
 
   for (const key of CUSTOMIZATION_KEYS) {
     if (!(key in source)) continue;
+    if (key === 'imageUrl' && source.formId !== undefined) continue;
     const field = source[key];
     if (!shouldStoreCustomizationValue(key, field)) continue;
     (result as Record<string, unknown>)[key] = field;
@@ -70,6 +83,7 @@ export function mergeTeamCustomization(
   const next: TeamMemberCustomization = { ...(existing ?? {}) };
   for (const key of CUSTOMIZATION_KEYS) {
     if (!(key in updates)) continue;
+    if (key === 'imageUrl' && existing?.formId) continue;
     const field = updates[key];
     if (!shouldStoreCustomizationValue(key, field)) continue;
     (next as Record<string, unknown>)[key] = field;
@@ -94,5 +108,5 @@ export function applyTeamCustomization(
     }
   }
 
-  return Object.keys(safe).length > 0 ? { ...base, ...safe } : base;
+  return Object.keys(safe).length > 0 ? resolveRegionalMember({ ...base, ...safe }) : base;
 }

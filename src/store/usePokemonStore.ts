@@ -20,7 +20,8 @@ import type {
   SavedTeamEntry,
 } from './pokemonStoreTypes';
 import { reducePokemonStore } from './pokemonStoreReducer';
-import { validateSavedTeam } from '../utils/teamStorage';
+import { validateSavedTeam, validateTeamMember } from '../utils/teamStorage';
+import { regionalForm } from '../utils/regionalForms';
 import type { PersistenceRestorePayload } from '../utils/persistenceSchema';
 import { sanitizeFavoriteIds, saveFavorites } from '../utils/favorites';
 import {
@@ -218,7 +219,17 @@ function normalizeTeamCustomizations(
 
   const ingest = (id: number, raw: unknown) => {
     if (!allowed.has(id)) return;
-    const customization = extractTeamCustomization(raw);
+    if (raw && typeof raw === 'object' && 'formId' in raw) {
+      const form = regionalForm(id, raw.formId);
+      if (!form) {
+        // Zero is never a PokeAPI variety. Keep the slot visibly unresolved across
+        // subsequent writes instead of turning a corrupt form into a base species.
+        result[id] = { formId: 0 };
+        return;
+      }
+      raw = validateTeamMember({ ...raw, id, name: form[2] });
+    }
+    const customization = extractTeamCustomization(raw, id);
     if (customization) result[id] = customization;
   };
 

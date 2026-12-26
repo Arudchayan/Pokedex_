@@ -4,6 +4,7 @@ import { UI_CONSTANTS } from '../constants';
 import { env } from '../config/env';
 import { sanitizeString } from './securityUtils';
 import { sanitizeFavoriteIds } from './favorites';
+import { validFormIdentity } from './regionalForms';
 
 export const PERSISTENCE_VERSION = '1.0';
 // Full exports include 306 species records with stats, sprites and slot edits.
@@ -65,6 +66,7 @@ const isPokemonListItem = (value: unknown): value is PokemonListItem => {
     Number.isSafeInteger(record.id) &&
     record.id > 0 &&
     typeof record.name === 'string' &&
+    validFormIdentity(record) &&
     !!sanitizeString(record.name).trim() &&
     typeof record.imageUrl === 'string' &&
     typeof record.shinyImageUrl === 'string' &&
@@ -83,6 +85,13 @@ const isPokemonListItem = (value: unknown): value is PokemonListItem => {
   );
 };
 
+// The roster is keyed by species; two varieties of one species cannot round-trip.
+const hasFormCollision = (team: TeamMember[]) =>
+  team.some(
+    (member) =>
+      member.formId !== undefined && team.filter((other) => other.id === member.id).length > 1
+  );
+
 const isSavedTeam = (value: unknown): value is SavedTeam => {
   if (!value || typeof value !== 'object') return false;
   const record = value as SavedTeam;
@@ -94,7 +103,8 @@ const isSavedTeam = (value: unknown): value is SavedTeam => {
     Number.isFinite(record.updatedAt) &&
     Array.isArray(record.team) &&
     record.team.length <= MAX_RESTORE_TEAM_SIZE &&
-    record.team.every(isPokemonListItem)
+    record.team.every(isPokemonListItem) &&
+    !hasFormCollision(record.team)
   );
 };
 
@@ -115,6 +125,7 @@ export const isPersistenceData = (value: unknown): value is PersistenceData => {
     Array.isArray(record.team) &&
     record.team.length <= MAX_RESTORE_TEAM_SIZE &&
     record.team.every(isPokemonListItem) &&
+    !hasFormCollision(record.team) &&
     Array.isArray(record.favorites) &&
     record.favorites.length <= 5000 &&
     record.favorites.every((favorite) => Number.isInteger(favorite) && favorite >= 0) &&
