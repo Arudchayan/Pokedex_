@@ -1,8 +1,12 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePokemonStoreEffects } from '../../hooks/usePokemonStoreEffects';
-import { usePokemonStore as store, useStorageConflict } from '../../store/usePokemonStore';
-import { compressTeam } from '../../utils/urlCompression';
+import {
+  usePokemonStore as store,
+  useStorageConflict,
+  useStorageUnavailable,
+} from '../../store/usePokemonStore';
+import { compressTeam, decompressTeam } from '../../utils/urlCompression';
 
 const list = [1, 25].map((id) => ({
   id,
@@ -30,7 +34,87 @@ describe('team link hydration and migration', () => {
   });
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     history.replaceState(null, '', '/');
+  });
+
+  it('keeps edits in memory and rejects explicit writes when Web Locks are unavailable', async () => {
+    vi.stubGlobal('navigator', {});
+    const tab = store.getState();
+    expect(tab.setTeam(list)).toBe(true);
+    tab.toggleFavorite(25);
+    expect(await tab.saveTeamEntry({ id: 'a', name: 'A', team: list, updatedAt: 1 })).toBe(false);
+    expect(
+      await tab.restoreBackup({
+        team: [],
+        favorites: [],
+        savedTeams: [],
+        theme: 'dark',
+        timestamp: '',
+      })
+    ).toBe(false);
+    expect(store.getState()).toMatchObject({
+      team: [1, 25],
+      favorites: new Set([25]),
+      savedTeams: [],
+    });
+    expect(useStorageUnavailable.getState()).toBe(true);
+    expect(localStorage.getItem('pokedex-storage')).toBeNull();
+    expect(localStorage.getItem('pokedex_favorites')).toBeNull();
+  });
+
+  it('preserves newer synchronous edits across queued saves, restores and implicit writes', async () => {
+    const queue: (() => void)[] = [];
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: (_key: string, commit: () => boolean) =>
+          new Promise<boolean>((resolve) => queue.push(() => resolve(commit()))),
+      },
+    });
+    const tab = store.getState();
+    const canExit = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    const save = tab.saveTeamEntry({ id: 'a', name: 'A', team: list, updatedAt: 1 });
+    expect(canExit()).toBe(false);
+    tab.setTeam(list);
+    expect(store.getState().savedTeams).toHaveLength(0);
+    expect(store.getState().team).toEqual([1, 25]);
+    expect(localStorage.getItem('pokedex-storage')).toBeNull();
+    queue.shift()!();
+    expect(await save).toBe(true);
+    expect(canExit()).toBe(false);
+    queue.shift()!();
+    await waitFor(() => expect(canExit()).toBe(true));
+    const restore = tab.restoreBackup({
+      team: [],
+      favorites: [],
+      savedTeams: [],
+      theme: 'dark',
+      timestamp: '',
+    });
+    tab.toggleFavorite(25);
+    queue.splice(0).forEach((run) => run());
+    expect(await restore).toBe(false);
+    await waitFor(() => expect(canExit()).toBe(true));
+    expect(JSON.parse(localStorage.getItem('pokedex-storage')!).state).toMatchObject({
+      team: [1, 25],
+      savedTeams: [{ id: 'a' }],
+      favorites: [25],
+    });
+  });
+
+  it('checks the baseline inside the lock for an implicit favorite edit', async () => {
+    const remote = JSON.stringify({ version: 1, state: { team: [4] } });
+    const request = vi.fn(async (_key: string, commit: () => boolean) => {
+      localStorage.setItem('pokedex-storage', remote);
+      return commit();
+    });
+    vi.stubGlobal('navigator', { locks: { request } });
+    store.getState().toggleFavorite(1);
+    expect(request).toHaveBeenCalledWith('pokedex-storage', expect.any(Function));
+    expect(await request.mock.results[0].value).toBe(false);
+    expect(useStorageConflict.getState()).toBe(true);
+    expect(localStorage.getItem('pokedex-storage')).toBe(remote);
+    expect(localStorage.getItem('pokedex_favorites')).toBeNull();
   });
 
   it('accepts unchanged edits only for a present member with current storage', () => {
@@ -49,19 +133,22 @@ describe('team link hydration and migration', () => {
     expect(store.getState()).toBe(saved);
   });
 
-  it('does not resurrect a removed shared record even before a storage event', () => {
+  it('does not resurrect a removed shared record even before a storage event', async () => {
     store.setState({ team: [25], teamCustomizations: { 25: edits }, favorites: new Set([25]) });
     expect(localStorage.getItem('pokedex-storage')).toBeTruthy();
+    const previousFavorites = localStorage.getItem('pokedex_favorites');
     localStorage.removeItem('pokedex-storage');
     const tab = store.getState();
     tab.setSearchTerm('test');
     tab.setAccent('rose');
     tab.toggleFavorite(1);
     expect(tab.setTeam(list)).toBe(false);
-    expect(tab.saveTeamEntry({ id: 'a', name: 'Stale', team: list, updatedAt: 1 })).toBe(false);
+    expect(await tab.saveTeamEntry({ id: 'a', name: 'Stale', team: list, updatedAt: 1 })).toBe(
+      false
+    );
     expect(useStorageConflict.getState()).toBe(true);
     expect(localStorage.getItem('pokedex-storage')).toBeNull();
-    expect(localStorage.getItem('pokedex_favorites')).toBeNull();
+    expect(localStorage.getItem('pokedex_favorites')).toBe(previousFavorites);
   });
 
   it.each([true, false])(
@@ -118,9 +205,15 @@ describe('team link hydration and migration', () => {
     tab.toggleFavorite(1);
     tab.updateTeamMember(1, { selectedItem: 'Berry' });
     tab.deleteSavedTeam('old');
-    expect(tab.saveTeamEntry({ ...saved, id: 'other' })).toBe(false);
+    expect(await tab.saveTeamEntry({ ...saved, id: 'other' })).toBe(false);
     expect(
-      tab.restoreBackup({ team: [], favorites: [], savedTeams: [], theme: 'dark', timestamp: '' })
+      await tab.restoreBackup({
+        team: [],
+        favorites: [],
+        savedTeams: [],
+        theme: 'dark',
+        timestamp: '',
+      })
     ).toBe(false);
     expect(useStorageConflict.getState()).toBe(true);
     expect(store.getState()).toMatchObject({
@@ -170,6 +263,43 @@ describe('team link hydration and migration', () => {
     expect(window.confirm).not.toHaveBeenCalled();
     expect(store.getState().team).toEqual([25, 1]);
     expect(store.getState().teamCustomizations[25]).toEqual(edits);
+  });
+
+  it('consumes an accepted identical customized link without another write', async () => {
+    const member = { ...list[1], selectedItem: 'Berry' };
+    const encoded = compressTeam([member]);
+    store.getState().setTeam(decompressTeam(encoded, list));
+    store.getState().setMasterPokemonList(list);
+    const write = vi.spyOn(localStorage, 'setItem');
+    history.replaceState({ page: 2 }, '', `/?team_data=${encodeURIComponent(encoded)}#dex`);
+    vi.mocked(window.confirm).mockReturnValue(true);
+    renderHook(usePokemonStoreEffects, { reactStrictMode: true });
+    await waitFor(() => expect(location.search).toBe('?team=25'));
+    expect(window.confirm).toHaveBeenCalledOnce();
+    expect(write).not.toHaveBeenCalled();
+    expect(history.state).toEqual({ page: 2 });
+    expect(location.hash).toBe('#dex');
+  });
+
+  it('retains an accepted share on quota failure until a successful retry', async () => {
+    const member = { ...list[1], selectedItem: 'Berry' };
+    store.getState().setMasterPokemonList(list);
+    history.replaceState(null, '', `/?team_data=${encodeURIComponent(compressTeam([member]))}#dex`);
+    const original = location.href;
+    const write = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('Full', 'QuotaExceededError');
+    });
+    renderHook(usePokemonStoreEffects, { reactStrictMode: true });
+    await waitFor(() => expect(useStorageUnavailable.getState()).toBe(true));
+    expect(window.confirm).not.toHaveBeenCalled();
+    expect(location.href).toBe(original);
+    expect(localStorage.getItem('pokedex-storage')).toBeNull();
+    write.mockRestore();
+    act(() => store.getState().toggleFavorite(1));
+    await waitFor(() => expect(location.search).toBe('?team=25'));
+    expect(
+      JSON.parse(localStorage.getItem('pokedex-storage')!).state.teamCustomizations[25].selectedItem
+    ).toBe('Berry');
   });
 
   it('hydrates an empty team in URL order when species data is already loaded', () => {

@@ -28,6 +28,7 @@ const SavedTeamsModal: React.FC<SavedTeamsModalProps> = memo(
     const deleteSavedTeam = usePokemonStore((s) => s.deleteSavedTeam);
 
     const [newTeamName, setNewTeamName] = useState('');
+    const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [deleteConfirmationId, setDeleteConfirmationId] = useState<string | null>(null);
     const deleteConfirmTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -47,7 +48,12 @@ const SavedTeamsModal: React.FC<SavedTeamsModalProps> = memo(
       };
     }, []);
 
-    const handleSaveCurrentTeam = () => {
+    const handleSaveCurrentTeam = async () => {
+      if (saving) return;
+      if (!crypto.randomUUID) {
+        setError('Use HTTPS in a browser with Web Locks to save teams.');
+        return;
+      }
       const trimmedName = newTeamName.trim();
       if (!trimmedName) {
         setError('Please enter a team name.');
@@ -80,7 +86,10 @@ const SavedTeamsModal: React.FC<SavedTeamsModalProps> = memo(
         updatedAt: Date.now(),
       };
 
-      if (!saveTeamEntry(newTeam)) {
+      setSaving(true);
+      const saved = await saveTeamEntry(newTeam);
+      setSaving(false);
+      if (!saved) {
         setError(
           useStorageConflict.getState()
             ? STORAGE_CONFLICT_MESSAGE
@@ -132,6 +141,7 @@ const SavedTeamsModal: React.FC<SavedTeamsModalProps> = memo(
               <input
                 type="text"
                 value={newTeamName}
+                disabled={saving}
                 onChange={(e) => setNewTeamName(e.target.value)}
                 placeholder="e.g., Rain Dance Team"
                 maxLength={MAX_TEAM_NAME_LENGTH}
@@ -146,7 +156,7 @@ const SavedTeamsModal: React.FC<SavedTeamsModalProps> = memo(
               <button
                 onClick={handleSaveCurrentTeam}
                 className="rounded-lg bg-primary-500 px-4 py-2 text-sm font-bold text-white transition hover:bg-primary-600 disabled:opacity-50 disabled:cursor-not-allowed"
-                disabled={currentTeam.length === 0 || hasUnavailableMembers}
+                disabled={saving || currentTeam.length === 0 || hasUnavailableMembers}
               >
                 Save
               </button>

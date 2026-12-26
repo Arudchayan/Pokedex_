@@ -43,6 +43,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
   const [parsedBackup, setParsedBackup] = useState<PersistenceRestorePayload | null>(null);
   const [backupError, setBackupError] = useState<string | null>(null);
   const [isConfirmingRestore, setIsConfirmingRestore] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const [importSummary, setImportSummary] = useState<{
     teamMembers: number;
     favorites: number;
@@ -103,6 +104,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
+        if (restoring) return;
         restoreFocusAfterConfirmRef.current = true;
         setIsConfirmingRestore(false);
         return;
@@ -139,7 +141,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
 
     document.addEventListener('keydown', handleKeyDown, true);
     return () => document.removeEventListener('keydown', handleKeyDown, true);
-  }, [isConfirmingRestore]);
+  }, [isConfirmingRestore, restoring]);
 
   useEffect(() => {
     if (importSummary) {
@@ -219,10 +221,13 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
     setIsConfirmingRestore(false);
   };
 
-  const handleConfirmRestore = () => {
-    if (!parsedBackup) return;
+  const handleConfirmRestore = async () => {
+    if (!parsedBackup || restoring) return;
 
-    if (!usePokemonStore.getState().restoreBackup(parsedBackup)) {
+    setRestoring(true);
+    const restored = await usePokemonStore.getState().restoreBackup(parsedBackup);
+    setRestoring(false);
+    if (!restored) {
       setIsConfirmingRestore(false);
       setBackupError(
         useStorageConflict.getState()
@@ -247,7 +252,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
     addToast('Backup restored. Your previous data was replaced.', 'success');
   };
 
-  const handleShowdownImport = () => {
+  const handleShowdownImport = async () => {
     if (isImportingShowdown) return;
 
     if (showdownImportText.length > MAX_INPUT_LENGTH) {
@@ -275,7 +280,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
       };
 
       // Save into Zustand-persisted savedTeams (single source of truth)
-      if (!usePokemonStore.getState().saveTeamEntry(newSavedTeam)) {
+      if (!(await usePokemonStore.getState().saveTeamEntry(newSavedTeam))) {
         addToast(
           useStorageConflict.getState()
             ? STORAGE_CONFLICT_MESSAGE
@@ -365,6 +370,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
           <textarea
             id="import-data"
             value={importData}
+            disabled={restoring}
             onChange={(e) => handleBackupInputChange(e.target.value)}
             maxLength={MAX_BACKUP_LENGTH}
             aria-invalid={backupError ? true : undefined}
@@ -449,6 +455,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   onClick={handleConfirmRestore}
+                  disabled={restoring}
                   className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded-lg font-bold transition-colors"
                 >
                   Confirm Restore
@@ -456,6 +463,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
                 <button
                   ref={cancelButtonRef}
                   onClick={handleCancelRestore}
+                  disabled={restoring}
                   className={`px-4 py-2 rounded-lg font-bold transition-colors ${
                     theme === 'dark'
                       ? 'bg-white/10 hover:bg-white/20 text-white'
@@ -509,6 +517,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
                 id="import-team-name"
                 type="text"
                 value={importTeamName}
+                disabled={isImportingShowdown}
                 onChange={(e) => setImportTeamName(e.target.value)}
                 maxLength={50}
                 className={`w-full p-2 rounded-lg border ${theme === 'dark' ? 'bg-black/30 border-white/20 text-white' : 'bg-white border-slate-300'}`}
@@ -523,6 +532,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
               <textarea
                 id="import-showdown"
                 value={showdownImportText}
+                disabled={isImportingShowdown}
                 onChange={(e) => {
                   if (e.target.value.length <= MAX_INPUT_LENGTH) {
                     setShowdownImportText(e.target.value);

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   checkStorageConflict,
+  isSnapshotDurable,
+  onWritesSettled,
   usePokemonStore,
   isCyberpunkAccent,
   resolveTeamIds,
@@ -88,8 +90,16 @@ export const usePokemonStoreEffects = () => {
 
   // 2. Hydrate Team from URL when Master List Loads
   const pendingDecision = useRef<(() => void) | null>(null);
+  const pendingLink = useRef<(() => boolean) | null>(null);
+  const finishLink = () => {
+    if (!pendingLink.current || !isSnapshotDurable()) return;
+    if (pendingLink.current()) syncTeamUrl(usePokemonStore.getState().team);
+    pendingLink.current = null;
+  };
+  useEffect(() => onWritesSettled(finishLink), []);
   useEffect(() => {
     let timer: number | undefined;
+    if (pendingLink.current) return;
     // Strict Mode can replay setup after the dialog but before its deferred check.
     if (pendingDecision.current) {
       timer = window.setTimeout(pendingDecision.current, 0);
@@ -100,15 +110,13 @@ export const usePokemonStoreEffects = () => {
     const encoded = params.get('team_data');
     const simple = params.get('team');
     if (!encoded && !simple) return;
+    const sameLink = () => {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('team_data') === encoded && params.get('team') === simple;
+    };
     const unchanged = () => {
       const latest = store.getState();
-      const params = new URLSearchParams(window.location.search);
-      return (
-        latest.team === team &&
-        latest.teamCustomizations === teamCustomizations &&
-        params.get('team_data') === encoded &&
-        params.get('team') === simple
-      );
+      return latest.team === team && latest.teamCustomizations === teamCustomizations && sameLink();
     };
     const hydrate = (masterPokemonList: PokemonListItem[]) => {
       if (!masterPokemonList.length) return;
@@ -134,9 +142,12 @@ export const usePokemonStoreEffects = () => {
       unsub();
       if (!incoming.length || checkStorageConflict()) return;
       const finish = (accepted: boolean) => {
-        if (!unchanged()) return;
-        if (accepted ? !setTeam(incoming) : checkStorageConflict()) return;
-        syncTeamUrl(store.getState().team);
+        if (!unchanged() || checkStorageConflict()) return;
+        if (!accepted) return syncTeamUrl(team);
+        // setTeam publishes synchronously, before its write can acquire the lock.
+        pendingLink.current = sameLink;
+        window.history.replaceState({ ...window.history.state, pendingTeamConsent: true }, '');
+        if (setTeam(incoming)) finishLink(); // Includes an already-durable no-op.
       };
       if (!team.length && !window.history.state?.pendingTeamConsent) {
         finish(true);
@@ -168,13 +179,6 @@ export const usePokemonStoreEffects = () => {
   // 3. Sync Theme/Accent to DOM
   useEffect(() => {
     const updateDOM = (theme: 'dark' | 'light', accent: AccentColor) => {
-      try {
-        localStorage.setItem('theme', theme);
-        localStorage.setItem('accent', accent);
-      } catch {
-        // Storage can be blocked or full; still apply the preferences in this tab.
-      }
-
       if (theme === 'dark') {
         document.documentElement.classList.add('dark');
       } else {
@@ -211,7 +215,7 @@ export const usePokemonStoreEffects = () => {
   // 4. Sync Team to URL
   useEffect(() => {
     return store.subscribe((state, prevState) => {
-      if (state.team !== prevState.team) {
+      if (state.team !== prevState.team && !pendingLink.current) {
         syncTeamUrl(state.team);
       }
     });

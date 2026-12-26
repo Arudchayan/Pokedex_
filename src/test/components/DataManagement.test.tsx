@@ -150,13 +150,14 @@ describe('DataManagement', () => {
     fireEvent.change(textarea, { target: { value: json } });
     fireEvent.click(screen.getByRole('button', { name: 'Restore Backup' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm Restore' }));
+    await waitFor(() => expect(textarea).toHaveValue(''));
     expect(usePokemonStore.getState().savedTeams).toMatchObject(savedTeams);
     expect(JSON.parse(localStorage.getItem('pokedex-storage')!).state.savedTeams).toMatchObject(
       savedTeams
     );
   });
 
-  it('keeps the previous state and backup input when storage is full', () => {
+  it('keeps the previous state and backup input when storage is full', async () => {
     seedCurrentData();
     const textarea = openImport();
     const json = JSON.stringify(makeBackup());
@@ -168,7 +169,7 @@ describe('DataManagement', () => {
     });
     try {
       fireEvent.click(screen.getByRole('button', { name: 'Confirm Restore' }));
-      expect(getImportError()).toHaveTextContent(/could not save/i);
+      await waitFor(() => expect(getImportError()).toHaveTextContent(/could not save/i));
       expect(textarea).toHaveValue(json);
       expect(usePokemonStore.getState().team).toEqual([1]);
       expect(localStorage.getItem('pokedex-storage')).toBe(previous);
@@ -358,7 +359,7 @@ describe('DataManagement', () => {
     expect(within(modal).queryByText(/no valid pokémon found/i)).not.toBeInTheDocument();
   });
 
-  it('keeps Showdown inputs and avoids a ghost save when storage is full', () => {
+  it('keeps Showdown inputs and avoids a ghost save when storage is full', async () => {
     vi.mocked(teamExport.importFromShowdown).mockReturnValue([
       { ...makeBackup().team[0], stats: [], abilities: [] },
     ]);
@@ -374,7 +375,7 @@ describe('DataManagement', () => {
     });
     try {
       fireEvent.click(save);
-      expect(screen.getByText(/could not save the team/i)).toBeInTheDocument();
+      expect(await screen.findByText(/could not save the team/i)).toBeInTheDocument();
       expect(screen.queryByText(/successfully saved/i)).not.toBeInTheDocument();
       expect(name).toHaveValue('Storm');
       expect(text).toHaveValue('Pikachu @ Light Ball');
@@ -387,7 +388,7 @@ describe('DataManagement', () => {
     }
     fireEvent.click(save);
     expect(usePokemonStore.getState().savedTeams).toHaveLength(1);
-    expect(text).toHaveValue('');
+    await waitFor(() => expect(text).toHaveValue(''));
   });
 
   it('imports Showdown team to saved teams', async () => {

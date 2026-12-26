@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ThemeSelector from '../components/layout/ThemeSelector';
 import { renderWithProvider } from './utils';
 import { ACCENT_COLORS } from '../constants';
+import { usePokemonStore } from '../store/usePokemonStore';
 
 // Mock localStorage
 const localStorageMock = (() => {
@@ -35,8 +36,9 @@ vi.mock('../services/soundService', () => ({
 // but we can check if the class is present on the actual element.
 
 describe('ThemeSelector', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     localStorageMock.clear();
+    await usePokemonStore.persist.rehydrate();
     document.documentElement.className = '';
     document.documentElement.style.cssText = '';
   });

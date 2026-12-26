@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './fixtures';
+import LZString from 'lz-string';
 import { skipWalkthroughOnboarding } from './helpers';
 
 const member = (id: number, name: string, selectedItem: string) => ({
@@ -13,7 +14,7 @@ const member = (id: number, name: string, selectedItem: string) => ({
 const original = member(1, 'bulbasaur', 'Berry');
 const restored = member(2, 'ivysaur', 'Leftovers');
 
-async function restore(page: Page, pokemon: typeof original | null) {
+async function prepareRestore(page: Page, pokemon: typeof original | null) {
   await page.getByRole('button', { name: 'Tools', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Data Management' }).click();
   await page.getByPlaceholder('Paste JSON here...').fill(
@@ -29,6 +30,10 @@ async function restore(page: Page, pokemon: typeof original | null) {
     })
   );
   await page.getByRole('button', { name: 'Restore Backup' }).click();
+}
+
+async function restore(page: Page, pokemon: typeof original | null) {
+  await prepareRestore(page, pokemon);
   await page.getByRole('button', { name: 'Confirm Restore' }).click();
   await expect(page.getByPlaceholder('Paste JSON here...')).toHaveValue('');
   await page.keyboard.press('Escape');
@@ -55,6 +60,167 @@ test.beforeEach(async ({ page, context }) => {
   await page.goto('/');
   await restore(page, original);
 });
+
+test('a browser without Web Locks keeps the backup draft and existing data', async ({ page }) => {
+  await page.evaluate(() => navigator.locks.request('pokedex-storage', () => {}));
+  const before = await page.evaluate(() => localStorage.getItem('pokedex-storage'));
+  await page.addInitScript(() => Object.defineProperty(navigator, 'locks', { value: undefined }));
+  await page.reload();
+  await expect(page.getByText(/Browser saving unavailable/)).toBeVisible();
+  await prepareRestore(page, restored);
+  const json = page.getByPlaceholder('Paste JSON here...');
+  const backup = await json.inputValue();
+  await page.getByRole('button', { name: 'Confirm Restore' }).click();
+  await expect(page.getByText(/could not save the backup/i)).toBeVisible();
+  await expect(json).toHaveValue(backup);
+  expect(await page.evaluate(() => localStorage.getItem('pokedex-storage'))).toBe(before);
+});
+
+async function holdWrites(page: Page) {
+  await page.evaluate(
+    () =>
+      new Promise<void>((ready) => {
+        void navigator.locks.request(
+          'pokedex-storage',
+          () =>
+            new Promise<void>((release) => {
+              window.addEventListener('release-test-lock', () => release(), { once: true });
+              ready();
+            })
+        );
+      })
+  );
+  return {
+    pending: () =>
+      page.evaluate(
+        async () =>
+          (await navigator.locks.query()).pending?.filter((lock) => lock.name === 'pokedex-storage')
+            .length
+      ),
+    release: () => page.evaluate(() => window.dispatchEvent(new Event('release-test-lock'))),
+  };
+}
+
+test('reload warns while a team edit waits for the lock and stops after commit', async ({
+  page,
+}) => {
+  const { pending, release } = await holdWrites(page);
+  await page
+    .locator('[data-poke-id="2"]')
+    .getByRole('button', { name: 'Add to team', exact: true })
+    .click();
+  await expect.poll(pending).toBeGreaterThan(0);
+  const dialog = page.waitForEvent('dialog');
+  const reload = page.evaluate(() => location.reload());
+  const warning = await dialog;
+  expect(warning.type()).toBe('beforeunload');
+  await warning.dismiss();
+  await reload;
+  await release();
+  await expect
+    .poll(() =>
+      page.evaluate(() => JSON.parse(localStorage.getItem('pokedex-storage')!).state.team)
+    )
+    .toEqual([1, 2]);
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true })))
+    )
+    .toBe(true);
+  await page.reload();
+  await expect(page.getByLabel('Team builder', { exact: true })).toContainText(/ivysaur/i);
+});
+
+for (const query of [
+  'team=2',
+  `team_data=${encodeURIComponent(LZString.compressToEncodedURIComponent('[{"id":2,"i":"Berry"}]'))}`,
+]) {
+  test(`a competing restore preserves an accepted ${query.split('=')[0]} link until retry`, async ({
+    page,
+    context,
+  }) => {
+    await prepareRestore(page, null);
+    const { pending, release } = await holdWrites(page);
+    await page.getByRole('button', { name: 'Confirm Restore' }).click();
+    await expect.poll(pending).toBe(1);
+    const other = await context.newPage();
+    other.once('dialog', (dialog) => dialog.accept());
+    const path = `/?${query}&extra=x#test`;
+    await other.goto(path);
+    await expect(other.getByLabel('Team builder', { exact: true })).toContainText(/ivysaur/i);
+    await expect.poll(pending).toBeGreaterThan(1);
+    expect(other.url().endsWith(path)).toBe(true);
+    await release();
+    const reload = other.getByRole('button', { name: 'Reload latest data' });
+    await expect(reload).toBeVisible();
+    expect(other.url().endsWith(path)).toBe(true);
+    const prompt = other.waitForEvent('dialog');
+    const clicked = reload.click();
+    const consent = await prompt;
+    expect(consent.type()).toBe('confirm');
+    await consent.accept();
+    await clicked;
+    await expect
+      .poll(() =>
+        other.evaluate(() => JSON.parse(localStorage.getItem('pokedex-storage')!).state.team)
+      )
+      .toEqual([2]);
+    await expect(other).not.toHaveURL(/team_data=/);
+    if (query.startsWith('team_data')) {
+      expect(
+        await other.evaluate(
+          () =>
+            JSON.parse(localStorage.getItem('pokedex-storage')!).state.teamCustomizations[2]
+              .selectedItem
+        )
+      ).toBe('Berry');
+    }
+  });
+}
+
+for (const first of ['save', 'restore']) {
+  test(`overlapping save and restore: ${first} commits, the other draft survives`, async ({
+    page,
+    context,
+  }) => {
+    await page.evaluate(() => navigator.locks.request('pokedex-storage', () => {}));
+    const other = await context.newPage();
+    await other.goto('/');
+    await prepareRestore(page, restored);
+    await other.getByRole('button', { name: 'Tools', exact: true }).click();
+    await other.getByRole('menuitem', { name: 'Data Management' }).click();
+    const draft = other.getByLabel('Paste Showdown Text');
+    await draft.fill('Ivysaur @ Berry');
+    const save = other.getByRole('button', { name: 'Save to My Teams' });
+    await expect(save).toBeEnabled();
+    const confirm = page.getByRole('button', { name: 'Confirm Restore' });
+    const json = page.getByPlaceholder('Paste JSON here...');
+    const backup = await json.inputValue();
+    const before = await page.evaluate(() => localStorage.getItem('pokedex-storage'));
+    const { pending, release } = await holdWrites(page);
+    await (first === 'save' ? save : confirm).click();
+    await expect.poll(pending).toBe(1);
+    await (first === 'save' ? confirm : save).click();
+    await expect.poll(pending).toBe(2);
+    await expect(draft).toHaveValue('Ivysaur @ Berry');
+    await expect(json).toHaveValue(backup);
+    expect(await page.evaluate(() => localStorage.getItem('pokedex-storage'))).toBe(before);
+    await release();
+    const saved = first === 'save';
+    await expect(
+      (saved ? page : other).getByRole('button', { name: 'Reload latest data' })
+    ).toBeVisible();
+    await expect(draft).toHaveValue(saved ? '' : 'Ivysaur @ Berry');
+    await expect(json).toHaveValue(saved ? backup : '');
+    expect(
+      await page.evaluate(() => JSON.parse(localStorage.getItem('pokedex-storage')!).state)
+    ).toMatchObject(
+      saved
+        ? { team: [1], savedTeams: [{ name: 'Imported Team' }, { id: 'bulbasaur' }] }
+        : { team: [2], savedTeams: [{ id: 'ivysaur' }] }
+    );
+  });
+}
 
 test('a second tab cannot undo a restore by searching or editing its previous roster', async ({
   page,

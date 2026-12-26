@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { create } from 'zustand';
+import { create, createStore } from 'zustand';
 import { createJSONStorage, devtools, persist } from 'zustand/middleware';
 import type { PokemonListItem, TeamMember } from '../types';
 import {
@@ -98,10 +98,10 @@ export interface PokemonActions {
   // Consolidated persistence actions
   unlockAchievement: (id: string) => void;
   recordGameResult: (gameId: string, win: boolean) => void;
-  saveTeamEntry: (entry: SavedTeamEntry) => boolean;
+  saveTeamEntry: (entry: SavedTeamEntry) => Promise<boolean>;
   deleteSavedTeam: (id: string) => void;
   setSavedTeams: (teams: SavedTeamEntry[]) => void;
-  restoreBackup: (backup: PersistenceRestorePayload) => boolean;
+  restoreBackup: (backup: PersistenceRestorePayload) => Promise<boolean>;
 }
 
 const TEAM_CAPACITY = env.teamCapacity;
@@ -181,6 +181,15 @@ const STORAGE_VERSION = 1;
 // asynchronous, so check again at write time even when no event has arrived.
 let baseline: string | null = null;
 let lastSnapshot: string | undefined;
+let hydration = 0;
+let revision = 0;
+export const useStorageUnavailable = create<boolean>(() => {
+  try {
+    return !navigator.locks?.request;
+  } catch {
+    return true;
+  }
+});
 export const useStorageConflict = create<boolean>(() => false);
 export const STORAGE_CONFLICT_MESSAGE =
   'Another tab changed your data. Saving is paused. Reload before editing.';
@@ -218,10 +227,69 @@ function serialize(state: PokemonState & PokemonActions) {
   return JSON.stringify({ state: partializePokemonStore(state), version: STORAGE_VERSION });
 }
 
+const pendingWrites = createStore<number>(() => 0);
+function warnBeforeExit(event: BeforeUnloadEvent) {
+  event.preventDefault();
+  event.returnValue = true;
+}
+
+pendingWrites.subscribe((count, previous) => {
+  if (!previous) window.addEventListener('beforeunload', warnBeforeExit);
+  if (!count) window.removeEventListener('beforeunload', warnBeforeExit);
+});
+
+// A queued snapshot may be superseded by another edit. Only consume an incoming
+// link once the current state, including any such edit, has reached storage.
+export function isSnapshotDurable() {
+  return (
+    !pendingWrites.getState() &&
+    lastSnapshot === serialize(usePokemonStore.getState()) &&
+    !checkStorageConflict()
+  );
+}
+
+export function onWritesSettled(listener: () => void) {
+  return pendingWrites.subscribe((count) => {
+    if (!count) listener();
+  });
+}
+
+// The check and mutation must run synchronously under the same origin-wide lock.
+// Never fall back to an unlocked write, even for migrations and clearStorage().
+async function withStorageLock(commit: () => boolean): Promise<boolean> {
+  const generation = hydration;
+  pendingWrites.setState((count) => count + 1);
+  try {
+    if (!navigator.locks?.request) {
+      useStorageUnavailable.setState(true);
+      return false;
+    }
+    return await navigator.locks.request(STORAGE_KEY, () => {
+      if (generation !== hydration || hasConflict()) return false;
+      return commit();
+    });
+  } catch (error) {
+    useStorageUnavailable.setState(true);
+    logger.warn('Unable to persist Pokédex data', error);
+    return false;
+  } finally {
+    pendingWrites.setState((count) => count - 1);
+  }
+}
+
 function writeSnapshot(value: string) {
-  if (hasConflict()) return false;
   localStorage.setItem(STORAGE_KEY, value);
   baseline = lastSnapshot = value;
+  useStorageUnavailable.setState(false);
+  // Update legacy mirrors only after the authoritative record succeeds.
+  try {
+    const { favorites, theme, accent } = JSON.parse(value).state;
+    saveFavorites(new Set<number>(favorites));
+    localStorage.setItem('theme', theme);
+    localStorage.setItem('accent', accent);
+  } catch {
+    // The complete snapshot is already durable.
+  }
   return true;
 }
 
@@ -385,11 +453,7 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
         // Persist explicit saves before publishing them so a failed write never
         // creates a temporary entry or evicts a team from a full collection.
         const commitSave = (changes: Partial<PokemonState>) => {
-          try {
-            if (!writeSnapshot(serialize({ ...get(), ...changes }))) return false;
-          } catch {
-            return false;
-          }
+          writeSnapshot(serialize({ ...get(), ...changes }));
           set(changes);
           return true;
         };
@@ -453,15 +517,9 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
           clearTeam: () => dispatchAction({ type: 'CLEAR_TEAM' }),
           setTeam: (team) => dispatchAction({ type: 'SET_TEAM', payload: team }),
 
-          setFavorites: (favorites) => {
-            if (!dispatchAction({ type: 'SET_FAVORITES', payload: favorites })) return;
-            // Keep legacy key in sync so empty Zustand favorites are not re-seeded from stale storage.
-            saveFavorites(get().favorites);
-          },
-          toggleFavorite: (id) => {
-            if (!dispatchAction({ type: 'TOGGLE_FAVORITE', payload: id })) return;
-            saveFavorites(get().favorites);
-          },
+          setFavorites: (favorites) =>
+            dispatchAction({ type: 'SET_FAVORITES', payload: favorites }),
+          toggleFavorite: (id) => dispatchAction({ type: 'TOGGLE_FAVORITE', payload: id }),
 
           addToComparison: (pokemon) =>
             dispatchAction({ type: 'ADD_TO_COMPARISON', payload: pokemon }),
@@ -489,35 +547,46 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
           unlockAchievement: (id) => dispatchAction({ type: 'UNLOCK_ACHIEVEMENT', payload: id }),
           recordGameResult: (gameId, win) =>
             dispatchAction({ type: 'RECORD_GAME_RESULT', payload: { gameId, win } }),
-          saveTeamEntry: (entry) => {
-            const current = get();
-            const changes = reducePokemonStore(
-              current,
-              { type: 'SAVE_TEAM_ENTRY', payload: entry },
-              reducerContext
-            );
-            return changes !== current && commitSave(changes);
-          },
+          saveTeamEntry: (entry) =>
+            withStorageLock(() => {
+              const current = get();
+              const changes = reducePokemonStore(
+                current,
+                { type: 'SAVE_TEAM_ENTRY', payload: entry },
+                reducerContext
+              );
+              return changes !== current && commitSave(changes);
+            }),
           deleteSavedTeam: (id) => dispatchAction({ type: 'DELETE_SAVED_TEAM', payload: id }),
           setSavedTeams: (teams) => dispatchAction({ type: 'SET_SAVED_TEAMS', payload: teams }),
           restoreBackup: (backup) => {
-            const current = get();
-            const next = {
-              ...current,
-              ...reducePokemonStore(
-                current,
-                { type: 'SET_TEAM', payload: backup.team },
-                reducerContext
-              ),
-              favorites: new Set(backup.favorites),
-              savedTeams: backup.savedTeams,
-              theme: backup.theme,
-              history: [],
-              future: [],
-            };
-            if (!commitSave(next)) return false;
-            saveFavorites(next.favorites);
-            return true;
+            const requested = get();
+            return withStorageLock(() => {
+              const current = get();
+              // Never replace local edits made while waiting for another tab.
+              if (
+                current.team !== requested.team ||
+                current.teamCustomizations !== requested.teamCustomizations ||
+                current.favorites !== requested.favorites ||
+                current.savedTeams !== requested.savedTeams ||
+                current.theme !== requested.theme
+              )
+                return false;
+              const next = {
+                ...current,
+                ...reducePokemonStore(
+                  current,
+                  { type: 'SET_TEAM', payload: backup.team },
+                  reducerContext
+                ),
+                favorites: new Set(backup.favorites),
+                savedTeams: backup.savedTeams,
+                theme: backup.theme,
+                history: [],
+                future: [],
+              };
+              return commitSave(next);
+            });
           },
         };
       },
@@ -525,19 +594,24 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
         name: STORAGE_KEY,
         storage: createJSONStorage<PersistedPokemonState>(() => ({
           getItem: (key) => {
+            hydration++;
             baseline = localStorage.getItem(key);
             useStorageConflict.setState(false);
             lastSnapshot = undefined;
             return baseline;
           },
-          removeItem: (key) => localStorage.removeItem(key),
+          removeItem: (key) =>
+            withStorageLock(() => {
+              localStorage.removeItem(key);
+              baseline = null;
+              lastSnapshot = undefined;
+              return true;
+            }),
           setItem: (_key, value) => {
+            // A newer edit, revert or explicit commit supersedes queued snapshots.
+            const pending = ++revision;
             if (value === lastSnapshot) return;
-            try {
-              writeSnapshot(value);
-            } catch (error) {
-              logger.warn('Unable to persist Pokédex data', error);
-            }
+            return withStorageLock(() => pending === revision && writeSnapshot(value));
           },
         })),
         // v1: validate `selectedPokedex` so unsupported/legacy values are
