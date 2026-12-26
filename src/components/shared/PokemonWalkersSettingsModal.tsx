@@ -267,7 +267,7 @@ const PokemonWalkersSettingsModal: React.FC<PokemonWalkersSettingsModalProps> = 
               save();
               onClose();
             }}
-            className="rounded-lg bg-primary-600 px-4 py-2 font-bold text-white hover:bg-primary-500"
+            className="min-h-11 rounded-lg bg-[var(--guide-accent)] px-4 py-2 font-bold text-[var(--guide-paper)] hover:underline"
           >
             Save
           </button>
