@@ -94,6 +94,58 @@ describe('team link hydration and migration', () => {
   });
 
   describe.each([0, 1])('v%i collection normalization', (version) => {
+    it.each([
+      { team: [1, '25'] },
+      { team: [{ id: 1 }, { id: null }] },
+      { team: [1, 2, 3, 4, 5, 6, 7] },
+      { favorites: [1, '25'] },
+      { favorites: [1, -2] },
+    ])('refuses destructive roster or favorite normalization (%#)', async (state) => {
+      const original = JSON.stringify({ version, state });
+      localStorage.setItem('pokedex-storage', original);
+      const write = vi.spyOn(localStorage, 'setItem');
+      await store.persist.rehydrate();
+      expect(useStorageRecovery.getState()?.original).toBe(original);
+      store.getState().setReload(async () => {});
+      store.getState().setTheme('light');
+      store.getState().toggleFavorite(1);
+      await store.persist.clearStorage();
+      expect(write).not.toHaveBeenCalled();
+      expect(localStorage.getItem('pokedex-storage')).toBe(original);
+    });
+
+    it('keeps one verified original when converting historical records', async () => {
+      const original = JSON.stringify({
+        version,
+        state: { team: [{ ...list[1], ...edits }], achievements: { old: 'unknown' } },
+      });
+      localStorage.setItem('pokedex-storage', original);
+      const write = vi.spyOn(localStorage, 'setItem');
+      await store.persist.rehydrate();
+      expect(store.getState().team).toEqual([25]);
+      expect(store.getState().teamCustomizations[25]).toMatchObject(edits);
+      if (version === 1) expect(write).not.toHaveBeenCalled();
+      store.getState().toggleFavorite(1);
+      store.getState().toggleFavorite(25);
+      const copies = write.mock.calls.filter(([key]) =>
+        key.startsWith('pokedex-storage:recovery:')
+      );
+      expect(copies).toHaveLength(1);
+      expect(write.mock.calls[0]).toEqual(copies[0]);
+      expect(localStorage.getItem(copies[0][0])).toBe(original);
+      expect(JSON.parse(localStorage.getItem('pokedex-storage')!).state.team).toEqual([25]);
+    });
+
+    it('leaves the original in place when the backup cannot be verified', async () => {
+      const original = JSON.stringify({ version, state: { team: [1], gameStats: { bad: null } } });
+      localStorage.setItem('pokedex-storage', original);
+      vi.spyOn(localStorage, 'setItem').mockImplementationOnce(() => {});
+      await store.persist.rehydrate();
+      if (version === 1) store.getState().toggleFavorite(1);
+      await waitFor(() => expect(useStorageUnavailable.getState()).toBe(true));
+      expect(localStorage.getItem('pokedex-storage')).toBe(original);
+    });
+
     const valid = { id: 'a', name: 'A', team: list, updatedAt: 1 };
     it.each([
       { id: 'b', team: list },
@@ -113,6 +165,26 @@ describe('team link hydration and migration', () => {
       expect(write).not.toHaveBeenCalled();
       expect(localStorage.getItem('pokedex-storage')).toBe(original);
     });
+  });
+
+  it('reuses the verified copy when retrying a failed replacement', async () => {
+    const original = JSON.stringify({ version: 1, state: { team: list } });
+    localStorage.setItem('pokedex-storage', original);
+    await store.persist.rehydrate();
+    const set = localStorage.setItem.bind(localStorage);
+    const write = vi
+      .spyOn(localStorage, 'setItem')
+      .mockImplementationOnce(set)
+      .mockImplementationOnce(() => {
+        throw new DOMException('Full', 'QuotaExceededError');
+      });
+    const entry = { id: 'a', name: 'A', team: list, updatedAt: 1 };
+    expect(await store.getState().saveTeamEntry(entry)).toBe(false);
+    expect(localStorage.getItem('pokedex-storage')).toBe(original);
+    expect(await store.getState().saveTeamEntry(entry)).toBe(true);
+    const copies = write.mock.calls.filter(([key]) => key.startsWith('pokedex-storage:recovery:'));
+    expect(copies).toHaveLength(1);
+    expect(localStorage.getItem(copies[0][0])).toBe(original);
   });
 
   it('allows edits in memory after a failed read until a successful rehydration', async () => {
