@@ -106,6 +106,22 @@ test('protects unreadable teams through reload, download and deliberate repair',
   ).toHaveLength(50);
 });
 
+test('blocked storage reads leave the catalog available with a saving warning', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const get = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key) {
+      if (key === 'pokedex-storage') throw new DOMException('Blocked', 'SecurityError');
+      return get.call(this, key);
+    };
+  });
+  await page.reload();
+  await expect(page.getByText(/Browser saving unavailable/)).toBeVisible();
+  await page.getByRole('button', { name: 'Tools', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: 'Data Management' })).toBeVisible();
+});
+
 test('a browser without Web Locks keeps the backup draft and existing data', async ({ page }) => {
   await page.evaluate(() => navigator.locks.request('pokedex-storage', () => {}));
   const before = await page.evaluate(() => localStorage.getItem('pokedex-storage'));

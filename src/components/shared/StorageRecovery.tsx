@@ -11,7 +11,6 @@ export default function StorageRecovery({
   const { original, repaired } = recovery;
 
   function download() {
-    if (original === null) return;
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob([original], { type: 'text/plain;charset=utf-8' }));
     link.download = 'pokedex-storage-original.txt';
@@ -43,43 +42,39 @@ export default function StorageRecovery({
           Saving is paused. This browser couldn’t load your saved data. It may be damaged or from a
           newer version of the app.
         </p>
-        {original !== null && (
-          <>
-            <p>
-              Download the original before continuing. Any repair or reset also keeps a separate
-              copy in this browser.
-            </p>
+        <p>
+          Download the original before continuing. Any repair or reset also keeps a separate copy in
+          this browser.
+        </p>
+        <button
+          type="button"
+          className="rounded-lg bg-cyan-300 px-4 py-3 font-bold text-slate-950"
+          onClick={download}
+        >
+          Download original data
+        </button>
+        {repaired && (
+          <div>
             <button
               type="button"
-              className="rounded-lg bg-cyan-300 px-4 py-3 font-bold text-slate-950"
-              onClick={download}
+              disabled={busy}
+              className="font-bold underline"
+              onClick={() => recover('repair')}
             >
-              Download original data
+              Repair by removing the last character
             </button>
-            {repaired && (
-              <div>
-                <button
-                  type="button"
-                  disabled={busy}
-                  className="font-bold underline"
-                  onClick={() => recover('repair')}
-                >
-                  Repair by removing the last character
-                </button>
-              </div>
-            )}
-            <div>
-              <button
-                type="button"
-                disabled={busy}
-                className="text-rose-300 underline"
-                onClick={() => recover('reset')}
-              >
-                Reset to defaults
-              </button>
-            </div>
-          </>
+          </div>
         )}
+        <div>
+          <button
+            type="button"
+            disabled={busy}
+            className="text-rose-300 underline"
+            onClick={() => recover('reset')}
+          >
+            Reset to defaults
+          </button>
+        </div>
         {failed && (
           <p role="alert">
             Couldn’t safely save a copy and replace the data. Check browser storage space and

@@ -189,6 +189,14 @@ function validateSnapshot(raw: string): StorageValue<PersistedPokemonState> {
     ['team', 'favorites', 'savedTeams'].some((key) => key in state && !Array.isArray(state[key]))
   )
     throw new Error('Unsupported Pokédex snapshot');
+  // The legacy importer can salvage individual members because its source
+  // stays intact. A consolidated record would be replaced on migration/edit.
+  for (const entry of state.savedTeams ?? []) {
+    const validated = validateSavedTeam(entry);
+    if (!validated || validated.team.length !== entry.team.length) {
+      throw new Error('Loading this snapshot would discard a saved team or member');
+    }
+  }
   return record;
 }
 
@@ -202,12 +210,13 @@ function repairTrailingCharacter(raw: string) {
   }
 }
 
-type Recovery = { original: string | null; repaired: string | null };
+type Recovery = { original: string; repaired: string | null };
 export const useStorageRecovery = create<Recovery | null>(() => null);
 
 // Track the exact record this tab hydrated or committed. Storage events are
 // asynchronous, so check again at write time even when no event has arrived.
 let baseline: string | null = null;
+let memoryOnly = false;
 let migrating = false;
 let lastSnapshot: string | undefined;
 let hydration = 0;
@@ -231,6 +240,7 @@ function hasConflict() {
 }
 
 export function checkStorageConflict() {
+  if (memoryOnly) return false;
   try {
     return hasConflict();
   } catch {
@@ -289,7 +299,7 @@ async function withStorageLock(
   commit: () => boolean,
   recovery: Recovery | null = null
 ): Promise<boolean> {
-  if (useStorageRecovery.getState() !== recovery) return false;
+  if (memoryOnly || useStorageRecovery.getState() !== recovery) return false;
   const generation = hydration;
   pendingWrites.setState((count) => count + 1);
   try {
@@ -314,7 +324,7 @@ async function withStorageLock(
 export function recoverStorage(recovery: Recovery, action: 'repair' | 'reset') {
   return withStorageLock(() => {
     const replacement = action === 'repair' ? recovery.repaired : serialize(initialState);
-    if (!replacement || recovery.original === null || recovery.original !== baseline) return false;
+    if (!replacement || recovery.original !== baseline) return false;
     const key = `${STORAGE_KEY}:recovery:${crypto.randomUUID()}`;
     if (localStorage.getItem(key) !== null) return false;
     localStorage.setItem(key, recovery.original);
@@ -647,10 +657,20 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
         name: STORAGE_KEY,
         onRehydrateStorage: () => (_state, error) => {
           if (error !== undefined || !_state) {
+            if (baseline === null) {
+              // No original could be read. Allow browsing and local edits,
+              // but never treat a failed read as an empty storage slot.
+              memoryOnly = true;
+              useStorageRecovery.setState(null, true);
+              useStorageConflict.setState(false);
+              useStorageUnavailable.setState(true);
+              return;
+            }
+            memoryOnly = false;
             useStorageRecovery.setState(
               {
                 original: baseline,
-                repaired: baseline === null ? null : repairTrailingCharacter(baseline),
+                repaired: repairTrailingCharacter(baseline),
               },
               true
             );
@@ -756,6 +776,10 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
           // Avoid re-persisting normalized records on a search or data fetch.
           // Zustand still needs to commit an actual version migration.
           lastSnapshot = migrating ? undefined : serialize(hydrated);
+          if (memoryOnly) {
+            memoryOnly = false;
+            useStorageUnavailable.setState(!navigator.locks?.request);
+          }
           useStorageRecovery.setState(null, true);
           return hydrated;
         },

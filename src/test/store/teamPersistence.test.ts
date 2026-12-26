@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePokemonStoreEffects } from '../../hooks/usePokemonStoreEffects';
+import { UI_CONSTANTS } from '../../constants';
 import {
   usePokemonStore as store,
   useStorageConflict,
@@ -90,6 +91,63 @@ describe('team link hydration and migration', () => {
     await store.persist.rehydrate();
     expect(write).not.toHaveBeenCalled();
     expect(localStorage.getItem('pokedex-storage')).toBe(raw);
+  });
+
+  describe.each([0, 1])('v%i collection normalization', (version) => {
+    const valid = { id: 'a', name: 'A', team: list, updatedAt: 1 };
+    it.each([
+      { id: 'b', team: list },
+      { ...valid, id: 'b', team: [list[0], { id: 25 }] },
+      { ...valid, id: 'b', team: [list[0], { ...list[1], formId: 10100 }] },
+      { ...valid, id: 'b', team: Array(UI_CONSTANTS.MAX_TEAM_SIZE + 1).fill(list[0]) },
+    ])('protects the complete original if a team or member would be dropped (%#)', async (bad) => {
+      const original = JSON.stringify({ version, state: { team: [1], savedTeams: [valid, bad] } });
+      localStorage.setItem('pokedex-storage', original);
+      const write = vi.spyOn(localStorage, 'setItem');
+      await store.persist.rehydrate();
+      expect(useStorageRecovery.getState()).toEqual({ original, repaired: null });
+      store.getState().setReload(async () => {});
+      store.getState().setTheme('light');
+      expect(await store.getState().saveTeamEntry(valid)).toBe(false);
+      await store.persist.rehydrate();
+      expect(write).not.toHaveBeenCalled();
+      expect(localStorage.getItem('pokedex-storage')).toBe(original);
+    });
+  });
+
+  it('allows edits in memory after a failed read until a successful rehydration', async () => {
+    localStorage.setItem('pokedex-storage', collection);
+    vi.spyOn(localStorage, 'getItem').mockImplementationOnce(() => {
+      throw new DOMException('Blocked', 'SecurityError');
+    });
+    const write = vi.spyOn(localStorage, 'setItem');
+    const remove = vi.spyOn(localStorage, 'removeItem');
+    await store.persist.rehydrate();
+    expect(useStorageRecovery.getState()).toBeNull();
+    expect(useStorageUnavailable.getState()).toBe(true);
+    const tab = store.getState();
+    tab.setReload(async () => {});
+    tab.setSearchTerm('pikachu');
+    expect(tab.setTeam(list)).toBe(true);
+    expect(store.getState()).toMatchObject({ searchTerm: 'pikachu', team: [1, 25] });
+    expect(await tab.saveTeamEntry({ id: 'a', name: 'A', team: list, updatedAt: 1 })).toBe(false);
+    await store.persist.clearStorage();
+    expect(write).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+    expect(localStorage.getItem('pokedex-storage')).toBe(collection);
+    await store.persist.rehydrate();
+    expect(useStorageUnavailable.getState()).toBe(false);
+    expect(store.getState().savedTeams).toHaveLength(50);
+  });
+
+  it('salvages valid legacy members while retaining the separate source', async () => {
+    const raw = JSON.stringify([{ id: 'a', name: 'A', team: [list[0], { id: 25 }] }]);
+    localStorage.setItem('pokedex_saved_teams', raw);
+    await store.persist.rehydrate();
+    expect(useStorageRecovery.getState()).toBeNull();
+    expect(store.getState().savedTeams[0].team).toMatchObject([{ id: 1 }]);
+    store.getState().toggleFavorite(25);
+    expect(localStorage.getItem('pokedex_saved_teams')).toBe(raw);
   });
 
   it('repairs all 50 teams without hydrating persisted actions and resumes saving', async () => {
