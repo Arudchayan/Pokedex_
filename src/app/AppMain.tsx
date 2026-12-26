@@ -204,6 +204,7 @@ export default function AppMain({ controller, teamAnchor }: Props) {
   const resultsRef = useRef<HTMLDivElement>(null);
   const backup = useContext(CatalogBackup);
   const backupButtonRef = useRef<HTMLButtonElement>(null);
+  const retryStatusRef = useRef<HTMLParagraphElement>(null);
   const [requestedBackup, setRequestedBackup] = useState(false);
   const retryButtonRef = useRef<HTMLButtonElement>(null);
   const focusAfterRetryRef = useRef(false);
@@ -291,12 +292,12 @@ export default function AppMain({ controller, teamAnchor }: Props) {
       active === null ||
       active === document.body ||
       active === retryButtonRef.current ||
-      (resultsRef.current?.contains(active) ?? false);
+      active === resultsRef.current;
 
     // The Retry button is disabled while its cycle runs, so park focus on the
     // results region until the outcome is known.
     if (loading || isRetrying) {
-      if (focusWasOurs) resultsRef.current?.focus();
+      if (focusWasOurs) resultsRef.current?.focus({ preventScroll: true });
       return;
     }
 
@@ -305,10 +306,11 @@ export default function AppMain({ controller, teamAnchor }: Props) {
 
     if (error || backup?.active) {
       retryButtonRef.current?.focus();
+      if (showRefreshFailure) retryStatusRef.current?.scrollIntoView?.({ block: 'nearest' });
     } else {
       resultsRef.current?.focus();
     }
-  }, [loading, error, isRetrying, retryStatus, backup?.active]);
+  }, [loading, error, isRetrying, retryStatus, backup?.active, showRefreshFailure]);
 
   return (
     <main id="main-content" tabIndex={-1} className="guide-main w-full outline-none">
@@ -565,6 +567,7 @@ export default function AppMain({ controller, teamAnchor }: Props) {
                 tech may defer announcements for updates inside a busy container.
               */}
               <p
+                ref={retryStatusRef}
                 role="status"
                 aria-live="polite"
                 aria-atomic="true"
@@ -718,14 +721,14 @@ export default function AppMain({ controller, teamAnchor }: Props) {
 
                 {error && (
                   <div
-                    className={`rounded-2xl border p-8 text-center ${
+                    className={`rounded-2xl border p-4 sm:p-8 text-center ${
                       theme === 'dark'
                         ? 'border-red-500/30 bg-red-500/10 text-red-200'
                         : 'border-red-300 bg-red-50 text-red-700'
                     }`}
                   >
                     <div role="alert">
-                      <p className="text-2xl font-bold">Oops! Something went wrong.</p>
+                      <p className="text-xl sm:text-2xl font-bold">Oops! Something went wrong.</p>
                       <p className="mt-2">{error}</p>
                     </div>
                     <button
@@ -734,7 +737,7 @@ export default function AppMain({ controller, teamAnchor }: Props) {
                       onClick={handleRetry}
                       disabled={isRetrying || backup?.pending}
                       aria-busy={isRetrying}
-                      className={`mt-6 inline-flex items-center gap-2 rounded-full border px-6 py-2 text-sm font-semibold transition disabled:cursor-wait disabled:opacity-70 ${
+                      className={`mt-3 sm:mt-6 min-h-11 inline-flex items-center gap-2 rounded-full border px-6 py-2 text-sm font-semibold transition disabled:cursor-wait disabled:opacity-70 ${
                         theme === 'dark'
                           ? 'border-red-200/60 bg-red-500/20 text-red-100 hover:bg-red-500/30'
                           : 'border-red-300 bg-red-100 text-red-700 hover:bg-red-200'
@@ -749,13 +752,13 @@ export default function AppMain({ controller, teamAnchor }: Props) {
                       {isRetrying ? 'Retrying...' : 'Retry'}
                     </button>
                     {backup && (
-                      <div className="mt-4 text-sm">
+                      <div className="mt-2 sm:mt-4 text-sm">
                         <button
                           ref={backupButtonRef}
                           type="button"
                           className="min-h-11 font-bold underline disabled:opacity-70"
                           onClick={() => {
-                            resultsRef.current?.focus();
+                            resultsRef.current?.focus({ preventScroll: true });
                             setRequestedBackup(true);
                             setRetryStatus('');
                             backup.open();
@@ -764,7 +767,7 @@ export default function AppMain({ controller, teamAnchor }: Props) {
                         >
                           Browse backup catalog
                         </button>
-                        <p>
+                        <p className="mt-1">
                           {backupStatus ||
                             `PokéAPI data from ${CATALOG_SNAPSHOT_DATE}. Some details may be unavailable.`}
                         </p>
