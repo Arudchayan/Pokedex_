@@ -49,8 +49,15 @@
   background: var(--guide-active);
   color: var(--guide-accent);
 }
-.coverage-grid small {
+.coverage-grid li button {
+  flex: none;
   margin-left: auto;
+  padding-inline: 6px;
+  color: var(--guide-accent);
+  text-decoration: underline;
+}
+.coverage-grid small {
+  display: block;
   font-size: 12px;
   white-space: nowrap;
   color: var(--guide-muted);

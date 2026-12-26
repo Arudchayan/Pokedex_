@@ -67,6 +67,23 @@
 .lineup-track i[data-filled='true'] {
   background: #ffda80;
 }
+.team-builder[data-mobile-dialog] > header {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  padding-block: 8px;
+}
+.team-builder[data-mobile-dialog] .lineup-track {
+  grid-column: 2;
+}
+.team-builder[data-mobile-dialog] .team-note {
+  margin-top: 8px;
+}
+.team-builder[data-mobile-dialog] .team-lineup {
+  margin-block: 8px;
+}
+.team-builder[data-mobile-dialog] .team-lineup article {
+  padding-block: 2px;
+}
 .team-instructions,
 .team-note {
   margin-top: 16px;
