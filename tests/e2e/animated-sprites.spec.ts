@@ -110,7 +110,7 @@ async function mockLongCatalog(page: Page) {
     route.fulfill({
       json: {
         data: {
-          pokemon: Array.from({ length: 60 }, (_, i) =>
+          pokemon: Array.from({ length: 1025 }, (_, i) =>
             species(i + 1, `species-${i + 1}`, 'static', 'electric')
           ),
         },
@@ -182,6 +182,7 @@ test('320px through desktop keep a one-line brand and only animate visible artwo
       .toBe(true);
   }
   expect(urls.some((url) => url.endsWith('/60.gif'))).toBe(false);
+  expect(urls.some((url) => url.endsWith('/1025.gif'))).toBe(false);
 });
 
 test('Save-Data prevents animation requests on both surfaces and follows connection changes', async ({

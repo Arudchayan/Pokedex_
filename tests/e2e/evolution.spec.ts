@@ -66,6 +66,7 @@ test('evolution paths fit a phone and link to the item index and related profile
     });
   });
   await page.goto('/');
+  await page.locator('#main-search').fill('#25');
   await page.getByRole('button', { name: /view details for pikachu/i }).click();
   const paths = page.getByRole('list', { name: 'Evolution paths' });
   await expect(paths.getByRole('button', { name: /pikachu viewing/i })).toBeDisabled();

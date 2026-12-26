@@ -8,6 +8,7 @@ test('team analysis keeps move advice readable and hazard and speed tables keybo
   await skipWalkthroughOnboarding(page);
   await page.goto('/');
   for (const id of [1, 4, 6, 7, 25]) {
+    if (id === 25) await page.locator('#main-search').fill('#25');
     await page
       .locator(`[data-poke-id="${id}"]`)
       .getByRole('button', { name: /add to team/i })

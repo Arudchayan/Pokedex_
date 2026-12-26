@@ -1,5 +1,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { fetchAllPokemons } from './pokeapiService';
+import { clear } from 'idb-keyval';
+import { catalog, species } from '../../tests/fixtures/catalog';
 
 // Mock global fetch
 const mockFetchResponse = (data: unknown) => {
@@ -26,7 +28,9 @@ const makePokemon = (overrides: Record<string, unknown>) => ({
   pokemonspecy: {
     pokemonspeciesflavortexts: [{ flavor_text: 'A seed pokemon.' }],
   },
-  pokemonstats: [{ base_stat: 45, stat: { name: 'hp' } }],
+  pokemonstats: species(1, 'bulbasaur', 'overgrow', 'grass').pokemonstats.map((s) =>
+    s.stat.name === 'hp' ? { ...s, base_stat: 45 } : s
+  ),
   pokemonabilities: [{ ability: { name: 'overgrow' } }],
   ...overrides,
 });
@@ -34,13 +38,16 @@ const makePokemon = (overrides: Record<string, unknown>) => ({
 describe('fetchAllPokemons Performance', () => {
   let parseSpy: any;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.restoreAllMocks();
+    await clear();
+    vi.useFakeTimers();
     localStorage.clear();
     parseSpy = vi.spyOn(JSON, 'parse');
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -55,11 +62,11 @@ describe('fetchAllPokemons Performance', () => {
       }), // Invalid JSON
     ];
 
-    mockFetchResponse({ pokemon: pokemonList });
+    mockFetchResponse({ pokemon: catalog(pokemonList) });
 
     const result = await fetchAllPokemons();
 
-    expect(result).toHaveLength(3);
+    expect(result).toHaveLength(1025);
 
     // Catalog list always uses static PokeAPI sprites (not animated Showdown GIFs)
     expect(result[0].imageUrl).toBe(
@@ -69,18 +76,18 @@ describe('fetchAllPokemons Performance', () => {
       'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/1.png'
     );
 
-    expect(result[1].imageUrl).toBe(
+    expect(result[24].imageUrl).toBe(
       'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/25.png'
     );
 
-    expect(result[2].imageUrl).toBe(
+    expect(result[149].imageUrl).toBe(
       'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/150.png'
     );
   });
 
   it('should avoid JSON.parse on sprite strings', async () => {
     const spriteJson = JSON.stringify({ front_default: 'foo' });
-    const pokemonList = Array(100)
+    const pokemonList = Array(1025)
       .fill(null)
       .map((_, i) =>
         makePokemon({
@@ -95,7 +102,8 @@ describe('fetchAllPokemons Performance', () => {
     // Reset spy to ignore the setup calls if any (none expected)
     parseSpy.mockClear();
 
-    await fetchAllPokemons();
+    const result = await fetchAllPokemons();
+    expect(result[1024].name).toBe('mon-1024');
 
     // Vitest/Vite internals may call JSON.parse (e.g., sourcemap parsing depending on flags).
     // What we care about here is that the app does NOT parse the sprite JSON string per entry.

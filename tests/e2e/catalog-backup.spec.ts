@@ -1,6 +1,33 @@
 import { expect, test } from './fixtures';
 import { skipWalkthroughOnboarding } from './helpers';
-import { species } from './pokeapi';
+import { catalog, species } from './pokeapi';
+
+test('a truncated first response offers the backup on demand and allows a live retry', async ({
+  page,
+}) => {
+  await skipWalkthroughOnboarding(page);
+  let snapshotRequests = 0;
+  page.on('request', (request) => {
+    if (request.url().includes('/catalog/')) snapshotRequests++;
+  });
+  let partial = true;
+  await page.route('**/graphql.pokeapi.co/**', (route) => {
+    if (!partial || !route.request().postData()?.includes('fetchAllPokemon'))
+      return route.fallback();
+    return route.fulfill({ json: { data: { pokemon: catalog().slice(0, 1000) } } });
+  });
+  await page.goto('/');
+  const backup = page.getByRole('button', { name: 'Browse backup catalog' });
+  await expect(backup).toBeEnabled();
+  await expect(page.getByRole('gridcell')).toHaveCount(0);
+  expect(snapshotRequests).toBe(0);
+  partial = false;
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(page.locator('.guide-total')).toContainText('1,025');
+  await expect(page.getByRole('gridcell').first()).toContainText(/bulbasaur/i);
+  await expect(backup).toHaveCount(0);
+  expect(snapshotRequests).toBe(0);
+});
 
 test('a first visit can browse a dated backup and return to live data without losing favorites', async ({
   page,
@@ -24,13 +51,14 @@ test('a first visit can browse a dated backup and return to live data without lo
   await page.route('**/graphql.pokeapi.co/**', (route) => {
     if (!route.request().postData()?.includes('fetchAllPokemon')) return route.fallback();
     if (mode === 'outage') return route.abort();
-    if (mode === 'partial') return route.fallback();
     const pokemon = Array.from({ length: 1025 }, (_, i) =>
       species(i + 1, `fixture-${i + 1}`, 'overgrow', 'grass')
     );
     pokemon[0] = species(1, 'bulbasaur', 'overgrow', 'grass', 'poison');
     pokemon[3] = species(4, 'charmander', 'blaze', 'fire');
     pokemon[24] = species(25, 'pikachu', 'static', 'electric');
+    if (mode === 'partial')
+      return route.fulfill({ json: { data: { pokemon: pokemon.slice(0, 1000) } } });
     return route.fulfill({ json: { data: { pokemon } } });
   });
   await page.route('**/catalog/*.ndjson', (route) => {

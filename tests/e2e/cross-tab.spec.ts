@@ -2,6 +2,7 @@ import { expect, test, type Page } from './fixtures';
 import LZString from 'lz-string';
 import { readFile } from 'node:fs/promises';
 import { skipWalkthroughOnboarding } from './helpers';
+import { catalog, species } from './pokeapi';
 
 const member = (id: number, name: string, selectedItem: string) => ({
   id,
@@ -46,14 +47,12 @@ test.beforeEach(async ({ page, context }) => {
     route.fulfill({
       json: {
         data: {
-          pokemon: [original, restored].map(({ id, name }) => ({
-            id,
-            name,
-            pokemontypes: [{ type: { name: 'grass' } }],
-            pokemonspecy: { pokemonspeciesflavortexts: [{ flavor_text: name }] },
-            pokemonstats: [{ base_stat: 60, stat: { name: 'speed' } }],
-            pokemonabilities: [{ ability: { name: 'overgrow' } }],
-          })),
+          pokemon: catalog(
+            [original, restored].map(({ id, name }) => ({
+              ...species(id, name, 'overgrow', 'grass'),
+              pokemonspecy: { pokemonspeciesflavortexts: [{ flavor_text: name }] },
+            }))
+          ),
         },
       },
     })

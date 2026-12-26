@@ -7,16 +7,13 @@ import {
   fetchEncounterLocations,
 } from './pokeapiService';
 import { queryPokeAPI } from './pokeapiClient';
+import { cachedCatalog, catalog, species } from '../../tests/fixtures/catalog';
 
 vi.mock('./pokeapiClient', () => ({ queryPokeAPI: vi.fn() }));
 const query = vi.mocked(queryPokeAPI);
-const row = (id: number) => ({
-  id,
-  name: `pokemon-${id}`,
-  pokemontypes: [],
-  pokemonstats: [],
-  pokemonabilities: [],
-});
+const key = 'pokedex_master_list_v3';
+const timestampKey = `${key}_timestamp`;
+const rows = catalog();
 
 describe('catalog service recovery', () => {
   beforeEach(async () => {
@@ -67,17 +64,18 @@ describe('catalog service recovery', () => {
   });
 
   it.each([
-    ['malformed row', [row(1), row(2), { id: 3 }]],
-    ['malformed stat', [row(1), { ...row(2), pokemonstats: [{ base_stat: 'bad' }] }]],
-    ['valid subset', [row(1)]],
-    ['same-size substitution', [row(1), row(3)]],
-    ['duplicate', [row(1), row(2), row(2)]],
-    ['fractional ID', [row(1), row(2), row(2.5)]],
+    ['malformed row', [{ id: 1 }, ...rows.slice(1)]],
+    ['malformed stat', [{ ...rows[0], pokemonstats: [{ base_stat: 'bad' }] }, ...rows.slice(1)]],
+    ['valid subset', rows.slice(0, 1000)],
+    ['same-size substitution', [...rows.slice(0, -1), { ...rows[1024], id: 1026 }]],
+    ['duplicate', [rows[1], ...rows.slice(1)]],
+    ['fractional ID', [{ ...rows[0], id: 1.5 }, ...rows.slice(1)]],
   ])('keeps stale data and timestamp after a refresh with a %s', async (_, pokemon) => {
-    query.mockResolvedValueOnce({ pokemon: [row(1), row(2)] });
+    query.mockResolvedValueOnce({ pokemon: rows });
     const original = await fetchAllPokemons();
     await vi.runAllTimersAsync();
     const timestamp = await get('pokedex_master_list_v3_timestamp');
+    expect(timestamp).toBe(Date.now());
     vi.advanceTimersByTime(86400001);
     query.mockResolvedValue({ pokemon });
     await expect(fetchAllPokemons()).resolves.toEqual(original);
@@ -87,21 +85,17 @@ describe('catalog service recovery', () => {
     await vi.runAllTimersAsync();
     expect(await get('pokedex_master_list_v3')).toEqual(original);
     expect(await get('pokedex_master_list_v3_timestamp')).toBe(timestamp);
+    expect(query).toHaveBeenCalledTimes(3);
   });
 
   it('keeps v2 available offline but refreshes its unordered abilities even within the TTL', async () => {
-    const legacy = [
-      {
-        id: 437,
-        name: 'bronzong',
-        imageUrl: '',
-        shinyImageUrl: '',
-        types: ['steel', 'psychic'],
-        stats: [],
-        abilities: ['heatproof', 'levitate', 'heavy-metal'],
-        flavorText: '',
-      },
-    ];
+    const legacy = cachedCatalog();
+    legacy[436] = {
+      ...legacy[436],
+      name: 'bronzong',
+      types: ['steel', 'psychic'],
+      abilities: ['heatproof', 'levitate', 'heavy-metal'],
+    };
     await set('pokedex_master_list_v2', legacy);
     await set('pokedex_master_list_timestamp', Date.now());
     const publish = vi.fn();
@@ -111,16 +105,15 @@ describe('catalog service recovery', () => {
     expect(await get('pokedex_master_list_v3')).toBeUndefined();
     const ordered = ['levitate', 'heatproof', 'heavy-metal'];
     query.mockResolvedValueOnce({
-      pokemon: [
+      pokemon: catalog([
         {
-          ...row(437),
-          name: 'bronzong',
+          ...species(437, 'bronzong', 'levitate', 'steel', 'psychic'),
           pokemonabilities: ordered.map((name) => ({ ability: { name } })),
         },
-      ],
+      ]),
     });
     const refreshed = await fetchAllPokemons();
-    expect(refreshed[0].abilities).toEqual(ordered);
+    expect(refreshed[436].abilities).toEqual(ordered);
     await vi.runAllTimersAsync();
     // Even if an old client writes a fresh v2 entry, v3 keeps slot order.
     await set('pokedex_master_list_v2', legacy);
@@ -129,18 +122,8 @@ describe('catalog service recovery', () => {
   });
 
   it('retains an expired catalog on network failure but propagates cancellation', async () => {
-    const list = [
-      {
-        id: 1,
-        name: 'bulbasaur',
-        imageUrl: '',
-        shinyImageUrl: '',
-        types: [],
-        stats: [],
-        abilities: [],
-        flavorText: '',
-      },
-    ];
+    const list = cachedCatalog();
+    list[0].name = 'bulbasaur';
     await set('pokedex_master_list_v3', list);
     await set('pokedex_master_list_v3_timestamp', Date.now() - 86400001);
     query.mockRejectedValue(new Error('offline'));
@@ -160,20 +143,107 @@ describe('catalog service recovery', () => {
     await set('pokedex_master_list_v2', [{ id: 1, name: 'missing fields' }]);
     const publish = vi.fn();
     query.mockResolvedValueOnce({
-      pokemon: [row(25)],
+      pokemon: catalog([species(25, 'pikachu', 'static', 'electric')]),
     });
-    await expect(fetchAllPokemons(undefined, publish)).resolves.toMatchObject([{ id: 25 }]);
+    const result = await fetchAllPokemons(undefined, publish);
+    expect(result).toHaveLength(1025);
+    expect(result[24]).toMatchObject({ id: 25, name: 'pikachu' });
     expect(publish).not.toHaveBeenCalled();
   });
 
-  it('never caches a partial refresh over an active full backup', async () => {
-    query.mockResolvedValueOnce({ pokemon: [row(1)] });
-    await expect(fetchAllPokemons(undefined, vi.fn(), true)).rejects.toThrow(
-      'Incomplete live catalog'
-    );
+  it.each([
+    ['1,000 valid rows', rows.slice(0, 1000)],
+    ['one row', rows.slice(0, 1)],
+    ['out of order IDs', [rows[1], rows[0], ...rows.slice(2)]],
+    ['duplicate names', [{ ...rows[0], name: rows[1].name }, ...rows.slice(1)]],
+    ['missing ability', [{ ...rows[0], pokemonabilities: [] }, ...rows.slice(1)]],
+    ['unknown type', [species(1, 'first', 'pressure', 'unknown'), ...rows.slice(1)]],
+    ['missing stats', [{ ...rows[0], pokemonstats: [] }, ...rows.slice(1)]],
+  ])('rejects a cold live response with %s before publication or storage', async (_, pokemon) => {
+    query.mockResolvedValueOnce({ pokemon });
+    const publish = vi.fn();
+    await expect(fetchAllPokemons(undefined, publish)).rejects.toThrow(/invalid or incomplete/i);
+    expect(query).toHaveBeenCalledOnce();
+    expect(publish).not.toHaveBeenCalled();
     await vi.runAllTimersAsync();
     expect(await get('pokedex_master_list_v3')).toBeUndefined();
     expect(await get('pokedex_master_list_v3_timestamp')).toBeUndefined();
+  });
+
+  it.each(['partial', 'invalid stats', 'wrong order', 'sparse'])(
+    'replaces a fresh but %s v3 without publishing it',
+    async (fault) => {
+      const cached = cachedCatalog();
+      if (fault === 'partial') cached.length = 1000;
+      if (fault === 'invalid stats') cached[1024].stats[0].value = -1;
+      if (fault === 'wrong order') [cached[0], cached[1]] = [cached[1], cached[0]];
+      if (fault === 'sparse') delete cached[1000];
+      await set(key, cached);
+      await set(timestampKey, Date.now() - 1000);
+      query.mockResolvedValueOnce({ pokemon: rows });
+      const publish = vi.fn();
+      const result = await fetchAllPokemons(undefined, publish);
+      expect(publish).not.toHaveBeenCalled();
+      expect(query).toHaveBeenCalledOnce();
+      expect(result.map((p) => p.id)).toEqual(rows.map((p) => p.id));
+      await vi.runAllTimersAsync();
+      expect(await get(key)).toEqual(result);
+      expect(await get(timestampKey)).toBe(Date.now());
+    }
+  );
+
+  it('uses complete v2 as stale when a partial fresh v3 hides it', async () => {
+    const legacy = cachedCatalog();
+    const partial = legacy.slice(0, 1000);
+    await set('pokedex_master_list_v2', legacy);
+    await set(key, partial);
+    const timestamp = Date.now() - 1000;
+    await set(timestampKey, timestamp);
+    query.mockRejectedValue(new Error('offline'));
+    const publish = vi.fn();
+    await expect(fetchAllPokemons(undefined, publish)).rejects.toThrow('offline');
+    expect(publish).toHaveBeenCalledExactlyOnceWith(legacy);
+    expect(query).toHaveBeenCalledOnce();
+    await vi.runAllTimersAsync();
+    expect(await get(key)).toEqual(partial);
+    expect(await get(timestampKey)).toBe(timestamp);
+  });
+
+  it('never falls back to partial caches when all three network attempts fail', async () => {
+    const partial = cachedCatalog().slice(0, 1000);
+    const timestamp = Date.now();
+    await set(key, partial);
+    await set(timestampKey, timestamp);
+    await set('pokedex_master_list_v2', partial);
+    query.mockRejectedValue(new Error('offline'));
+    const publish = vi.fn();
+    const failure = expect(fetchAllPokemons(undefined, publish)).rejects.toThrow('offline');
+    await vi.runAllTimersAsync();
+    await failure;
+    expect(query).toHaveBeenCalledTimes(3);
+    expect(publish).not.toHaveBeenCalled();
+    expect(await get(timestampKey)).toBe(timestamp);
+    expect(await get(key)).toEqual(partial);
+  });
+
+  it('a late partial response cannot overwrite a concurrent complete refresh', async () => {
+    let resolve!: (data: { pokemon: typeof rows }) => void;
+    const pending = new Promise<{ pokemon: typeof rows }>((done) => {
+      resolve = done;
+    });
+    query.mockReturnValueOnce(pending).mockResolvedValueOnce({ pokemon: rows });
+    const late = fetchAllPokemons();
+    const complete = await fetchAllPokemons();
+    await vi.runAllTimersAsync();
+    const timestamp = Date.now();
+    expect(await get(timestampKey)).toBe(timestamp);
+    vi.advanceTimersByTime(1000);
+    resolve({ pokemon: rows.slice(0, 1000) });
+    await expect(late).rejects.toThrow(/incomplete/i);
+    await vi.runAllTimersAsync();
+    expect(await get(key)).toEqual(complete);
+    expect(await get(timestampKey)).toBe(timestamp);
+    expect(query).toHaveBeenCalledTimes(2);
   });
 
   it('loads sparse item IDs beyond 1,000 in bounded, ordered pages', async () => {

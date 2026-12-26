@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchAllPokemons, fetchAllMoves, fetchAllItems } from './pokeapiService';
+import { catalog, species } from '../../tests/fixtures/catalog';
 
 describe('pokeapiService fresh data validation', () => {
   beforeEach(() => {
@@ -14,16 +15,13 @@ describe('pokeapiService fresh data validation', () => {
         data: {
           pokemon: [
             {
-              id: 1,
-              name: 'valid',
+              ...species(1, 'valid', 'overgrow', 'grass'),
               pokemonsprites: [{ id: 1 }],
-              pokemontypes: [],
-              pokemonstats: [],
-              pokemonabilities: [],
             },
             { id: 'bad', name: 'invalid-id' },
             { id: 2, name: null }, // Invalid name
             { id: 3, name: 'missing-arrays' }, // Missing arrays
+            ...catalog().slice(4),
           ],
         },
       }),

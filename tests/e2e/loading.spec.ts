@@ -1,13 +1,11 @@
 import { test, expect, type Locator } from './fixtures';
 import { skipWalkthroughOnboarding } from './helpers';
 
-const pokemon = Array.from({ length: 60 }, (_, i) => ({
-  id: i + 1,
-  name: `pokemon-${i + 1}`,
-  pokemontypes: [{ type: { name: 'grass' } }, { type: { name: 'poison' } }],
-  pokemonstats: [],
-  pokemonabilities: [],
-}));
+import { species } from './pokeapi';
+
+const pokemon = Array.from({ length: 1025 }, (_, i) =>
+  species(i + 1, `pokemon-${i + 1}`, 'overgrow', 'grass', 'poison')
+);
 
 const bounds = (entries: Locator) =>
   entries.evaluateAll((nodes) =>
@@ -153,7 +151,8 @@ for (const width of [1440, 390, 768, 1100]) {
         expect(await page.locator('html').getAttribute('data-resize-error')).toBeNull();
       }
       if (width === 1440) {
-        const last = results.locator('[data-poke-id="60"]');
+        const last = results.locator('[data-poke-id="1025"]');
+        expect(images.some((url) => url.endsWith('/1025.png'))).toBe(false);
         expect(images.some((url) => url.endsWith('/60.png'))).toBe(false);
         await results.getByRole('grid').press('End');
         await expect(last.locator('[data-entry-details]')).toBeFocused();
