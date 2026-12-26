@@ -57,7 +57,8 @@ const ComparisonView: React.FC<ComparisonViewProps> = ({ pokemon, onClose, onRem
   const handleShare = async () => {
     try {
       const ids = pokemon.map((p) => p.id).join(',');
-      const url = new URL(window.location.href);
+      // The current location can include an unrelated roster or an unaccepted import.
+      const url = new URL('/', window.location.origin);
       url.searchParams.set('compare', ids);
       await navigator.clipboard.writeText(url.toString());
       addToast('Comparison link copied to clipboard!', 'success');

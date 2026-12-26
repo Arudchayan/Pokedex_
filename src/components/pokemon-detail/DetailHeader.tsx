@@ -3,6 +3,11 @@ import { PokemonDetails, PokemonForm } from '../../types';
 import TypeBadge from '../charts/TypeBadge';
 import GenSpriteSelector from './GenSpriteSelector';
 import { GENERATIONS } from '../../constants';
+import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
+import { useReducedData } from '../../hooks/useReducedData';
+import { useSpriteStore } from '../../store/useSpriteStore';
+import { animatedSprite } from '../../utils/animatedSprite';
+import SpriteToggle from '../shared/SpriteToggle';
 import './species.css';
 
 interface DetailHeaderProps {
@@ -53,7 +58,16 @@ const DetailHeader: React.FC<DetailHeaderProps> = ({
   )?.[0];
   const legacy =
     selectedForm.isDefault && selectedGen ? pokemon.genSprites?.[selectedGen] : undefined;
-  const image =
+  const reducedData = useReducedData();
+  const reducedMotion = usePrefersReducedMotion();
+  const animated = useSpriteStore((s) => s.animated);
+  const [failedSprite, setFailedSprite] = React.useState<string>();
+  const gif =
+    !legacy && !reducedData && !reducedMotion && animated
+      ? animatedSprite(selectedForm.id, showShiny)
+      : undefined;
+  const playing = gif && gif !== failedSprite;
+  const still =
     (showShiny && legacy?.shiny) ||
     legacy?.default ||
     (showShiny ? selectedForm.shinyImageUrl : selectedForm.imageUrl);
@@ -86,10 +100,14 @@ const DetailHeader: React.FC<DetailHeaderProps> = ({
           />
         </svg>
         <img
-          src={image}
+          src={playing ? gif : still}
           alt={selectedForm.name}
-          className={legacy ? 'species-sprite' : undefined}
+          className={legacy || playing ? 'species-sprite' : undefined}
+          onError={() => {
+            if (playing) setFailedSprite(gif);
+          }}
         />
+        {!legacy && <SpriteToggle />}
       </figure>
       <div className="species-notes">
         {pokemon.flavorText && <p className="species-description">{pokemon.flavorText}</p>}

@@ -6,15 +6,15 @@ const MAX_CHOSEN_SPECIES = 100;
 const ALLOWED_ASSET_HOSTS = new Set(['raw.githubusercontent.com']);
 
 export const DEFAULT_WALKERS_SETTINGS: WalkersSettings = {
-  enabled: false,
+  enabled: true,
   placement: 'bottom',
   pack: 'vscode-pokemon',
   assetBaseUrl: 'https://raw.githubusercontent.com/Arudchayan/vscode-pokemon/main',
   playgroundHeightPx: 150,
-  count: 2,
+  count: 3,
   speedPxPerSec: 50,
   spriteSizePx: 48,
-  interactive: true,
+  interactive: false,
   rosterMode: 'random',
   chosenSpecies: ['mudkip', 'treecko'],
 };
@@ -60,7 +60,11 @@ function sanitizeChosenSpecies(value: unknown): string[] {
   return Array.from(new Set(sanitized)).slice(0, MAX_CHOSEN_SPECIES);
 }
 
+// Keep changes usable in this tab when browser storage rejects writes.
+let temporarySettings: WalkersSettings | undefined;
+
 export function loadWalkersSettings(): WalkersSettings {
+  if (temporarySettings) return temporarySettings;
   try {
     const raw = localStorage.getItem(WALKERS_STORAGE_KEY);
     if (!raw) return DEFAULT_WALKERS_SETTINGS;
@@ -77,7 +81,8 @@ export function loadWalkersSettings(): WalkersSettings {
         260,
         DEFAULT_WALKERS_SETTINGS.playgroundHeightPx
       ),
-      count: clampInt(parsed.count, 0, MAX_WALKERS, DEFAULT_WALKERS_SETTINGS.count),
+      // Older records inherited two draggable walkers when these fields were absent.
+      count: clampInt(parsed.count, 0, MAX_WALKERS, 2),
       speedPxPerSec: clampNum(
         parsed.speedPxPerSec,
         10,
@@ -85,10 +90,7 @@ export function loadWalkersSettings(): WalkersSettings {
         DEFAULT_WALKERS_SETTINGS.speedPxPerSec
       ),
       spriteSizePx: clampInt(parsed.spriteSizePx, 12, 256, DEFAULT_WALKERS_SETTINGS.spriteSizePx),
-      interactive:
-        parsed.interactive !== undefined
-          ? !!parsed.interactive
-          : DEFAULT_WALKERS_SETTINGS.interactive,
+      interactive: parsed.interactive === undefined || !!parsed.interactive,
       rosterMode: parsed.rosterMode === 'choose' ? 'choose' : 'random',
       chosenSpecies: sanitizeChosenSpecies(parsed.chosenSpecies),
     };
@@ -98,34 +100,37 @@ export function loadWalkersSettings(): WalkersSettings {
 }
 
 export function saveWalkersSettings(settings: WalkersSettings) {
-  try {
-    const sanitized: WalkersSettings = {
-      ...settings,
-      enabled: !!settings.enabled,
-      placement: settings.placement === 'catalog' ? 'catalog' : 'bottom',
-      pack: settings.pack === 'vscode-pokemon' ? 'vscode-pokemon' : DEFAULT_WALKERS_SETTINGS.pack,
-      assetBaseUrl: sanitizeAssetBaseUrl(settings.assetBaseUrl),
-      playgroundHeightPx: clampInt(
-        settings.playgroundHeightPx,
-        90,
-        260,
-        DEFAULT_WALKERS_SETTINGS.playgroundHeightPx
-      ),
-      count: clampInt(settings.count, 0, MAX_WALKERS, DEFAULT_WALKERS_SETTINGS.count),
-      speedPxPerSec: clampNum(
-        settings.speedPxPerSec,
-        10,
-        220,
-        DEFAULT_WALKERS_SETTINGS.speedPxPerSec
-      ),
-      spriteSizePx: clampInt(settings.spriteSizePx, 12, 256, DEFAULT_WALKERS_SETTINGS.spriteSizePx),
-      interactive: !!settings.interactive,
-      rosterMode: settings.rosterMode === 'choose' ? 'choose' : 'random',
-      chosenSpecies: sanitizeChosenSpecies(settings.chosenSpecies),
-    };
+  const sanitized: WalkersSettings = {
+    ...settings,
+    enabled: !!settings.enabled,
+    placement: settings.placement === 'catalog' ? 'catalog' : 'bottom',
+    pack: settings.pack === 'vscode-pokemon' ? 'vscode-pokemon' : DEFAULT_WALKERS_SETTINGS.pack,
+    assetBaseUrl: sanitizeAssetBaseUrl(settings.assetBaseUrl),
+    playgroundHeightPx: clampInt(
+      settings.playgroundHeightPx,
+      90,
+      260,
+      DEFAULT_WALKERS_SETTINGS.playgroundHeightPx
+    ),
+    count: clampInt(settings.count, 0, MAX_WALKERS, DEFAULT_WALKERS_SETTINGS.count),
+    speedPxPerSec: clampNum(
+      settings.speedPxPerSec,
+      10,
+      220,
+      DEFAULT_WALKERS_SETTINGS.speedPxPerSec
+    ),
+    spriteSizePx: clampInt(settings.spriteSizePx, 12, 256, DEFAULT_WALKERS_SETTINGS.spriteSizePx),
+    interactive: !!settings.interactive,
+    rosterMode: settings.rosterMode === 'choose' ? 'choose' : 'random',
+    chosenSpecies: sanitizeChosenSpecies(settings.chosenSpecies),
+  };
 
+  try {
     localStorage.setItem(WALKERS_STORAGE_KEY, JSON.stringify(sanitized));
+    temporarySettings = undefined;
+    return true;
   } catch {
-    // ignore storage failures
+    temporarySettings = sanitized;
+    return false;
   }
 }

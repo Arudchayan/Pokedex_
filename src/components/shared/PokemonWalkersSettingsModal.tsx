@@ -7,6 +7,7 @@ import { notifyWalkersSettingsChanged } from '../../pets/walkersEvents';
 import Modal from '../base/Modal';
 import PokemonGardenSelector from './PokemonGardenSelector';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
+import { useReducedData } from '../../hooks/useReducedData';
 
 interface PokemonWalkersSettingsModalProps {
   onClose: () => void;
@@ -19,11 +20,13 @@ const PokemonWalkersSettingsModal: React.FC<PokemonWalkersSettingsModalProps> = 
   const speciesOptions = useMemo(() => listAvailableSpecies(), []);
 
   const reducedMotion = usePrefersReducedMotion();
+  const reducedData = useReducedData();
 
   const save = () => {
-    saveWalkersSettings(settings);
+    const saved = saveWalkersSettings(settings);
     notifyWalkersSettingsChanged();
-    addToast('Pokemon Walkers settings saved.', 'success');
+    if (saved) addToast('Pokemon Walkers settings saved.', 'success');
+    else addToast('Walker settings will last until you reload this tab.', 'warning');
   };
 
   const toggleEnabled = () => {
@@ -43,9 +46,11 @@ const PokemonWalkersSettingsModal: React.FC<PokemonWalkersSettingsModalProps> = 
         Choose which GIF sprites walk across your screen. Your preferences stay in this browser.
       </p>
 
-      {reducedMotion && (
+      {(reducedMotion || reducedData) && (
         <div className="mt-4 rounded-xl border border-yellow-400/30 bg-yellow-500/10 p-4 text-sm text-yellow-900 dark:text-yellow-200">
-          Walkers are paused while Reduce Motion is on.
+          {reducedMotion
+            ? 'Walkers are paused while Reduce Motion is on.'
+            : 'Walkers are paused to save data.'}
         </div>
       )}
 

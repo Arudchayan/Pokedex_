@@ -90,6 +90,12 @@
   position: relative;
   filter: drop-shadow(0 4px 3px #1723231a);
 }
+.dex-card .dex-art .dex-sprite {
+  image-rendering: pixelated;
+  width: 74%;
+  height: 72%;
+  margin-bottom: 6cqi;
+}
 .dex-number {
   font-size: 12px;
   font-weight: 700;
