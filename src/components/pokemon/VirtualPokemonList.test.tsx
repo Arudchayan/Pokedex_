@@ -109,7 +109,12 @@ it('defers End and Home focus until the destination row mounts', () => {
   const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(rowHeight);
   const scrollHeight = vi
     .spyOn(document.documentElement, 'scrollHeight', 'get')
-    .mockReturnValue((rowHeight * entries.length) / 2);
+    // Unmounted rows contribute the virtualizer's estimate, while the mounted
+    // rows use the measured fixture height. Match the actual scroll surface.
+    .mockImplementation(() => {
+      const grid = document.querySelector<HTMLElement>('[role="grid"]');
+      return Number.parseFloat(grid?.style.height || '0');
+    });
   // JSDOM has no layout or scrolling. Deliver each requested scroll separately.
   const scrollTo = vi.fn<(options: ScrollToOptions) => void>();
   vi.stubGlobal('scrollTo', scrollTo);

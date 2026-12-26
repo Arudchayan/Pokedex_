@@ -99,7 +99,27 @@ for (const width of [1440, 390, 768, 1100]) {
       await expect(target).not.toHaveAttribute('src', /.+/);
       await target.scrollIntoViewIfNeeded();
       await expect(target).toHaveJSProperty('naturalWidth', 96);
-      if (width === 768 && mode === 'grid') await checkResize();
+      if (width === 768 && mode === 'grid') {
+        await page.evaluate(() => {
+          window.addEventListener('error', (event) => {
+            if (event.message.includes('ResizeObserver')) {
+              document.documentElement.dataset.resizeError = event.message;
+            }
+          });
+        });
+        for (let i = 0; i < 3; i++) {
+          await checkResize();
+          await page.evaluate(
+            () =>
+              new Promise<void>((done) =>
+                requestAnimationFrame(() => requestAnimationFrame(() => done()))
+              )
+          );
+          const slots = await bounds(sheets);
+          expect(slots[2].y).toBeGreaterThanOrEqual(slots[0].y + slots[0].height);
+        }
+        expect(await page.locator('html').getAttribute('data-resize-error')).toBeNull();
+      }
       if (width === 1440) {
         const last = results.locator('[data-poke-id="60"]');
         expect(images.some((url) => url.endsWith('/60.png'))).toBe(false);

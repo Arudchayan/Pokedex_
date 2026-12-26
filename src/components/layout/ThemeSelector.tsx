@@ -82,8 +82,19 @@ const ThemeSelector: React.FC = () => {
           aria-haspopup="true"
           aria-expanded={isOpen}
         >
-          <div className="w-5 h-5 rounded-full border border-white/20 shadow-sm bg-primary-500" />
-          <span className="hidden sm:inline text-xs font-bold uppercase tracking-wider">Theme</span>
+          <svg
+            viewBox="0 0 24 24"
+            width="21"
+            height="21"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 3v18a9 9 0 0 0 0-18Z" fill="currentColor" />
+          </svg>
+          <span className="hidden sm:inline">Theme</span>
         </button>
 
         {isOpen && (

@@ -548,6 +548,7 @@ export default function AppMain({ controller, teamAnchor }: Props) {
                   ) : error ? null : (
                     <>
                       <VirtualPokemonList
+                        sortBy={sortBy}
                         key={pageQuery}
                         pokemonList={virtualList}
                         viewMode={viewMode}

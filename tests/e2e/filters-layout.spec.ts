@@ -217,6 +217,31 @@ for (const touch of [true, false]) {
   });
 }
 
+test('artwork cannot obscure the number and stat sorting shows the values being ranked', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockCatalogQuery(page);
+  await page.goto('/');
+  const first = page.getByRole('gridcell').first();
+  await expect(first.getByTitle('Base stat total')).toContainText('360');
+  await page.getByLabel('Sort by Stat', { exact: true }).selectOption('hp');
+  await expect(first.getByTitle('Base hp')).toContainText('60');
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const mode of ['dark', 'light']) {
+      if ((await page.locator('html.dark').count()) !== Number(mode === 'dark'))
+        await page.keyboard.press('Shift+t');
+      await expect(page.locator('html.dark')).toHaveCount(Number(mode === 'dark'));
+      const number = first.locator('.dex-number');
+      await expect(first.getByTitle('Base hp')).toBeVisible();
+      await expect(number).toHaveCSS('background-color', 'rgb(255, 249, 230)');
+      await expect(number).toHaveCSS('color', 'rgb(25, 47, 49)');
+      await expectNoHorizontalOverflow(page);
+    }
+  }
+});
+
 test.describe('Narrow touch cards', () => {
   test.use({ hasTouch: true, isMobile: true });
 
