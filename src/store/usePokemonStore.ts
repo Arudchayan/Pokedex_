@@ -312,10 +312,17 @@ useExitWarning.subscribe((warn) => {
   else window.removeEventListener('beforeunload', warnBeforeExit);
 });
 
+// The import text stays in the modal and never enters a storage snapshot.
+export const useHasShowdownDraft = create<boolean>(() => false);
+
 export function reloadLatestData() {
-  if (useExitWarning.getState()) {
-    if (!window.confirm('Discard unsaved changes in this tab and reload the latest saved data?'))
-      return;
+  const warnOnExit = useExitWarning.getState();
+  const draft = useHasShowdownDraft.getState();
+  if (warnOnExit || draft) {
+    const changes = draft ? 'your Showdown draft and any other unsaved changes' : 'unsaved changes';
+    if (!window.confirm(`Discard ${changes} in this tab and reload the latest saved data?`)) return;
+  }
+  if (warnOnExit) {
     // Avoid a second prompt, but restore protection if navigation is cancelled.
     window.removeEventListener('beforeunload', warnBeforeExit);
     window.setTimeout(() => {

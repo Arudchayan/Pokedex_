@@ -4,6 +4,7 @@ import { onlineManager, useQuery } from '@tanstack/react-query';
 import {
   usePokemonStore,
   useStorageConflict,
+  useHasShowdownDraft,
   useExitWarning,
   reloadLatestData,
   useStorageUnavailable,
@@ -130,11 +131,30 @@ export interface PokemonDataContextType extends Omit<PokemonState, 'theme' | 'ac
 export interface PokemonContextType
   extends PokemonDataContextType, PokemonUIContextType, PokemonDispatchContextType {}
 
+export function StorageConflictBanner({ inline = false }: { inline?: boolean }) {
+  const warnOnExit = useExitWarning();
+  return (
+    <div
+      role="alert"
+      className={`${inline ? 'mb-4' : 'fixed top-4 left-1/2 z-[10000] w-max max-w-[90vw] -translate-x-1/2'} rounded-lg bg-slate-900 px-4 py-3 text-sm text-white shadow-lg`}
+    >
+      {STORAGE_CONFLICT_MESSAGE}{' '}
+      {warnOnExit
+        ? 'Reloading will discard unsaved changes and drafts in this tab. '
+        : 'Reloading will discard any drafts. '}
+      Copy any drafts you want to keep.{' '}
+      <button type="button" className="font-bold underline" onClick={reloadLatestData}>
+        Reload latest data
+      </button>
+    </div>
+  );
+}
+
 export const PokemonProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   usePokemonQuerySync();
   const retryRegional = usePokemonStoreEffects();
   const conflict = useStorageConflict();
-  const warnOnExit = useExitWarning();
+  const hasDraft = useHasShowdownDraft();
   const unavailable = useStorageUnavailable();
   useLayoutEffect(() => {
     if (!conflict) return;
@@ -166,18 +186,7 @@ export const PokemonProvider: React.FC<{ children: ReactNode }> = ({ children })
           Browser saving unavailable. Export your data before leaving this tab.
         </div>
       )}
-      {conflict && (
-        <div
-          role="alert"
-          className="fixed top-4 left-1/2 z-[10000] w-max max-w-[90vw] -translate-x-1/2 rounded-lg bg-slate-900 px-4 py-3 text-sm text-white shadow-lg"
-        >
-          {STORAGE_CONFLICT_MESSAGE}{' '}
-          {warnOnExit && 'Reloading will discard unsaved changes in this tab. '}
-          <button type="button" className="font-bold underline" onClick={reloadLatestData}>
-            Reload latest data
-          </button>
-        </div>
-      )}
+      {conflict && !hasDraft && <StorageConflictBanner />}
       {retryRegional && (
         <div
           role="alert"
