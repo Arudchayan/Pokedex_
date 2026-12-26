@@ -1,10 +1,13 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePokemonStoreEffects } from '../../hooks/usePokemonStoreEffects';
+import { UI_CONSTANTS } from '../../constants';
 import {
   usePokemonStore as store,
   useStorageConflict,
   useStorageUnavailable,
+  useStorageRecovery,
+  recoverStorage,
 } from '../../store/usePokemonStore';
 import { compressTeam, decompressTeam } from '../../utils/urlCompression';
 
@@ -36,6 +39,246 @@ describe('team link hydration and migration', () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     history.replaceState(null, '', '/');
+  });
+
+  const collection = JSON.stringify({
+    version: 1,
+    state: {
+      team: [1],
+      setReload: null,
+      saveTeamEntry: false,
+      savedTeams: Array.from({ length: 50 }, (_, i) => ({
+        id: String(i),
+        name: `Team ${i}`,
+        team: list,
+        updatedAt: 1,
+      })),
+    },
+  });
+
+  it.each([
+    collection + '!',
+    'null',
+    '{}',
+    '{"version":1,"state":[]}',
+    '{"version":1,"state":null}',
+    '{"version":1,"state":{"savedTeams":{}}}',
+    '{"state":{"team":[]}}',
+    '{"version":"1","state":{"team":[]}}',
+    '{"version":2,"state":{"team":[1]}}',
+  ])('blocks startup, edit, explicit save and clear on unreadable snapshot %#', async (raw) => {
+    localStorage.setItem('pokedex-storage', raw);
+    const write = vi.spyOn(localStorage, 'setItem');
+    await store.persist.rehydrate();
+    expect(store.persist.hasHydrated()).toBe(false);
+    expect(useStorageRecovery.getState()?.original).toBe(raw);
+    const tab = store.getState();
+    tab.setReload(async () => {});
+    tab.setTheme('light');
+    tab.toggleFavorite(1);
+    expect(tab.setTeam(list)).toBe(false);
+    expect(await tab.saveTeamEntry({ id: 'a', name: 'A', team: list, updatedAt: 1 })).toBe(false);
+    expect(
+      await tab.restoreBackup({
+        team: [],
+        favorites: [],
+        savedTeams: [],
+        theme: 'dark',
+        timestamp: '',
+      })
+    ).toBe(false);
+    await store.persist.clearStorage();
+    await store.persist.rehydrate();
+    expect(write).not.toHaveBeenCalled();
+    expect(localStorage.getItem('pokedex-storage')).toBe(raw);
+  });
+
+  describe.each([0, 1])('v%i collection normalization', (version) => {
+    it.each([
+      { team: [1, '25'] },
+      { team: [{ id: 1 }, { id: null }] },
+      { team: [1, 2, 3, 4, 5, 6, 7] },
+      { favorites: [1, '25'] },
+      { favorites: [1, -2] },
+    ])('refuses destructive roster or favorite normalization (%#)', async (state) => {
+      const original = JSON.stringify({ version, state });
+      localStorage.setItem('pokedex-storage', original);
+      const write = vi.spyOn(localStorage, 'setItem');
+      await store.persist.rehydrate();
+      expect(useStorageRecovery.getState()?.original).toBe(original);
+      store.getState().setReload(async () => {});
+      store.getState().setTheme('light');
+      store.getState().toggleFavorite(1);
+      await store.persist.clearStorage();
+      expect(write).not.toHaveBeenCalled();
+      expect(localStorage.getItem('pokedex-storage')).toBe(original);
+    });
+
+    it('keeps one verified original when converting historical records', async () => {
+      const original = JSON.stringify({
+        version,
+        state: { team: [{ ...list[1], ...edits }], achievements: { old: 'unknown' } },
+      });
+      localStorage.setItem('pokedex-storage', original);
+      const write = vi.spyOn(localStorage, 'setItem');
+      await store.persist.rehydrate();
+      expect(store.getState().team).toEqual([25]);
+      expect(store.getState().teamCustomizations[25]).toMatchObject(edits);
+      if (version === 1) expect(write).not.toHaveBeenCalled();
+      store.getState().toggleFavorite(1);
+      store.getState().toggleFavorite(25);
+      const copies = write.mock.calls.filter(([key]) =>
+        key.startsWith('pokedex-storage:recovery:')
+      );
+      expect(copies).toHaveLength(1);
+      expect(write.mock.calls[0]).toEqual(copies[0]);
+      expect(localStorage.getItem(copies[0][0])).toBe(original);
+      expect(JSON.parse(localStorage.getItem('pokedex-storage')!).state.team).toEqual([25]);
+    });
+
+    it('leaves the original in place when the backup cannot be verified', async () => {
+      const original = JSON.stringify({ version, state: { team: [1], gameStats: { bad: null } } });
+      localStorage.setItem('pokedex-storage', original);
+      vi.spyOn(localStorage, 'setItem').mockImplementationOnce(() => {});
+      await store.persist.rehydrate();
+      if (version === 1) store.getState().toggleFavorite(1);
+      await waitFor(() => expect(useStorageUnavailable.getState()).toBe(true));
+      expect(localStorage.getItem('pokedex-storage')).toBe(original);
+    });
+
+    const valid = { id: 'a', name: 'A', team: list, updatedAt: 1 };
+    it.each([
+      { id: 'b', team: list },
+      { ...valid, id: 'b', team: [list[0], { id: 25 }] },
+      { ...valid, id: 'b', team: [list[0], { ...list[1], formId: 10100 }] },
+      { ...valid, id: 'b', team: Array(UI_CONSTANTS.MAX_TEAM_SIZE + 1).fill(list[0]) },
+    ])('protects the complete original if a team or member would be dropped (%#)', async (bad) => {
+      const original = JSON.stringify({ version, state: { team: [1], savedTeams: [valid, bad] } });
+      localStorage.setItem('pokedex-storage', original);
+      const write = vi.spyOn(localStorage, 'setItem');
+      await store.persist.rehydrate();
+      expect(useStorageRecovery.getState()).toEqual({ original, repaired: null });
+      store.getState().setReload(async () => {});
+      store.getState().setTheme('light');
+      expect(await store.getState().saveTeamEntry(valid)).toBe(false);
+      await store.persist.rehydrate();
+      expect(write).not.toHaveBeenCalled();
+      expect(localStorage.getItem('pokedex-storage')).toBe(original);
+    });
+  });
+
+  it('reuses the verified copy when retrying a failed replacement', async () => {
+    const original = JSON.stringify({ version: 1, state: { team: list } });
+    localStorage.setItem('pokedex-storage', original);
+    await store.persist.rehydrate();
+    const set = localStorage.setItem.bind(localStorage);
+    const write = vi
+      .spyOn(localStorage, 'setItem')
+      .mockImplementationOnce(set)
+      .mockImplementationOnce(() => {
+        throw new DOMException('Full', 'QuotaExceededError');
+      });
+    const entry = { id: 'a', name: 'A', team: list, updatedAt: 1 };
+    expect(await store.getState().saveTeamEntry(entry)).toBe(false);
+    expect(localStorage.getItem('pokedex-storage')).toBe(original);
+    expect(await store.getState().saveTeamEntry(entry)).toBe(true);
+    const copies = write.mock.calls.filter(([key]) => key.startsWith('pokedex-storage:recovery:'));
+    expect(copies).toHaveLength(1);
+    expect(localStorage.getItem(copies[0][0])).toBe(original);
+  });
+
+  it('allows edits in memory after a failed read until a successful rehydration', async () => {
+    localStorage.setItem('pokedex-storage', collection);
+    vi.spyOn(localStorage, 'getItem').mockImplementationOnce(() => {
+      throw new DOMException('Blocked', 'SecurityError');
+    });
+    const write = vi.spyOn(localStorage, 'setItem');
+    const remove = vi.spyOn(localStorage, 'removeItem');
+    await store.persist.rehydrate();
+    expect(useStorageRecovery.getState()).toBeNull();
+    expect(useStorageUnavailable.getState()).toBe(true);
+    const tab = store.getState();
+    tab.setReload(async () => {});
+    tab.setSearchTerm('pikachu');
+    expect(tab.setTeam(list)).toBe(true);
+    expect(store.getState()).toMatchObject({ searchTerm: 'pikachu', team: [1, 25] });
+    expect(await tab.saveTeamEntry({ id: 'a', name: 'A', team: list, updatedAt: 1 })).toBe(false);
+    await store.persist.clearStorage();
+    expect(write).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+    expect(localStorage.getItem('pokedex-storage')).toBe(collection);
+    await store.persist.rehydrate();
+    expect(useStorageUnavailable.getState()).toBe(false);
+    expect(store.getState().savedTeams).toHaveLength(50);
+  });
+
+  it('salvages valid legacy members while retaining the separate source', async () => {
+    const raw = JSON.stringify([{ id: 'a', name: 'A', team: [list[0], { id: 25 }] }]);
+    localStorage.setItem('pokedex_saved_teams', raw);
+    await store.persist.rehydrate();
+    expect(useStorageRecovery.getState()).toBeNull();
+    expect(store.getState().savedTeams[0].team).toMatchObject([{ id: 1 }]);
+    store.getState().toggleFavorite(25);
+    expect(localStorage.getItem('pokedex_saved_teams')).toBe(raw);
+  });
+
+  it('repairs all 50 teams without hydrating persisted actions and resumes saving', async () => {
+    localStorage.setItem('pokedex-storage', collection + '!');
+    await store.persist.rehydrate();
+    expect(await recoverStorage(useStorageRecovery.getState()!, 'repair')).toBe(true);
+    expect(localStorage.getItem('pokedex-storage')).toBe(collection);
+    await store.persist.rehydrate();
+    expect(useStorageRecovery.getState()).toBeNull();
+    expect(store.getState().savedTeams).toHaveLength(50);
+    expect(store.getState().saveTeamEntry).toBeTypeOf('function');
+    store.getState().setReload(async () => {});
+    store.getState().toggleFavorite(25);
+    expect(JSON.parse(localStorage.getItem('pokedex-storage')!).state.favorites).toContain(25);
+  });
+
+  it('protects a readable snapshot if hydration fails during merge', async () => {
+    localStorage.setItem('pokedex-storage', collection);
+    const { merge } = store.persist.getOptions();
+    store.persist.setOptions({
+      merge: () => {
+        throw new Error('merge failed');
+      },
+    });
+    try {
+      await store.persist.rehydrate();
+      store.getState().setReload(async () => {});
+      store.getState().setTheme('light');
+      expect(useStorageRecovery.getState()?.original).toBe(collection);
+      expect(localStorage.getItem('pokedex-storage')).toBe(collection);
+    } finally {
+      store.persist.setOptions({ merge });
+    }
+  });
+
+  it('keeps the exact original on reset and waits for fresh hydration', async () => {
+    localStorage.setItem('pokedex-storage', '{');
+    await store.persist.rehydrate();
+    const write = vi.spyOn(localStorage, 'setItem');
+    expect(await recoverStorage(useStorageRecovery.getState()!, 'reset')).toBe(true);
+    const key = write.mock.calls[0][0];
+    expect(key).toMatch(/^pokedex-storage:recovery:/);
+    expect(localStorage.getItem(key)).toBe('{');
+    store.getState().setTheme('light');
+    await store.persist.rehydrate();
+    expect(useStorageRecovery.getState()).toBeNull();
+    expect(store.getState()).toMatchObject({ team: [], savedTeams: [], theme: 'dark' });
+  });
+
+  it('refuses reset on backup failure or a changed baseline', async () => {
+    localStorage.setItem('pokedex-storage', '{');
+    await store.persist.rehydrate();
+    const recovery = useStorageRecovery.getState()!;
+    vi.spyOn(localStorage, 'setItem').mockImplementationOnce(() => {});
+    expect(await recoverStorage(recovery, 'reset')).toBe(false);
+    expect(localStorage.getItem('pokedex-storage')).toBe('{');
+    localStorage.setItem('pokedex-storage', collection);
+    expect(await recoverStorage(recovery, 'reset')).toBe(false);
+    expect(localStorage.getItem('pokedex-storage')).toBe(collection);
   });
 
   it('keeps edits in memory and rejects explicit writes when Web Locks are unavailable', async () => {

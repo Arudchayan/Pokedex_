@@ -1,5 +1,6 @@
 import { expect, test, type Page } from './fixtures';
 import LZString from 'lz-string';
+import { readFile } from 'node:fs/promises';
 import { skipWalkthroughOnboarding } from './helpers';
 
 const member = (id: number, name: string, selectedItem: string) => ({
@@ -59,6 +60,66 @@ test.beforeEach(async ({ page, context }) => {
   );
   await page.goto('/');
   await restore(page, original);
+});
+
+test('protects unreadable teams through reload, download and deliberate repair', async ({
+  page,
+}) => {
+  const raw = await page.evaluate(() =>
+    navigator.locks.request('pokedex-storage', () => {
+      const record = JSON.parse(localStorage.getItem('pokedex-storage')!);
+      record.state.savedTeams = Array.from({ length: 50 }, (_, i) => ({
+        ...record.state.savedTeams[0],
+        id: String(i),
+        name: `Team ${i}`,
+      }));
+      const broken = JSON.stringify(record) + '!';
+      localStorage.setItem('pokedex-storage', broken);
+      return broken;
+    })
+  );
+  for (let i = 0; i < 2; i++) {
+    await page.reload();
+    await expect(page.getByRole('alert')).toContainText('Saving is paused');
+    expect(await page.evaluate(() => localStorage.getItem('pokedex-storage'))).toBe(raw);
+  }
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download original data' }).click();
+  expect(await readFile(await (await download).path(), 'utf8')).toBe(raw);
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await page.getByRole('button', { name: 'Reset to defaults' }).click();
+  expect(await page.evaluate(() => localStorage.getItem('pokedex-storage'))).toBe(raw);
+  await page.getByRole('button', { name: /Repair by removing/ }).click();
+  await expect(page.getByRole('button', { name: 'Tools', exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(
+      () =>
+        Object.entries(localStorage).find(([key]) =>
+          key.startsWith('pokedex-storage:recovery:')
+        )?.[1]
+    )
+  ).toBe(raw);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Tools', exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(() => JSON.parse(localStorage.getItem('pokedex-storage')!).state.savedTeams)
+  ).toHaveLength(50);
+});
+
+test('blocked storage reads leave the catalog available with a saving warning', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const get = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key) {
+      if (key === 'pokedex-storage') throw new DOMException('Blocked', 'SecurityError');
+      return get.call(this, key);
+    };
+  });
+  await page.reload();
+  await expect(page.getByText(/Browser saving unavailable/)).toBeVisible();
+  await page.getByRole('button', { name: 'Tools', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: 'Data Management' })).toBeVisible();
 });
 
 test('a browser without Web Locks keeps the backup draft and existing data', async ({ page }) => {
