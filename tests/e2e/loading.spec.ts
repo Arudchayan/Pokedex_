@@ -44,6 +44,22 @@ for (const width of [1440, 390, 768, 1100]) {
       await expect(results).toHaveAttribute('aria-busy', 'true');
       const sheets = results.locator('.dex-sheet');
       await expect(sheets.first()).toBeVisible();
+      const checkResize = async () => {
+        // Crossing 640px changes the gap even though both widths have two columns.
+        for (const [nextWidth, gap] of [
+          [390, 8],
+          [768, 16],
+        ]) {
+          await page.setViewportSize({ width: nextWidth, height: 900 });
+          await expect
+            .poll(async () => {
+              const [first, second] = await bounds(sheets);
+              return second.x - first.x - first.width;
+            })
+            .toBe(gap);
+        }
+      };
+      if (width === 768 && mode === 'grid') await checkResize();
       const before = await bounds(sheets);
       release();
       await expect(results).toHaveAttribute('aria-busy', 'false');
@@ -68,6 +84,14 @@ for (const width of [1440, 390, 768, 1100]) {
       await expect(target).not.toHaveAttribute('src', /.+/);
       await target.scrollIntoViewIfNeeded();
       await expect(target).toHaveJSProperty('naturalWidth', 96);
+      if (width === 768 && mode === 'grid') await checkResize();
+      if (width === 1440) {
+        const last = results.locator('[data-poke-id="60"]');
+        expect(images.some((url) => url.endsWith('/60.png'))).toBe(false);
+        await results.getByRole('grid').press('End');
+        await expect(last.locator('[data-entry-details]')).toBeFocused();
+        await expect(last.locator('img')).toHaveJSProperty('naturalWidth', 96);
+      }
     });
   }
 }

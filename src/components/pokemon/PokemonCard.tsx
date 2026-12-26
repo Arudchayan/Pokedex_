@@ -88,9 +88,11 @@ const PokemonCard: React.FC<PokemonCardProps> = ({
         )
           return;
         clearTimeout(hoverTimer.current);
+        const audioEnabledOnEntry = isAudioEnabled();
+        if (row && !audioEnabledOnEntry) return;
         hoverTimer.current = setTimeout(() => {
           if (!row) setHovered(true);
-          if (isAudioEnabled()) playPokemonCry(id);
+          if (audioEnabledOnEntry && isAudioEnabled()) playPokemonCry(id);
         }, 175);
       }}
       onPointerLeave={cancelHover}
