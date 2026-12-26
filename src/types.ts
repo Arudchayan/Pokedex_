@@ -15,6 +15,8 @@ export interface PokemonListItem {
 }
 
 export interface TeamMember extends PokemonListItem {
+  /** Regional PokeAPI variety; id remains the species ID. */
+  formId?: number;
   selectedMoves?: string[];
   selectedAbility?: string;
   selectedNature?: string;

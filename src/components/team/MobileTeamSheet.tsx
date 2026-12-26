@@ -271,7 +271,11 @@ const MobileTeamSheet: React.FC<MobileTeamSheetProps> = ({
                       </div>
                     ) : (
                       <img
-                        src={`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${member.id}.png`}
+                        src={
+                          member.formId
+                            ? member.imageUrl
+                            : `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${member.id}.png`
+                        }
                         alt={member.name}
                         className="w-12 h-12 pixelated"
                       />

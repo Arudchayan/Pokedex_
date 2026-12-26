@@ -34,7 +34,7 @@ const ALL_TYPES = [
 export const TeamCoveragePanel: React.FC<TeamCoveragePanelProps> = ({ team, theme }) => {
   const members = team.filter((member) => member.selectedMoves?.some(Boolean));
   const learnsets = useQueries({
-    queries: members.map((member) => pokemonMovesQueryOptions(member.id)),
+    queries: members.map((member) => pokemonMovesQueryOptions(member.formId ?? member.id)),
   });
   const movesByMember = members.map((member, i) => {
     const rows = learnsets[i].data ?? [];
