@@ -51,6 +51,16 @@ const ToastContainer: React.FC = () => {
     <div
       data-inert-exempt
       className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] sm:bottom-[max(1rem,env(safe-area-inset-bottom))] inset-x-4 mx-auto z-notification flex flex-col gap-2 max-w-sm max-h-[45dvh] overflow-y-auto overscroll-contain pointer-events-none"
+      onFocus={(event) => {
+        // Another alert in this stack may expire before the focused alert is dismissed.
+        const from = event.relatedTarget;
+        if (from instanceof Node && event.currentTarget.contains(from)) return;
+        previous.current = from instanceof HTMLElement ? from : null;
+      }}
+      onBlur={(event) => {
+        const to = event.relatedTarget;
+        if (!(to instanceof Node && event.currentTarget.contains(to))) previous.current = null;
+      }}
     >
       {/* Toast wrapper needs pointer-events-auto so clicks work on toasts but pass through container */}
       {toasts.map((toast) => (
@@ -61,13 +71,11 @@ const ToastContainer: React.FC = () => {
           onFocus={(event) => {
             const from = event.relatedTarget;
             if (from instanceof Node && event.currentTarget.contains(from)) return;
-            previous.current = from instanceof HTMLElement ? from : null;
             setToastFocused(toast, true);
           }}
           onBlur={(event) => {
             const to = event.relatedTarget;
             if (to instanceof Node && event.currentTarget.contains(to)) return;
-            previous.current = null;
             setToastFocused(toast, false);
           }}
         >

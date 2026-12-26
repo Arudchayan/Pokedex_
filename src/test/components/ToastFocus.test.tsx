@@ -96,6 +96,24 @@ describe('Notification focus', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('returns to the page when an earlier notification expires during keyboard navigation', () => {
+    const { dismiss } = setup();
+    const fail = screen.getByText('Fail');
+    fail.focus();
+    fireEvent.click(fail);
+    dismiss.focus();
+    expect(dismiss).toHaveFocus();
+    const second = screen.getAllByRole('button', { name: 'Dismiss notification' })[1];
+    second.focus();
+    expect(second).toHaveFocus();
+    advance(3000);
+    expect(dismiss).not.toBeInTheDocument();
+    expect(second).toHaveFocus();
+    fireEvent.click(second, { detail: 0 });
+    expect(fail).toHaveFocus();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('leaves pointer focus alone', async () => {
     vi.useRealTimers();
     const user = userEvent.setup({ delay: null });
