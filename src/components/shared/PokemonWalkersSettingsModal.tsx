@@ -186,18 +186,18 @@ const PokemonWalkersSettingsModal: React.FC<PokemonWalkersSettingsModalProps> = 
             />
           </div>
 
-          <div className="flex items-center justify-between gap-4 rounded-lg border border-[var(--guide-line)] bg-[var(--guide-soft)] p-3">
-            <div>
-              <div className="font-bold">Interactive (drag)</div>
-              <div className="text-sm text-[var(--guide-muted)]">Allow dragging the walkers.</div>
-            </div>
+          <label className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-[var(--guide-line)] bg-[var(--guide-soft)] p-3">
+            <span>
+              <span className="block font-bold">Interactive (drag)</span>
+              <span className="text-sm text-[var(--guide-muted)]">Allow dragging the walkers.</span>
+            </span>
             <input
               type="checkbox"
+              className="h-6 w-6 shrink-0"
               checked={settings.interactive}
               onChange={(e) => setSettings((s) => ({ ...s, interactive: e.target.checked }))}
-              aria-label="Interactive"
             />
-          </div>
+          </label>
         </div>
 
         <div className="grid min-w-0 gap-4 rounded-xl border border-[var(--guide-line)] bg-[var(--guide-panel)] p-4">
