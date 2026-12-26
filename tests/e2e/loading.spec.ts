@@ -1,4 +1,4 @@
-import { test, expect, type Locator } from '@playwright/test';
+import { test, expect, type Locator } from './fixtures';
 import { skipWalkthroughOnboarding } from './helpers';
 
 const pokemon = Array.from({ length: 60 }, (_, i) => ({
