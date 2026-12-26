@@ -8,8 +8,8 @@ const readIndexHtml = () => fs.readFileSync(path.join(repoRoot, 'index.html'), '
 
 describe('PWA manifest', () => {
   it('names and describes the product in user-facing language', () => {
-    expect(pwaManifest.name).toBe('Pokedex');
-    expect(pwaManifest.short_name).toBe('Pokedex');
+    expect(pwaManifest.name).toBe('Pokédex');
+    expect(pwaManifest.short_name).toBe('Pokédex');
     expect(pwaManifest.description).toMatch(/explore every pok[eé]mon/i);
 
     const copy = [pwaManifest.name, pwaManifest.short_name, pwaManifest.description].join(' ');
@@ -17,8 +17,8 @@ describe('PWA manifest', () => {
   });
 
   it('uses the dark-first theme for the splash and theme colours', () => {
-    expect(pwaManifest.background_color).toBe('#0f172a');
-    expect(pwaManifest.theme_color).toBe('#0f172a');
+    expect(pwaManifest.background_color).toBe('#0f151b');
+    expect(pwaManifest.theme_color).toBe('#0f151b');
     expect(pwaManifest.background_color).toMatch(/^#[0-9a-f]{6}$/i);
     expect(pwaManifest.theme_color).toMatch(/^#[0-9a-f]{6}$/i);
 

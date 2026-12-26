@@ -27,7 +27,13 @@ describe('social preview metadata', () => {
   it('advertises the 1200x630 social card for Open Graph and Twitter', () => {
     const html = readIndexHtml();
 
-    expect(metaContent(html, 'property', 'og:site_name')).toBe('Pokedex');
+    expect(metaContent(html, 'property', 'og:site_name')).toBe('Pokédex');
+    expect(metaContent(html, 'property', 'og:title')).toBe(
+      'Pokédex · Pokémon Field Guide &amp; Team Builder'
+    );
+    expect(metaContent(html, 'name', 'twitter:title')).toBe(
+      metaContent(html, 'property', 'og:title')
+    );
     expect(metaContent(html, 'property', 'og:image')).toBe(socialImageUrl);
     expect(metaContent(html, 'name', 'twitter:image')).toBe(socialImageUrl);
     expect(metaContent(html, 'name', 'twitter:card')).toBe('summary_large_image');

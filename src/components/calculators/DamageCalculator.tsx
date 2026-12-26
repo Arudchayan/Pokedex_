@@ -6,7 +6,12 @@ import { fetchPokemonMovesQuery } from '../../services/pokemonMovesQuery';
 import { usePokemon } from '../../context/PokemonContext';
 import { NATURES, TYPE_COLORS, BATTLE_ITEMS } from '../../constants';
 import TypeBadge from '../charts/TypeBadge';
-import { calculateDamage, BattleContext, BattleStat } from '../../utils/damageFormula';
+import {
+  calculateDamage,
+  BattleContext,
+  BattleStat,
+  hasListedPower,
+} from '../../utils/damageFormula';
 import Modal from '../base/Modal';
 import CalculatorActionButton from './CalculatorActionButton';
 import PokemonAutocomplete from '../shared/PokemonAutocomplete';
@@ -102,7 +107,7 @@ const DamageCalculator: React.FC<DamageCalculatorProps> = ({
           level: 50,
           selectedMove: null,
           imageUrl: details.imageUrl,
-          moves: moves.filter((m) => m.power !== null && m.power > 0),
+          moves: moves.filter((m) => hasListedPower(m.power)),
           evs: { ...DEFAULT_EVS },
           ivs: { ...DEFAULT_IVS },
           nature: 'Hardy',
@@ -708,6 +713,11 @@ const DamageCalculator: React.FC<DamageCalculatorProps> = ({
           >
             Damage Result
           </h3>
+          <p className="mb-3 text-center text-xs">
+            Single-hit estimate for moves with listed power. Includes Huge Power, Pure Power,
+            Technician, Tinted Lens and selected defensive immunities. Other abilities, weather,
+            status, critical hits and special move effects are omitted.
+          </p>
           {hasCalculated && result ? (
             <div className="text-center space-y-4">
               <div className="flex flex-col items-center">

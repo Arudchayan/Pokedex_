@@ -116,7 +116,36 @@ describe('SearchBar', () => {
     expect(outsideControl).toHaveFocus();
   });
 
-  it('debounces typing and notifies onChange once after the delay', () => {
+  it('keeps slash shortcuts inside editable controls and visible dialogs', () => {
+    render(
+      <>
+        <SearchBar value="" onChange={onChange} />
+        <select aria-label="Sort" />
+        <div role="alertdialog" aria-label="Confirm">
+          <button>Cancel</button>
+        </div>
+      </>
+    );
+    const input = screen.getByRole('searchbox');
+    const cancel = screen.getByRole('button');
+    cancel.focus();
+    fireEvent.keyDown(cancel, { key: '/' });
+    expect(cancel).toHaveFocus();
+    screen.getByRole('alertdialog').setAttribute('aria-hidden', 'true');
+    const sort = screen.getByRole('combobox');
+    sort.focus();
+    fireEvent.keyDown(sort, { key: '/' });
+    expect(sort).toHaveFocus();
+    sort.blur();
+    fireEvent.keyDown(window, { key: '/', shiftKey: true });
+    fireEvent.keyDown(window, { key: '/', ctrlKey: true });
+    fireEvent.keyDown(window, { key: '/', isComposing: true });
+    expect(input).not.toHaveFocus();
+    fireEvent.keyDown(window, { key: '/' });
+    expect(input).toHaveFocus();
+  });
+
+  it('coalesces typing and updates results exactly 100ms after the last edit', () => {
     vi.useFakeTimers();
 
     try {
@@ -127,12 +156,12 @@ describe('SearchBar', () => {
 
       fireEvent.change(input, { target: { value: 'p' } });
       act(() => {
-        vi.advanceTimersByTime(200);
+        vi.advanceTimersByTime(75);
       });
 
       fireEvent.change(input, { target: { value: 'pika' } });
       act(() => {
-        vi.advanceTimersByTime(299);
+        vi.advanceTimersByTime(99);
       });
       expect(handleChange).not.toHaveBeenCalled();
 

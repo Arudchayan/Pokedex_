@@ -79,6 +79,20 @@ describe('DamageCalculator states', () => {
     expect(screen.getByRole('button', { name: 'Calculate Damage' })).toBeDisabled();
   });
 
+  it('excludes placeholder and missing power from the move picker', async () => {
+    vi.mocked(fetchPokemonMoves).mockResolvedValue([
+      { ...tackleMove, name: 'ruination', type: 'dark', damageClass: 'special', power: 1 },
+      { ...tackleMove, name: 'comeuppance', type: 'dark', power: 1 },
+      { ...tackleMove, name: 'hard-press', power: 0 },
+      { ...tackleMove, name: 'counter', power: null },
+      tackleMove,
+    ]);
+    renderCalculator();
+    await chooseBattle();
+    const picker = screen.getByLabelText<HTMLSelectElement>('Select Move');
+    expect(Array.from(picker.options, (option) => option.value)).toEqual(['', 'tackle']);
+  });
+
   it('computes the known damage range and keeps the result region live', async () => {
     renderCalculator();
     await chooseBattle();

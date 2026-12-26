@@ -50,6 +50,39 @@ const mockController = {
 } as unknown as AppController;
 
 describe('CommandPalette', () => {
+  it('ignores navigation without results and recovers on the next query', () => {
+    const onClose = vi.fn();
+    render(<CommandPalette isOpen onClose={onClose} controller={mockController} />);
+    const input = screen.getByRole('combobox');
+    fireEvent.change(input, { target: { value: 'no-such-command' } });
+    for (const key of ['ArrowDown', 'ArrowUp', 'Enter']) {
+      expect(fireEvent.keyDown(input, { key })).toBe(true);
+    }
+    expect(input).not.toHaveAttribute('aria-activedescendant');
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: 'Random' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('focuses main search after the trap releases its invoker', () => {
+    render(
+      <>
+        <button>Invoker</button>
+        <input aria-label="Main search" />
+      </>
+    );
+    const search = screen.getByLabelText('Main search');
+    screen.getByText('Invoker').focus();
+    const controller = { ...mockController, handleFocusSearch: () => search.focus() };
+    const onClose = vi.fn();
+    const view = render(<CommandPalette isOpen onClose={onClose} controller={controller} />);
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' });
+    expect(onClose).toHaveBeenCalledOnce();
+    view.rerender(<CommandPalette isOpen={false} onClose={onClose} controller={controller} />);
+    expect(search).toHaveFocus();
+  });
+
   it('does not render when isOpen is false', () => {
     render(<CommandPalette isOpen={false} onClose={vi.fn()} controller={mockController} />);
     expect(screen.queryByPlaceholderText('Type a command or search...')).not.toBeInTheDocument();

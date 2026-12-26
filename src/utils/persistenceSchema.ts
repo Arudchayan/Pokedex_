@@ -2,10 +2,15 @@ import { PokemonListItem, TeamMember } from '../types';
 import { SavedTeam, validateSavedTeam, validateTeamMember } from './teamStorage';
 import { UI_CONSTANTS } from '../constants';
 import { env } from '../config/env';
-import { MAX_INPUT_LENGTH } from './securityUtils';
+import { sanitizeString } from './securityUtils';
 import { sanitizeFavoriteIds } from './favorites';
+import { validFormIdentity } from './regionalForms';
+import { hasSupportedCollections } from './rosterLimits';
 
 export const PERSISTENCE_VERSION = '1.0';
+// Full exports include 306 species records with stats, sprites and slot edits.
+export const MAX_BACKUP_LENGTH = 2_000_000;
+const MAX_RESTORE_TEAM_SIZE = Math.min(env.teamCapacity, UI_CONSTANTS.MAX_TEAM_SIZE);
 
 export type ThemePreference = 'dark' | 'light';
 
@@ -33,9 +38,6 @@ export type PersistenceParseResult =
 const isThemePreference = (value: unknown): value is ThemePreference =>
   value === 'dark' || value === 'light';
 
-const isStringArray = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every((entry) => typeof entry === 'string');
-
 const isValidIsoTimestamp = (value: unknown): value is string => {
   if (typeof value !== 'string') return false;
   const ts = Date.parse(value);
@@ -47,30 +49,43 @@ const isPokemonListItem = (value: unknown): value is PokemonListItem => {
     return false;
   }
 
-  const record = value as PokemonListItem;
+  const record = value as TeamMember;
 
   return (
     typeof record.id === 'number' &&
     Number.isSafeInteger(record.id) &&
     record.id > 0 &&
     typeof record.name === 'string' &&
+    validFormIdentity(record) &&
+    !!sanitizeString(record.name).trim() &&
     typeof record.imageUrl === 'string' &&
     typeof record.shinyImageUrl === 'string' &&
-    isStringArray(record.types) &&
+    Array.isArray(record.types) &&
+    hasSupportedCollections(record) &&
     typeof record.flavorText === 'string'
   );
 };
+
+// The roster is keyed by species; two varieties of one species cannot round-trip.
+const hasFormCollision = (team: TeamMember[]) =>
+  team.some(
+    (member) =>
+      member.formId !== undefined && team.filter((other) => other.id === member.id).length > 1
+  );
 
 const isSavedTeam = (value: unknown): value is SavedTeam => {
   if (!value || typeof value !== 'object') return false;
   const record = value as SavedTeam;
   return (
     typeof record.id === 'string' &&
+    !!sanitizeString(record.id).trim() &&
     typeof record.name === 'string' &&
     typeof record.updatedAt === 'number' &&
     Number.isFinite(record.updatedAt) &&
     Array.isArray(record.team) &&
-    record.team.every(isPokemonListItem)
+    record.team.length <= MAX_RESTORE_TEAM_SIZE &&
+    record.team.every(isPokemonListItem) &&
+    !hasFormCollision(record.team)
   );
 };
 
@@ -83,12 +98,15 @@ export const isPersistenceData = (value: unknown): value is PersistenceData => {
 
   const hasValidSavedTeams =
     record.savedTeams === undefined ||
-    (Array.isArray(record.savedTeams) && record.savedTeams.every(isSavedTeam));
+    (Array.isArray(record.savedTeams) &&
+      record.savedTeams.length <= UI_CONSTANTS.MAX_SAVED_TEAMS &&
+      record.savedTeams.every(isSavedTeam));
 
   return (
     Array.isArray(record.team) &&
-    record.team.length <= UI_CONSTANTS.MAX_TEAM_SIZE &&
+    record.team.length <= MAX_RESTORE_TEAM_SIZE &&
     record.team.every(isPokemonListItem) &&
+    !hasFormCollision(record.team) &&
     Array.isArray(record.favorites) &&
     record.favorites.length <= 5000 &&
     record.favorites.every((favorite) => Number.isInteger(favorite) && favorite >= 0) &&
@@ -135,14 +153,16 @@ const normalizeRestoreSavedTeams = (teams: SavedTeam[] | undefined): SavedTeam[]
  * user-facing error so a destructive restore can stay disabled.
  */
 export const parsePersistenceBackup = (raw: string): PersistenceParseResult => {
+  if (raw.length > MAX_BACKUP_LENGTH) {
+    return {
+      ok: false,
+      error: `Backup is too large. Limit: ${MAX_BACKUP_LENGTH.toLocaleString()} characters.`,
+    };
+  }
   const trimmed = raw.trim();
 
   if (!trimmed) {
     return { ok: false, error: 'Paste a backup to restore.' };
-  }
-
-  if (trimmed.length > MAX_INPUT_LENGTH) {
-    return { ok: false, error: 'Backup is too large. Paste a backup under 50,000 characters.' };
   }
 
   let parsed: unknown;
@@ -163,7 +183,7 @@ export const parsePersistenceBackup = (raw: string): PersistenceParseResult => {
   if (version !== PERSISTENCE_VERSION) {
     return {
       ok: false,
-      error: `Unsupported backup version "${version}". This app supports version ${PERSISTENCE_VERSION}.`,
+      error: `Unsupported backup version "${version.slice(0, 32)}". This app supports version ${PERSISTENCE_VERSION}.`,
     };
   }
 

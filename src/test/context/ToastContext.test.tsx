@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, act } from '@testing-library/react';
+import { render, renderHook, screen, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ToastProvider, useToast } from '../../context/ToastContext';
 
@@ -27,6 +27,33 @@ describe('ToastContext', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('keeps the latest action ahead of achievements and resets only its deadline', () => {
+    const { result } = renderHook(useToast, { wrapper: ToastProvider });
+    const { addToast } = result.current;
+    act(() => {
+      addToast('Warning', 'warning', 1500);
+      addToast('Error', 'error', 2000);
+      addToast('Persistent', 'success', 0);
+      addToast('First unlock', 'achievement');
+      addToast('Second unlock', 'achievement');
+    });
+    const messages = () => result.current.toasts.map((toast) => toast.message);
+    expect(messages()).toEqual(['Warning', 'Error', 'Persistent', 'Second unlock']);
+    act(() => addToast('Added', 'success', 1000));
+    act(() => vi.advanceTimersByTime(900));
+    act(() => {
+      addToast('Removed', 'info', 1000);
+      addToast('Third unlock', 'achievement');
+    });
+    expect(messages()).toEqual(['Warning', 'Error', 'Persistent', 'Removed']);
+    act(() => vi.advanceTimersByTime(600));
+    expect(messages()).toEqual(['Error', 'Persistent', 'Removed']);
+    act(() => vi.advanceTimersByTime(400));
+    expect(messages()).toEqual(['Error', 'Persistent']);
+    act(() => vi.advanceTimersByTime(3000));
+    expect(messages()).toEqual(['Persistent']);
   });
 
   it('provides toast context', () => {

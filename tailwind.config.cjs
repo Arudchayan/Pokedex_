@@ -6,11 +6,11 @@ module.exports = {
     extend: {
       colors: {
         primary: {
-          300: 'rgb(var(--color-primary-300) / <alpha-value>)',
-          400: 'rgb(var(--color-primary-400) / <alpha-value>)',
-          500: 'rgb(var(--color-primary-500) / <alpha-value>)',
-          600: 'rgb(var(--color-primary-600) / <alpha-value>)',
-          DEFAULT: 'rgb(var(--color-primary-500) / <alpha-value>)',
+          300: 'rgba(var(--color-primary-300), <alpha-value>)',
+          400: 'rgba(var(--color-primary-400), <alpha-value>)',
+          500: 'rgba(var(--color-primary-500), <alpha-value>)',
+          600: 'rgba(var(--color-primary-600), <alpha-value>)',
+          DEFAULT: 'rgba(var(--color-primary-500), <alpha-value>)',
         },
       },
       fontFamily: {

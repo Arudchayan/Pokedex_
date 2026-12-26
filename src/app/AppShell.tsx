@@ -1,8 +1,6 @@
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import AppHeader from '../components/layout/AppHeader';
-import AnnouncementBanner from '../components/layout/AnnouncementBanner';
 import KeyboardShortcuts from '../components/layout/KeyboardShortcuts';
-import ScrollToTop from '../components/layout/ScrollToTop';
 import CommandPalette from '../components/layout/CommandPalette';
 import AppMain from './AppMain';
 import AppModals from './AppModals';
@@ -20,20 +18,24 @@ import {
 } from '../utils/swEvents';
 import { loadWalkersSettings } from '../pets/walkersSettings';
 import { onWalkersSettingsChanged } from '../pets/walkersEvents';
+import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
+import { useReducedData } from '../hooks/useReducedData';
 
 const PokemonWalkersOverlay = lazy(() => import('../components/shared/PokemonWalkersOverlay'));
 
 /** Mount walkers only when enabled so the sprite pack stays out of the initial bundle. */
 function WalkersHost() {
-  const [enabled, setEnabled] = useState(() => loadWalkersSettings().enabled);
+  const [settings, setSettings] = useState(loadWalkersSettings);
+  const reducedMotion = usePrefersReducedMotion();
+  const reducedData = useReducedData();
 
-  useEffect(() => onWalkersSettingsChanged(() => setEnabled(loadWalkersSettings().enabled)), []);
+  useEffect(() => onWalkersSettingsChanged(() => setSettings(loadWalkersSettings())), []);
 
-  if (!enabled) return null;
+  if (!settings.enabled || !settings.count || reducedMotion || reducedData) return null;
 
   return (
     <Suspense fallback={null}>
-      <PokemonWalkersOverlay />
+      <PokemonWalkersOverlay settings={settings} />
     </Suspense>
   );
 }
@@ -43,6 +45,7 @@ const COMPARISON_BAR_HEIGHT = '5.5rem';
 
 export default function AppShell() {
   const controller = useAppController();
+  const [teamAnchor, setTeamAnchor] = useState<HTMLSpanElement | null>(null);
   const { theme, isCyberpunk, handleRandomPokemon } = controller;
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
   const [showUpdateBanner, setShowUpdateBanner] = useState(false);
@@ -57,18 +60,6 @@ export default function AppShell() {
     selectedPokemonId: controller.selectedPokemonId,
     onSelect: controller.handleSelectPokemon,
   });
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-        e.preventDefault();
-        setIsPaletteOpen((prev) => !prev);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
 
   useEffect(() => {
     const onUpdateAvailable = (event: Event) => {
@@ -110,9 +101,7 @@ export default function AppShell() {
 
   return (
     <div
-      className={`min-h-screen ${
-        theme === 'dark' ? 'bg-slate-950 text-white' : 'bg-slate-100 text-slate-900'
-      } ${isCyberpunk ? 'cyber-scanlines' : ''}`}
+      className={`guide-shell min-h-screen ${isCyberpunk ? 'cyber-scanlines' : ''}`}
       style={{ ['--chrome-bottom-offset' as string]: chromeBottomOffset }}
     >
       <a
@@ -127,12 +116,20 @@ export default function AppShell() {
       >
         Skip to content
       </a>
-      <AnnouncementBanner />
-      <KeyboardShortcuts onRandom={handleRandomPokemon} />
+      <KeyboardShortcuts
+        onRandom={handleRandomPokemon}
+        isPaletteOpen={isPaletteOpen}
+        onTogglePalette={() => setIsPaletteOpen((open) => !open)}
+        appModalOpen={
+          controller.selectedPokemonId !== null ||
+          Object.values(controller.modals).some((modal) => modal.show)
+        }
+      />
 
-      <AppHeader onRandomPokemon={handleRandomPokemon} />
+      <AppHeader onRandomPokemon={handleRandomPokemon} teamAnchorRef={setTeamAnchor} />
 
-      <AppMain controller={controller} />
+      <WalkersHost />
+      <AppMain controller={controller} teamAnchor={teamAnchor} />
 
       {showUpdateBanner && (
         <div
@@ -165,8 +162,6 @@ export default function AppShell() {
         </div>
       )}
 
-      <ScrollToTop />
-      <WalkersHost />
       <AppModals controller={controller} />
       <ComparisonBar />
       <CommandPalette

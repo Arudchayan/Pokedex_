@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 import { skipWalkthroughOnboarding } from './helpers';
 
 async function openGameHub(page: Page) {
@@ -6,6 +6,41 @@ async function openGameHub(page: Page) {
   await page.getByRole('menuitem', { name: 'Game Hub' }).click();
   await expect(page.getByRole('heading', { name: 'Game Suite' })).toBeVisible();
 }
+
+test('Tools and the drawer group the same destinations and keep external play separate', async ({
+  page,
+}) => {
+  await skipWalkthroughOnboarding(page);
+  await page.goto('/');
+  const titles = ['Reference', 'Calculators', 'Challenges', 'Settings & help'];
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 900 });
+    if (width === 320) await page.keyboard.press('Shift+t');
+    await page
+      .getByRole('button', { name: width === 320 ? 'Open navigation menu' : 'Tools', exact: true })
+      .click();
+    const directory =
+      width === 320
+        ? page.getByRole('dialog', { name: 'Navigation menu' })
+        : page.getByRole('menu', { name: 'Tools' });
+    for (const name of titles)
+      await expect(directory.getByRole('group', { name, exact: true })).toHaveCount(1);
+    const challenges = directory.getByRole('group', { name: 'Challenges' });
+    await challenges.getByRole(width === 320 ? 'button' : 'menuitem', { name: 'Game Hub' }).click();
+    const hub = page.getByRole('dialog', { name: 'Game Suite' });
+    await expect(hub.locator('[data-game]')).toHaveCount(8);
+    const external = hub.getByRole('link', { name: /Pokémon Showdown/ });
+    await expect(external).toHaveAttribute('href', 'https://play.pokemonshowdown.com/');
+    await expect(external).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(external).toHaveAttribute('target', '_blank');
+    await page.keyboard.press('Shift+Tab');
+    await expect(external).toBeFocused();
+    await expect(external).toBeInViewport({ ratio: 0.98 });
+    expect(await hub.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(hub).toHaveCount(0);
+  }
+});
 
 test('explains the outage and disables games that need Pokémon data', async ({ page }) => {
   await skipWalkthroughOnboarding(page);

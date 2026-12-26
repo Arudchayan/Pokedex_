@@ -17,19 +17,16 @@ describe('AppHeader', () => {
     useModalStore.getState().closeAll();
   });
 
-  it('keeps the brand wordmark intact and hides the subtitle until large screens', () => {
+  it('keeps the brand intact and exposes name and number search', () => {
     renderWithProvider(<AppHeader onRandomPokemon={vi.fn()} />);
 
     const wordmark = screen.getByRole('heading', { level: 1, name: 'Pokédex' });
-    expect(wordmark).toHaveClass('whitespace-nowrap', 'sm:text-4xl', 'lg:text-5xl');
-
-    const brand = wordmark.parentElement?.parentElement;
-    expect(brand).toHaveClass('md:shrink-0', 'lg:shrink');
-
-    const subtitle = screen.getByText(
-      'Explore every species with instant filtering, encounter data, and team analytics.'
+    expect(wordmark).toHaveClass('whitespace-nowrap');
+    expect(wordmark.nextElementSibling).toHaveTextContent('Field guide');
+    expect(screen.getByRole('searchbox', { name: /name or number/i })).toHaveAttribute(
+      'id',
+      'main-search'
     );
-    expect(subtitle).toHaveClass('hidden', 'lg:block');
   });
 
   it('renders the Random Pokemon button with correct accessibility attributes', () => {
@@ -45,8 +42,11 @@ describe('AppHeader', () => {
     const user = userEvent.setup();
     renderWithProvider(<AppHeader onRandomPokemon={vi.fn()} />);
 
-    await user.click(screen.getByRole('button', { name: 'Tools' }));
+    const trigger = screen.getByRole('button', { name: 'Tools' });
+    expect(trigger).not.toHaveAttribute('aria-controls');
+    await user.click(trigger);
     const menu = await screen.findByRole('menu', { name: 'Tools' });
+    expect(trigger).toHaveAttribute('aria-controls', menu.id);
 
     // The menu itself is the bounded scroll container: 100dvh minus the sticky
     // header/margin offset, so it can never run past the bottom of the viewport.
@@ -55,7 +55,8 @@ describe('AppHeader', () => {
     expect(menu).toHaveClass('overscroll-contain');
 
     const items = within(menu).getAllByRole('menuitem');
-    expect(items).toHaveLength(16);
+    expect(items).toHaveLength(17);
+    expect(within(menu).getByRole('menuitem', { name: 'Keyboard Shortcuts' })).toBeVisible();
     expect(items[0]).toHaveTextContent('Move Dex');
 
     // Previously unreachable destinations stay inside the scroll container.

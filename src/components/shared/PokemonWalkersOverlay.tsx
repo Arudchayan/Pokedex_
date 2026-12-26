@@ -1,307 +1,322 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { WalkersEngine } from '../../pets/walkersEngine';
-import type { WalkerInstance } from '../../pets/walkersTypes';
-import { loadWalkersSettings } from '../../pets/walkersSettings';
-import { resolveEntryForSpecies, spriteUrlFor, VSCODE_POKEMON_INDEX } from '../../pets/walkersPack';
-import { onWalkersSettingsChanged } from '../../pets/walkersEvents';
+import type { WalkerInstance, WalkersSettings } from '../../pets/walkersTypes';
+import {
+  listAvailableSpecies,
+  resolveEntryForSpecies,
+  spriteUrlFor,
+  VSCODE_POKEMON_INDEX,
+} from '../../pets/walkersPack';
 
-function prefersReducedMotion() {
-  return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function randomRoster(count: number) {
+  const pool = listAvailableSpecies();
+  const roster: string[] = [];
+  while (pool.length && roster.length < count) {
+    const index = Math.floor(Math.random() * pool.length);
+    roster.push(...pool.splice(index, 1));
+  }
+  return roster;
 }
 
 type DragState = {
-  walkerId: string;
   pointerId: number;
-  offsetX: number;
-  offsetY: number;
+  startX: number;
+  startY: number;
+  x: number;
+  y: number;
+  moved: boolean;
+  wasSelected: boolean;
 };
 
-const PokemonWalkersOverlay: React.FC = () => {
+function applyWalkerStyle(el: HTMLImageElement, w: WalkerInstance, settings: WalkersSettings) {
+  const target = settings.interactive ? el.parentElement! : el;
+  target.style.transform = `translate3d(${Math.round(w.x)}px, ${Math.round(w.y)}px, 0) scaleX(${w.facing})`;
+  const state = w.anim === 'idle' ? 'idle' : 'walk';
+  if (el.dataset.animation !== state) {
+    el.dataset.animation = state;
+    el.src = spriteUrlFor(settings.assetBaseUrl, w, state);
+  }
+}
+
+const PokemonWalkersOverlay = ({ settings }: { settings: WalkersSettings }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const engineRef = useRef<WalkersEngine | null>(null);
   const walkerElsRef = useRef<Map<string, HTMLImageElement>>(new Map());
-  const walkersRef = useRef<WalkerInstance[]>([]);
-  const rafRef = useRef<number | null>(null);
   const dragRef = useRef<DragState | null>(null);
+  const helpId = React.useId();
+  const [selection, setSelection] = useState<{
+    walker: WalkerInstance;
+    x: number;
+    y: number;
+  } | null>(null);
 
   const [renderWalkers, setRenderWalkers] = useState<WalkerInstance[]>([]);
-  const [settingsRev, setSettingsRev] = useState(0);
 
-  const applyWalkerStyle = (
-    el: HTMLImageElement,
-    w: WalkerInstance,
-    baseUrl: string,
-    spriteSizePx: number
-  ) => {
-    el.style.transform = `translate3d(${Math.round(w.x)}px, ${Math.round(w.y)}px, 0) scaleX(${w.facing})`;
-    el.style.width = `${spriteSizePx}px`;
-    el.style.height = `${spriteSizePx}px`;
-    el.style.imageRendering = 'pixelated';
-    el.style.willChange = 'transform';
-    el.style.pointerEvents = 'auto';
-    el.style.userSelect = 'none';
-    el.style.touchAction = 'none';
-
-    const entry = resolveEntryForSpecies(w.species);
-    if (!entry) return;
-    const nextSrc = spriteUrlFor(baseUrl, entry, w.anim);
-    if (el.dataset.src !== nextSrc) {
-      el.dataset.src = nextSrc;
-      el.src = nextSrc;
-    }
-  };
-
-  const spawnFromSettings = () => {
-    if (prefersReducedMotion()) {
-      walkersRef.current = [];
-      setRenderWalkers((prev) => (prev.length > 0 ? [] : prev));
-      return;
-    }
-
-    const settings = loadWalkersSettings();
-    if (!settings.enabled || settings.count <= 0) {
-      walkersRef.current = [];
-      setRenderWalkers((prev) => (prev.length > 0 ? [] : prev));
-      return;
-    }
-
+  useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
     const rect = container.getBoundingClientRect();
     const world = { width: rect.width, height: rect.height };
+    const config = {
+      ...settings,
+      spreadAlongBottom:
+        settings.placement === 'bottom' &&
+        !settings.interactive &&
+        settings.rosterMode === 'random',
+    };
+    const engine = new WalkersEngine(config);
+    // Toasts live in a body portal. Keep the save confirmation off the touch targets.
+    const reserveSpace = settings.interactive && settings.placement === 'bottom';
+    const updateWorld = ({ width, height }: DOMRectReadOnly) => {
+      if (reserveSpace) {
+        document.documentElement.style.setProperty('--walker-height', `${height}px`);
+        engine.setConfig({ ...config, spriteSizePx: Math.min(settings.spriteSizePx, height) });
+      }
+      world.width = width;
+      world.height = height;
+    };
+    updateWorld(rect);
+    const resize =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(([entry]) => updateWorld(entry.contentRect));
+    resize?.observe(container);
 
-    if (!engineRef.current) {
-      engineRef.current = new WalkersEngine({
-        playgroundHeightPx: settings.playgroundHeightPx,
-        speedPxPerSec: settings.speedPxPerSec,
-        spriteSizePx: settings.spriteSizePx,
-      });
-    } else {
-      engineRef.current.setConfig({
-        playgroundHeightPx: settings.playgroundHeightPx,
-        speedPxPerSec: settings.speedPxPerSec,
-        spriteSizePx: settings.spriteSizePx,
-      });
-    }
-
-    const chosen = settings.rosterMode === 'choose' ? settings.chosenSpecies : [];
+    const chosen =
+      settings.rosterMode === 'choose' ? settings.chosenSpecies : randomRoster(settings.count);
 
     const entries =
-      settings.rosterMode === 'choose' && chosen.length > 0
+      chosen.length > 0
         ? chosen.map(resolveEntryForSpecies).filter((e): e is NonNullable<typeof e> => !!e)
         : VSCODE_POKEMON_INDEX;
 
-    const spawnStrategy =
-      settings.rosterMode === 'choose' ? 'uniqueThenCycle' : 'randomWithReplacement';
-
-    const spawned = engineRef.current.spawnFromEntries(
-      settings.count,
-      entries,
-      world,
-      spawnStrategy
-    );
-    engineRef.current.setWalkers(spawned);
-    walkersRef.current = spawned;
+    const spawned = engine.spawnFromEntries(settings.count, entries, world, 'uniqueThenCycle');
+    engine.setWalkers(spawned);
+    setSelection(null);
     setRenderWalkers(spawned);
-  };
 
-  useEffect(() => {
-    // Initial spawn (covers the case where settings were already enabled on load).
-    spawnFromSettings();
-
-    // Important: when enabling from "disabled", this component renders `null` (no container),
-    // so `spawnFromSettings()` can't read container bounds yet. We force a rerender on settings
-    // change, then spawn in a follow-up effect once the container ref exists.
-    return onWalkersSettingsChanged(() => setSettingsRev((x) => x + 1));
-  }, []);
-
-  useEffect(() => {
-    if (settingsRev === 0) return;
-    spawnFromSettings();
-  }, [settingsRev]);
-
-  useEffect(() => {
-    const onResize = () => {
-      // Keep current walkers, just clamp on next tick
-      // If enabled count changed, settings change event will respawn.
-    };
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-
-  const settings = loadWalkersSettings();
-  const enabled = settings.enabled && !prefersReducedMotion();
-
-  useEffect(() => {
-    if (!enabled) {
-      if (rafRef.current) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
-      return;
-    }
-
+    let frame: number;
     const loop = (ts: number) => {
-      const container = containerRef.current;
-      const engine = engineRef.current;
-      if (!container || !engine) {
-        // Container/engine not ready yet (e.g. first enable frame) — retry briefly.
-        rafRef.current = requestAnimationFrame(loop);
-        return;
+      if (!resize) {
+        const bounds = container.getBoundingClientRect();
+        if (world.height !== bounds.height || world.width !== bounds.width) updateWorld(bounds);
       }
+      engine.tick(ts, world);
 
-      const liveSettings = loadWalkersSettings();
-      if (!liveSettings.enabled || prefersReducedMotion()) {
-        rafRef.current = null;
-        return;
-      }
-
-      engine.setConfig({
-        playgroundHeightPx: liveSettings.playgroundHeightPx,
-        speedPxPerSec: liveSettings.speedPxPerSec,
-        spriteSizePx: liveSettings.spriteSizePx,
-      });
-
-      const rect = container.getBoundingClientRect();
-      engine.tick(ts, { width: rect.width, height: rect.height });
-
-      const baseUrl = liveSettings.assetBaseUrl;
-      const spriteSizePx = liveSettings.spriteSizePx;
-      for (const w of walkersRef.current) {
+      for (const w of spawned) {
         const el = walkerElsRef.current.get(w.id);
         if (!el) continue;
-        applyWalkerStyle(el, w, baseUrl, spriteSizePx);
+        applyWalkerStyle(el, w, settings);
       }
 
-      rafRef.current = requestAnimationFrame(loop);
+      frame = requestAnimationFrame(loop);
     };
 
-    rafRef.current = requestAnimationFrame(loop);
+    frame = requestAnimationFrame(loop);
     return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
+      cancelAnimationFrame(frame);
+      resize?.disconnect();
+      if (reserveSpace) document.documentElement.style.removeProperty('--walker-height');
+      dragRef.current = null;
     };
-  }, [enabled, settingsRev]);
+  }, [settings]);
 
-  const onPointerDown = (w: WalkerInstance) => (e: React.PointerEvent<HTMLImageElement>) => {
-    const settings = loadWalkersSettings();
-    if (!settings.enabled || !settings.interactive) return;
-    const container = containerRef.current;
-    if (!container) return;
-
-    const rect = container.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
-
+  const select = (w: WalkerInstance) => {
+    if (selection?.walker === w) return;
+    setSelection({ walker: w, x: w.x, y: w.y });
     w.dragging = true;
-    dragRef.current = {
-      walkerId: w.id,
-      pointerId: e.pointerId,
-      offsetX: px - w.x,
-      offsetY: py - w.y,
-    };
-
-    (e.currentTarget as HTMLImageElement).setPointerCapture(e.pointerId);
-    e.preventDefault();
-  };
-
-  const onPointerMove = (e: React.PointerEvent) => {
-    const drag = dragRef.current;
-    if (!drag) return;
-    const container = containerRef.current;
-    if (!container) return;
-    if (e.pointerId !== drag.pointerId) return;
-
-    const rect = container.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
-
-    const w = walkersRef.current.find((x) => x.id === drag.walkerId);
-    if (!w) return;
-
-    const sprite = Math.max(1, loadWalkersSettings().spriteSizePx || 48);
-    w.x = Math.max(0, Math.min(rect.width - sprite, px - drag.offsetX));
-    w.y = Math.max(0, Math.min(rect.height - sprite, py - drag.offsetY));
     w.anim = 'idle';
-    w.vx = 0;
-    w.facing = 1;
-
-    const el = walkerElsRef.current.get(w.id);
-    if (el) {
-      const s = loadWalkersSettings();
-      applyWalkerStyle(el, w, s.assetBaseUrl, s.spriteSizePx);
-    }
   };
 
-  const onPointerUp = (e: React.PointerEvent) => {
-    const drag = dragRef.current;
-    if (!drag) return;
-    if (e.pointerId !== drag.pointerId) return;
+  const move = (w: WalkerInstance, x: number, y: number) => {
+    const rect = containerRef.current!.getBoundingClientRect();
+    const sprite = Math.min(settings.spriteSizePx, rect.height);
+    w.x = Math.max(0, Math.min(rect.width - sprite, x));
+    w.y = Math.max(0, Math.min(rect.height - sprite, y));
+  };
 
-    const w = walkersRef.current.find((x) => x.id === drag.walkerId);
-    if (w) {
-      w.dragging = false;
-      const settings = loadWalkersSettings();
-      const dir = Math.random() < 0.5 ? -1 : 1;
-      w.vx = dir * settings.speedPxPerSec;
-      w.facing = w.vx >= 0 ? 1 : -1;
-      w.anim = 'walk';
-    }
-
+  const finish = (cancel: boolean) => {
+    if (!selection) return;
+    const w = selection.walker;
+    if (cancel) move(w, selection.x, selection.y);
+    w.dragging = false;
+    w.anim = 'walk';
     dragRef.current = null;
+    setSelection(null);
   };
 
-  if (!enabled) return null;
+  const onKeyDown = (e: React.KeyboardEvent, w: WalkerInstance) => {
+    if (e.key === 'Escape' && selection) {
+      e.preventDefault();
+      e.stopPropagation();
+      finish(true);
+      return;
+    }
+    if (dragRef.current || e.altKey || e.ctrlKey || e.metaKey) return;
+    const steps: Record<string, number[]> = {
+      ArrowLeft: [-16, 0],
+      ArrowRight: [16, 0],
+      ArrowUp: [0, -16],
+      ArrowDown: [0, 16],
+    };
+    const step = steps[e.key];
+    if (!step) return;
+    e.preventDefault();
+    e.stopPropagation();
+    select(w);
+    move(w, w.x + step[0], w.y + step[1]);
+  };
 
-  // Keep this overlay below modals and FAB (z-30 < FAB z-55).
-  // Walkers walk behind the FAB on mobile — FAB remains clickable.
-  const isMobile = typeof window !== 'undefined' && window.innerWidth < 640;
-  const mobileHeight = Math.min(settings.playgroundHeightPx, 100);
+  const inline = settings.placement === 'catalog';
+  // Fit the strip and even the largest saved walker without changing the preference.
+  const fit = (px: number) =>
+    settings.interactive && !inline ? `min(${px}px, var(--walker-limit))` : px;
+  const spriteSize = fit(settings.spriteSizePx);
   return (
     <div
       ref={containerRef}
-      className="fixed bottom-0 left-0 right-0 z-30"
+      className={
+        inline
+          ? 'relative overflow-hidden bg-[var(--guide-soft)]'
+          : 'fixed bottom-0 left-0 right-0 z-30 max-sm:max-h-[100px]'
+      }
       style={{
-        height: isMobile ? mobileHeight : settings.playgroundHeightPx,
-        pointerEvents: 'none',
+        height: fit(settings.playgroundHeightPx),
+        minHeight: spriteSize,
+        pointerEvents: selection ? 'auto' : 'none',
+        cursor: selection ? 'crosshair' : undefined,
+        boxShadow: selection ? 'inset 0 0 0 2px currentColor' : undefined,
+      }}
+      onPointerDown={(e) => {
+        if (selection && e.target === e.currentTarget) e.preventDefault();
+      }}
+      onClick={(e) => {
+        if (!selection || dragRef.current || e.target !== e.currentTarget) return;
+        const rect = e.currentTarget.getBoundingClientRect();
+        const half = Math.min(settings.spriteSizePx, rect.height) / 2;
+        move(selection.walker, e.clientX - rect.left - half, e.clientY - rect.top - half);
+        finish(false);
       }}
     >
+      {settings.interactive && (
+        <span id={helpId} className="sr-only">
+          Drag or tap then tap the walking area. Use arrow keys to move, Enter to resume or Escape
+          to cancel.
+        </span>
+      )}
+      {selection && (
+        <span className="pointer-events-none absolute inset-x-0 top-0 z-10 mx-auto w-fit rounded bg-black px-2 text-sm text-white">
+          Tap to place · Arrows to move · Enter to resume · Esc to cancel
+        </span>
+      )}
       {/* We render the elements, but we animate imperatively for perf. */}
-      {renderWalkers.map((w) => (
-        <img
-          key={w.id}
-          ref={(el) => {
-            if (!el) {
-              walkerElsRef.current.delete(w.id);
-              return;
-            }
-            walkerElsRef.current.set(w.id, el);
-            // Apply a first style so they don't flash at 0,0.
-            const s = loadWalkersSettings();
-            applyWalkerStyle(el, w, s.assetBaseUrl, s.spriteSizePx);
-          }}
-          alt={w.species}
-          draggable={false}
-          onPointerDown={onPointerDown(w)}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-          style={{
-            position: 'absolute',
-            left: 0,
-            top: 0,
-            pointerEvents: loadWalkersSettings().interactive ? 'auto' : 'none',
-          }}
-          title={`${w.species} (drag me)`}
-          onError={(e) => {
-            // If an asset is missing, hide this walker rather than spam network.
-            (e.currentTarget as HTMLImageElement).style.display = 'none';
-          }}
-        />
-      ))}
+      {renderWalkers.map((w) => {
+        const selected = selection?.walker === w;
+        const sprite = (
+          <img
+            key={w.id}
+            ref={(el) => {
+              if (!el) {
+                walkerElsRef.current.delete(w.id);
+                return;
+              }
+              walkerElsRef.current.set(w.id, el);
+              // Apply a first style so they don't flash at 0,0.
+              applyWalkerStyle(el, w, settings);
+            }}
+            alt={w.species}
+            draggable={false}
+            style={{
+              position: settings.interactive ? 'static' : 'absolute',
+              left: 0,
+              top: 0,
+              width: spriteSize,
+              height: spriteSize,
+              imageRendering: 'pixelated',
+              willChange: settings.interactive ? undefined : 'transform',
+              userSelect: 'none',
+              pointerEvents: settings.interactive && (!selection || selected) ? 'auto' : 'none',
+              touchAction: settings.interactive ? 'none' : 'auto',
+            }}
+            onError={(e) => {
+              // If an asset is missing, hide this walker rather than spam network.
+              (e.currentTarget.closest('button') ?? e.currentTarget).style.display = 'none';
+              if (selected) finish(true);
+            }}
+          />
+        );
+        if (!settings.interactive) return sprite;
+        return (
+          <button
+            key={w.id}
+            type="button"
+            aria-label={`Move ${w.species}`}
+            aria-describedby={helpId}
+            aria-pressed={selected}
+            title={`Move ${w.species}: drag, tap or use arrow keys`}
+            className="absolute left-0 top-0 cursor-grab touch-none p-0 will-change-transform focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white focus-visible:ring-2 focus-visible:ring-black"
+            style={{
+              width: spriteSize,
+              height: spriteSize,
+              pointerEvents: selection && !selected ? 'none' : 'auto',
+              boxShadow: selected ? '0 0 0 2px white, 0 0 0 4px black' : undefined,
+              zIndex: selected ? 20 : undefined,
+            }}
+            onKeyDown={(e) => onKeyDown(e, w)}
+            onBlur={() => {
+              if (selected) finish(true);
+            }}
+            onClick={(e) => {
+              // Pointer gestures finish on release. Native keyboard and AT activation use click.
+              if (e.detail === 0 && !dragRef.current) {
+                if (selected) finish(false);
+                else select(w);
+              }
+            }}
+            onPointerDown={(e) => {
+              if (e.button !== 0 || dragRef.current) return;
+              e.preventDefault();
+              e.currentTarget.focus({ preventScroll: true });
+              e.currentTarget.setPointerCapture(e.pointerId);
+              select(w);
+              dragRef.current = {
+                pointerId: e.pointerId,
+                startX: e.clientX,
+                startY: e.clientY,
+                x: w.x,
+                y: w.y,
+                moved: false,
+                wasSelected: selected,
+              };
+            }}
+            onPointerMove={(e) => {
+              const drag = dragRef.current;
+              if (!drag || drag.pointerId !== e.pointerId) return;
+              const dx = e.clientX - drag.startX;
+              const dy = e.clientY - drag.startY;
+              if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+              drag.moved = true;
+              move(w, drag.x + dx, drag.y + dy);
+            }}
+            onPointerUp={(e) => {
+              const drag = dragRef.current;
+              if (!drag || drag.pointerId !== e.pointerId) return;
+              dragRef.current = null;
+              if (drag.moved || drag.wasSelected) finish(!drag.moved);
+            }}
+            onPointerCancel={(e) => {
+              if (dragRef.current?.pointerId === e.pointerId) finish(true);
+            }}
+            onLostPointerCapture={(e) => {
+              if (dragRef.current?.pointerId === e.pointerId) finish(true);
+            }}
+          >
+            {sprite}
+          </button>
+        );
+      })}
     </div>
   );
 };
 
-export default PokemonWalkersOverlay;
+export default React.memo(PokemonWalkersOverlay);

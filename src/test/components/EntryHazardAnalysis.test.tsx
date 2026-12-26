@@ -67,6 +67,15 @@ describe('EntryHazardAnalysis', () => {
     } as unknown as TeamMember,
   ];
 
+  it.each(['magic-guard', 'Magic Guard', undefined])(
+    'recognizes Magic Guard (%s)',
+    (selectedAbility) => {
+      const member = { ...mockTeam[3], abilities: ['magic-guard'], selectedAbility };
+      render(<EntryHazardAnalysis team={[member]} theme="light" />);
+      expect(screen.getByText(member.name).closest('tr')?.cells[1]).toHaveTextContent('Immune');
+    }
+  );
+
   it('renders nothing when team is empty', () => {
     const { container } = render(<EntryHazardAnalysis team={[]} theme="light" />);
     expect(container).toBeEmptyDOMElement();

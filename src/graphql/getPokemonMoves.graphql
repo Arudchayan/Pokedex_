@@ -6,6 +6,7 @@ query getPokemonMoves($id: Int!) {
       version_group_id
       versiongroup {
         name
+        generation_id
       }
       movelearnmethod {
         name

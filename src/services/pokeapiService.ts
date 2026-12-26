@@ -1,5 +1,11 @@
 import { get, set, del } from 'idb-keyval';
-import { MAX_POKEMON_ID } from '../constants';
+import {
+  CATALOG_SNAPSHOT_DATE,
+  MAX_POKEMON_ID,
+  MAX_STAT_VALUE,
+  POKEDEX_OPTIONS,
+  TYPE_RELATIONS,
+} from '../constants';
 import {
   PokemonListItem,
   PokemonDetails,
@@ -20,6 +26,7 @@ import {
 import { scheduleIdleTask } from '../utils/scheduler';
 import { logger } from '../utils/logger';
 import { queryPokeAPI } from './pokeapiClient';
+import { evolutionMethods } from './evolutionMethods';
 import fetchAllPokemonQuery from '../graphql/fetchAllPokemon.graphql?raw';
 import getPokemonDetailsQuery from '../graphql/getPokemonDetails.graphql?raw';
 import getPokemonMovesQuery from '../graphql/getPokemonMoves.graphql?raw';
@@ -45,32 +52,14 @@ import type {
 
 const FLAVOR_TEXT_SANITIZATION_REGEX = /[\n\f]/g;
 const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
-const CACHE_TIMESTAMP_KEY = 'pokedex_master_list_timestamp';
-const CACHE_KEY = 'pokedex_master_list_v2';
+const CACHE_KEY = 'pokedex_master_list_v3';
+const CACHE_TIMESTAMP_KEY = `${CACHE_KEY}_timestamp`;
+const LEGACY_CATALOG_KEY = 'pokedex_master_list_v2';
 const MOVES_CACHE_KEY = 'pokedex_moves';
 const MOVES_CACHE_TIMESTAMP_KEY = 'pokedex_moves_timestamp';
 // v2 invalidates pre-migration v1 caches that only held the 16 price-filtered items.
 const ITEMS_CACHE_KEY = 'pokedex_items_v2';
 const ITEMS_CACHE_TIMESTAMP_KEY = 'pokedex_items_v2_timestamp';
-
-const EVOLUTION_ITEM_MAP: Record<number, string> = {
-  198: "King's Rock",
-  210: 'Metal Coat',
-  235: 'Dragon Scale',
-  237: 'Up-Grade',
-  211: 'Deep Sea Scale',
-  212: 'Deep Sea Tooth',
-  303: 'Razor Claw',
-  326: 'Razor Fang',
-  306: 'Protector',
-  307: 'Electirizer',
-  308: 'Magmarizer',
-  309: 'Dubious Disc',
-  310: 'Reaper Cloth',
-  519: 'Prism Scale',
-  624: 'Sachet',
-  625: 'Whipped Dream',
-};
 
 const getShowdownName = (name: string): string => {
   return name.toLowerCase().replace(/[.':\s-]/g, '');
@@ -181,8 +170,8 @@ export const isPokemonListItemValid = (data: any): data is PokemonListItem => {
   if (!data || typeof data !== 'object') return false;
 
   // Validate required primitives and safety
-  if (typeof data.id !== 'number' || data.id === 0) return false;
-  if (!isSafeString(data.name)) return false;
+  if (!Number.isSafeInteger(data.id) || data.id <= 0 || data.id > MAX_POKEMON_ID) return false;
+  if (!isSafeString(data.name) || !data.name.trim()) return false;
 
   if (!isSafeUrl(data.imageUrl)) return false;
   if (!isSafeUrl(data.shinyImageUrl)) return false;
@@ -199,7 +188,7 @@ export const isPokemonListItemValid = (data: any): data is PokemonListItem => {
   for (const s of data.stats) {
     if (!s || typeof s !== 'object') return false;
     if (!isSafeString(s.name)) return false;
-    if (typeof s.value !== 'number') return false;
+    if (!Number.isFinite(s.value)) return false;
   }
 
   // Validate abilities
@@ -208,7 +197,7 @@ export const isPokemonListItemValid = (data: any): data is PokemonListItem => {
     if (!isSafeString(a)) return false;
   }
 
-  if (data.bst !== undefined && typeof data.bst !== 'number') return false;
+  if (data.bst !== undefined && !Number.isFinite(data.bst)) return false;
 
   if (data.nameLower !== undefined && !isSafeString(data.nameLower)) return false;
   if (data.flavorTextLower !== undefined && !isSafeString(data.flavorTextLower)) return false;
@@ -258,62 +247,59 @@ export const validatePokemonListItem = (data: any): PokemonListItem | null => {
   };
 };
 
-export const fetchAllPokemons = async (signal?: AbortSignal): Promise<PokemonListItem[]> => {
+const isFresh = (timestamp: unknown) => {
+  const age = Date.now() - Number(timestamp);
+  return age >= 0 && age < CACHE_TTL;
+};
+
+export const fetchAllPokemons = async (
+  signal?: AbortSignal,
+  onStale?: (list: PokemonListItem[]) => void,
+  requireComplete = false
+): Promise<PokemonListItem[]> => {
+  let stale: PokemonListItem[] | undefined;
   try {
-    const cached = await get(CACHE_KEY);
-    const cachedTimestamp = await get(CACHE_TIMESTAMP_KEY);
-
-    let isCacheValid = false;
-
-    // Check TTL
-    if (cachedTimestamp) {
-      const timestamp =
-        typeof cachedTimestamp === 'number' ? cachedTimestamp : parseInt(cachedTimestamp, 10);
-      if (!isNaN(timestamp) && Date.now() - timestamp < CACHE_TTL) {
-        isCacheValid = true;
-      } else {
-        logger.debug('Cache expired, refetching...');
-      }
-    }
-
-    if (cached && isCacheValid) {
-      const parsed = cached;
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        // Validate cached data to prevent corrupted state
-        let validated: PokemonListItem[] = parsed;
-        let isValid = true;
-        for (const item of parsed) {
-          if (!isPokemonListItemValid(item)) {
-            isValid = false;
-            break;
-          }
-        }
-
-        if (!isValid) {
-          validated = parsed
-            .map(validatePokemonListItem)
-            .filter((p): p is PokemonListItem => p !== null);
-        }
-
-        // If validation preserves most of the list, use it.
-        // If we lost items (validated.length < parsed.length), it means cache was corrupted.
-        // However, slight corruption shouldn't block app start, but severe corruption should trigger refetch.
-        // Here we'll be strict: if ANY item is invalid, or if the list is empty, refetch.
-        // This ensures the "master list" is always 100% correct.
-        if (validated.length === parsed.length && validated.length > 0) {
-          return validated;
-        } else {
-          console.warn(
-            `Cache corrupted: ${parsed.length - validated.length} invalid items found. Refetching.`
-          );
-        }
+    // v2 had no guaranteed ability order. Keep it available offline, but never
+    // let its timestamp postpone an upgrade or a reconnect refresh.
+    const current = await get(CACHE_KEY);
+    const cached = current ?? (await get(LEGACY_CATALOG_KEY));
+    const cachedTimestamp = current ? await get(CACHE_TIMESTAMP_KEY) : undefined;
+    if (Array.isArray(cached) && cached.length) {
+      // Older entries may include quotes or control characters in flavor text.
+      const list = cached.map((p) => {
+        if (typeof p?.flavorText !== 'string' || isSafeString(p.flavorText)) return p;
+        const flavorText = sanitizeString(p.flavorText);
+        return { ...p, flavorText, flavorTextLower: flavorText.toLowerCase() };
+      });
+      if (
+        list.every(isPokemonListItemValid) &&
+        new Set(list.map((p) => p.id)).size === list.length &&
+        (!requireComplete || isCompleteCatalog(list))
+      ) {
+        if (isFresh(cachedTimestamp)) return list;
+        stale = list;
       }
     }
   } catch (e) {
     console.warn('Failed to load pokemon list from cache', e);
   }
 
-  // Use retry logic for fetching all Pokemon
+  signal?.throwIfAborted();
+  if (stale) onStale?.(stale);
+  try {
+    return await refreshCatalog(signal, stale, requireComplete);
+  } catch (error) {
+    // React Query retains published data on refresh failure and retries on reconnect.
+    if (stale && !onStale && !signal?.aborted) return stale;
+    throw error;
+  }
+};
+
+const refreshCatalog = async (
+  signal?: AbortSignal,
+  stale?: PokemonListItem[],
+  requireComplete = false
+) => {
   const data = await retryApiCall(
     () =>
       queryPokeAPI<FetchAllPokemonQuery>(
@@ -321,61 +307,16 @@ export const fetchAllPokemons = async (signal?: AbortSignal): Promise<PokemonLis
         { limit: MAX_POKEMON_ID },
         { signal }
       ),
-    3, // max 3 attempts (not 3 extra retries)
+    stale ? 1 : 3,
     2000, // start with 2s delay
     signal
   );
 
-  const processed = data.pokemon
-    .filter((p) => {
-      // Basic validation to prevent crashes from malformed data
-      const isValidId = validateSafeNumber(p.id);
-      const isValidName = sanitizeString(p.name);
-      // Ensure critical arrays exist
-      const hasTypes = Array.isArray(p.pokemontypes);
-      const hasStats = Array.isArray(p.pokemonstats);
-
-      if (!isValidId || !isValidName || !hasTypes || !hasStats) {
-        console.warn(`Sentinel: Skipping invalid pokemon ID: ${p.id}`);
-        return false;
-      }
-      return true;
-    })
-    .map((p) => {
-      // Prefer static PokeAPI sprites for the catalog list (animated Showdown GIFs are reserved for detail).
-      const genericSprite = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${p.id}.png`;
-      const genericShinySprite = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/${p.id}.png`;
-      const flavorText =
-        p.pokemonspecy?.pokemonspeciesflavortexts?.[0]?.flavor_text?.replace(
-          FLAVOR_TEXT_SANITIZATION_REGEX,
-          ' '
-        ) || '';
-      const stats = p.pokemonstats.map((s) => ({
-        name: s.stat?.name || 'unknown',
-        value: s.base_stat,
-      }));
-      const types = p.pokemontypes.map((t) => t.type?.name || 'unknown');
-      const bst = stats.reduce((sum, stat) => sum + stat.value, 0);
-
-      return {
-        id: p.id,
-        name: p.name,
-        imageUrl: genericSprite,
-        shinyImageUrl: genericShinySprite,
-        types,
-        flavorText: flavorText,
-        stats: stats,
-        bst: bst,
-        abilities: (p.pokemonabilities || []).map((a) => a.ability?.name || 'unknown'),
-        // Optimization: Pre-compute lowercased values for filtering
-        nameLower: p.name.toLowerCase(),
-        flavorTextLower: flavorText.toLowerCase(),
-        abilitiesLower: (p.pokemonabilities || []).map(
-          (a) => a.ability?.name.toLowerCase() || 'unknown'
-        ),
-      };
-    });
-
+  const processed = processCatalog(data.pokemon, stale);
+  if (requireComplete && !isCompleteCatalog(processed)) {
+    throw new Error('Incomplete live catalog');
+  }
+  signal?.throwIfAborted();
   scheduleIdleTask(async () => {
     try {
       await set(CACHE_KEY, processed);
@@ -384,9 +325,112 @@ export const fetchAllPokemons = async (signal?: AbortSignal): Promise<PokemonLis
       console.warn('Failed to cache pokemon list', e);
     }
   });
-
   return processed;
 };
+
+// A partial refresh must not displace the complete snapshot or enter the live cache.
+function isCompleteCatalog(list: PokemonListItem[]) {
+  const stats = new Set(['hp', 'attack', 'defense', 'special-attack', 'special-defense', 'speed']);
+  return (
+    list.length === MAX_POKEMON_ID &&
+    new Set(list.map(({ name }) => name)).size === MAX_POKEMON_ID &&
+    list.every(
+      (entry, index) =>
+        entry.id === index + 1 &&
+        entry.stats.length === stats.size &&
+        new Set(entry.stats.map(({ name }) => name)).size === stats.size &&
+        entry.stats.every(
+          ({ name, value }) =>
+            stats.has(name) && Number.isInteger(value) && value > 0 && value <= MAX_STAT_VALUE
+        ) &&
+        entry.abilities.length > 0 &&
+        entry.abilities.every((ability) => ability !== 'unknown' && /^[a-z0-9-]+$/.test(ability)) &&
+        entry.types.length > 0 &&
+        entry.types.length <= 2 &&
+        entry.types.every((type) => Object.hasOwn(TYPE_RELATIONS, type))
+    )
+  );
+}
+
+/** The optional snapshot must never refresh the live catalog's IndexedDB timestamp. */
+export async function fetchCatalogSnapshot(signal: AbortSignal) {
+  const timeout = AbortSignal.timeout(15000);
+  const response = await fetch(`/catalog/${CATALOG_SNAPSHOT_DATE}.ndjson`, {
+    signal: AbortSignal.any?.([signal, timeout]) ?? timeout,
+    // Same-site deployments may require a preview session. Never follow an asset redirect.
+    credentials: 'same-origin',
+    mode: 'same-origin',
+    redirect: 'error',
+    referrerPolicy: 'no-referrer',
+  });
+  if (!response.ok) throw new Error('Catalog snapshot unavailable');
+  const lines = (await response.text()).trim().split('\n');
+  signal.throwIfAborted();
+  if (lines.length !== MAX_POKEMON_ID) throw new Error('Incomplete catalog snapshot');
+  const rows: FetchAllPokemonQuery['pokemon'] = lines.map((line) => JSON.parse(line));
+  const catalog = processCatalog(rows);
+  if (!isCompleteCatalog(catalog)) throw new Error('Invalid catalog snapshot');
+  return catalog;
+}
+
+function processCatalog(rows: FetchAllPokemonQuery['pokemon'], stale?: PokemonListItem[]) {
+  const ids = new Set<number>();
+  const processed = rows.map((p) => {
+    if (
+      !p ||
+      !isSafeString(p.name) ||
+      !Array.isArray(p.pokemontypes) ||
+      !Array.isArray(p.pokemonstats) ||
+      !Array.isArray(p.pokemonabilities) ||
+      ids.has(p.id)
+    ) {
+      throw new Error('Invalid or duplicate Pokémon catalog row');
+    }
+    ids.add(p.id);
+    // Compact sprites are used in List View and on limited connections.
+    const genericSprite = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${p.id}.png`;
+    const genericShinySprite = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/${p.id}.png`;
+    const flavorText = sanitizeString(
+      p.pokemonspecy?.pokemonspeciesflavortexts?.[0]?.flavor_text?.replace(
+        FLAVOR_TEXT_SANITIZATION_REGEX,
+        ' '
+      )
+    );
+    const stats = p.pokemonstats.map((s) => ({
+      name: s.stat?.name || 'unknown',
+      value: s.base_stat,
+    }));
+    const types = p.pokemontypes.map((t) => t.type?.name || 'unknown');
+    const bst = stats.reduce((sum, stat) => sum + stat.value, 0);
+
+    return {
+      id: p.id,
+      name: p.name,
+      imageUrl: genericSprite,
+      shinyImageUrl: genericShinySprite,
+      types,
+      flavorText: flavorText,
+      stats: stats,
+      bst: bst,
+      abilities: p.pokemonabilities.map((a) => a.ability?.name || 'unknown'),
+      // Optimization: Pre-compute lowercased values for filtering
+      nameLower: p.name.toLowerCase(),
+      flavorTextLower: flavorText.toLowerCase(),
+      abilitiesLower: p.pokemonabilities.map((a) => a.ability?.name.toLowerCase() || 'unknown'),
+    };
+  });
+
+  // This query covers the entire national catalog. Never replace it with a subset,
+  // even if every returned row is valid or new IDs conceal missing ones.
+  if (
+    !processed.length ||
+    !processed.every(isPokemonListItemValid) ||
+    stale?.some(({ id }) => !ids.has(id))
+  ) {
+    throw new Error('Invalid or incomplete Pokémon catalog');
+  }
+  return processed;
+}
 
 export interface Move {
   id: number;
@@ -664,8 +708,25 @@ export const fetchAbilityDex = async (signal?: AbortSignal): Promise<AbilityDexI
 
 /** Throws on failure so React Query can retry. */
 export const fetchItemDex = async (signal?: AbortSignal): Promise<ItemDexItem[]> => {
-  const data = await queryPokeAPI<FetchItemDexQuery>(fetchItemDexQuery, {}, { signal });
-  return data.item.map((item) => ({
+  const items: FetchItemDexQuery['item'] = [];
+  const limit = 500;
+  let after = 0;
+  while (true) {
+    signal?.throwIfAborted();
+    const { item } = await queryPokeAPI<FetchItemDexQuery>(
+      fetchItemDexQuery,
+      { after, limit },
+      { signal }
+    );
+    for (const row of item) {
+      if (!Number.isSafeInteger(row.id) || row.id <= after)
+        throw new Error('Invalid Item Dex page');
+      after = row.id;
+      items.push(row);
+    }
+    if (item.length < limit) break;
+  }
+  return items.map((item) => ({
     name: item.name,
     category: item.itemcategory?.name || 'Misc',
     effect: item.itemeffecttexts[0]?.effect || 'No description available.',
@@ -678,7 +739,8 @@ const ENCOUNTER_CACHE_PREFIX = 'pokemon_encounters_';
 const ENCOUNTER_LRU_KEY = 'pokemon_encounters_lru';
 /** Cap IndexedDB encounter cache size (mirrors soundService audio cache). */
 const ENCOUNTER_CACHE_MAX_ENTRIES = 50;
-const REGIONAL_DEX_CACHE_PREFIX = 'pokedex_regional_';
+// v1 omitted valid zero entries such as Victini in the Unova Dex.
+const REGIONAL_DEX_CACHE_PREFIX = 'pokedex_regional_v2_';
 
 const encounterCacheKey = (pokemonId: number) => `${ENCOUNTER_CACHE_PREFIX}${pokemonId}`;
 const encounterTsKey = (pokemonId: number) => `${ENCOUNTER_CACHE_PREFIX}${pokemonId}_ts`;
@@ -727,7 +789,19 @@ export const fetchEncounterLocations = async (pokemonId: number): Promise<Pokemo
   try {
     const cached = await get(cacheKey);
     const ts = await get(tsKey);
-    if (cached && ts && Date.now() - Number(ts) < CACHE_TTL) {
+    if (
+      Array.isArray(cached) &&
+      isFresh(ts) &&
+      cached.every(
+        (e) =>
+          typeof e?.locationName === 'string' &&
+          typeof e.gameVersion === 'string' &&
+          typeof e.encounterMethod === 'string' &&
+          Number.isFinite(e.minLevel) &&
+          Number.isFinite(e.maxLevel) &&
+          Number.isFinite(e.chance)
+      )
+    ) {
       scheduleIdleTask(() => {
         void touchEncounterCacheLru(pokemonId).catch(() => {
           // Best-effort LRU touch
@@ -736,85 +810,97 @@ export const fetchEncounterLocations = async (pokemonId: number): Promise<Pokemo
       return cached as PokemonEncounter[];
     }
   } catch {
-    await del(cacheKey);
-    await del(tsKey);
+    // Storage can be disabled independently of network access.
   }
 
-  try {
-    const data = await queryPokeAPI<GetEncounterLocationsQuery>(getEncounterLocationsQuery, {
-      pokemonId,
-    });
+  const data = await queryPokeAPI<GetEncounterLocationsQuery>(getEncounterLocationsQuery, {
+    pokemonId,
+  });
 
-    const encounters: PokemonEncounter[] = data.encounter.map((enc) => ({
-      locationName: enc.locationarea?.location?.name?.replace(/-/g, ' ') ?? 'Unknown',
-      gameVersion: enc.version?.name?.replace(/-/g, ' ') ?? 'Unknown',
-      encounterMethod: enc.encounterslot?.encountermethod?.name?.replace(/-/g, ' ') ?? 'Unknown',
-      minLevel: enc.min_level,
-      maxLevel: enc.max_level,
-      chance: enc.encounterslot?.rarity ?? 0,
-    }));
+  const encounters: PokemonEncounter[] = data.encounter.map((enc) => ({
+    locationName: enc.locationarea?.location?.name?.replace(/-/g, ' ') ?? 'Unknown',
+    gameVersion: enc.version?.name?.replace(/-/g, ' ') ?? 'Unknown',
+    encounterMethod: enc.encounterslot?.encountermethod?.name?.replace(/-/g, ' ') ?? 'Unknown',
+    minLevel: enc.min_level,
+    maxLevel: enc.max_level,
+    chance: enc.encounterslot?.rarity ?? 0,
+  }));
 
-    scheduleIdleTask(async () => {
-      try {
-        await set(cacheKey, encounters);
-        await set(tsKey, Date.now());
-        await touchEncounterCacheLru(pokemonId);
-      } catch (e) {
-        console.error('Failed to cache encounter locations', e);
-      }
-    });
+  scheduleIdleTask(async () => {
+    try {
+      await set(cacheKey, encounters);
+      await set(tsKey, Date.now());
+      await touchEncounterCacheLru(pokemonId);
+    } catch (e) {
+      console.error('Failed to cache encounter locations', e);
+    }
+  });
 
-    return encounters;
-  } catch (e) {
-    console.error('Failed to fetch encounter locations', e);
-    return [];
-  }
+  return encounters;
 };
 
 // --- Regional Dex Map ---
 
-/**
- * Returns a map of pokemonSpeciesId → regional dex number for the given pokedex.
- */
+const regionalRequests = new Map<string, Promise<Map<number, number>>>();
+
 export const fetchRegionalDexMap = async (pokedexName: string): Promise<Map<number, number>> => {
+  if (!POKEDEX_OPTIONS.some((option) => option.value === pokedexName)) {
+    throw new Error('Unknown regional dex');
+  }
+  const pending = regionalRequests.get(pokedexName);
+  if (pending) return pending;
+  const request = loadRegionalDex(pokedexName).finally(() => regionalRequests.delete(pokedexName));
+  regionalRequests.set(pokedexName, request);
+  return request;
+};
+
+const parseRegionalDex = (entries: unknown) => {
+  if (!Array.isArray(entries) || !entries.length) throw new Error('Empty regional dex');
+  const map = new Map<number, number>();
+  for (const pair of entries) {
+    // Victini is #000 in Unova.
+    if (
+      !Array.isArray(pair) ||
+      pair.length !== 2 ||
+      !Number.isInteger(pair[0]) ||
+      !isSafeNumber(pair[0], 1, 100000) ||
+      !Number.isInteger(pair[1]) ||
+      !isSafeNumber(pair[1], 0, 100000) ||
+      map.has(pair[0])
+    ) {
+      throw new Error('Invalid regional dex entry');
+    }
+    map.set(pair[0], pair[1]);
+  }
+  return map;
+};
+
+const loadRegionalDex = async (pokedexName: string) => {
   const cacheKey = `${REGIONAL_DEX_CACHE_PREFIX}${pokedexName}`;
   const tsKey = `${cacheKey}_ts`;
 
   try {
     const cached = await get(cacheKey);
     const ts = await get(tsKey);
-    if (cached && ts && Date.now() - Number(ts) < CACHE_TTL) {
-      return new Map(cached as [number, number][]);
-    }
+    if (cached && isFresh(ts)) return parseRegionalDex(cached);
   } catch {
-    await del(cacheKey);
+    // Ignore corrupt or inaccessible storage and replace it on success.
   }
 
-  try {
-    const data = await queryPokeAPI<GetRegionalDexQuery>(getRegionalDexQuery, { pokedexName });
-    const entries: [number, number][] = [];
-    for (const e of data.pokemondexnumber) {
-      const speciesId = validateSafeNumber(e.pokemon_species_id, 1, 100000);
-      const dexNumber = validateSafeNumber(e.pokedex_number, 1, 100000);
-      if (speciesId === undefined || dexNumber === undefined) continue;
-      entries.push([speciesId, dexNumber]);
+  const data = await queryPokeAPI<GetRegionalDexQuery>(getRegionalDexQuery, { pokedexName });
+  const entries = data.pokemondexnumber.map((e) => [e.pokemon_species_id, e.pokedex_number]);
+  const map = parseRegionalDex(entries);
+
+  scheduleIdleTask(async () => {
+    try {
+      await set(cacheKey, entries);
+      await set(tsKey, Date.now());
+    } catch (e) {
+      console.error('Failed to cache regional dex', e);
     }
-    const map = new Map(entries);
+  });
 
-    scheduleIdleTask(async () => {
-      try {
-        await set(cacheKey, entries);
-        await set(tsKey, Date.now());
-      } catch (e) {
-        console.error('Failed to cache regional dex', e);
-      }
-    });
-
-    return map;
-  } catch (e) {
-    console.error('Failed to fetch regional dex', e);
-    return new Map();
-  }
+  return map;
 };
 
 export const fetchPokemonDetails = async (id: number): Promise<PokemonDetails | null> => {
@@ -888,51 +974,13 @@ export const fetchPokemonDetails = async (id: number): Promise<PokemonDetails | 
     genSprites: genSprites,
     evolutionChain:
       species.evolutionchain?.pokemonspecies?.map((e) => {
-        const { officialUrl: evoOfficial, defaultUrl: evoSprite } = extractSpriteUrls(e.id, e.name);
-
-        // Extract evolution details
-        const evoDetails = e.pokemonevolutions[0];
-        let trigger = evoDetails?.evolutiontrigger?.name;
-        const minLevel = evoDetails?.min_level;
-        const item = evoDetails?.item?.name;
-        const heldItemId = evoDetails?.held_item_id;
-        const heldItem = heldItemId
-          ? EVOLUTION_ITEM_MAP[heldItemId] || `Item ${heldItemId}`
-          : undefined;
-        const timeOfDay = evoDetails?.time_of_day;
-        const knownMove = evoDetails?.move?.name;
-        const minHappiness = evoDetails?.min_happiness;
-        const location = evoDetails?.location?.name;
-
-        if (
-          trigger === 'level-up' &&
-          !minLevel &&
-          !minHappiness &&
-          !knownMove &&
-          !location &&
-          !timeOfDay &&
-          !heldItemId
-        ) {
-          // Sometimes level-up is default but condition is hidden or it's base form
-          if (e.id !== species.evolutionchain?.pokemonspecies[0]?.id) {
-            trigger = 'Special Condition';
-          } else {
-            trigger = undefined; // Base form
-          }
-        }
-
+        const [primary, ...alternatives] = evolutionMethods(e);
         return {
           id: e.id,
           name: e.name,
-          imageUrl: evoOfficial || evoSprite,
-          trigger: trigger?.replace(/-/g, ' '),
-          minLevel: minLevel ?? undefined,
-          item: item?.replace(/-/g, ' '),
-          heldItem: heldItem,
-          timeOfDay: timeOfDay || undefined,
-          knownMove: knownMove?.replace(/-/g, ' '),
-          minHappiness: minHappiness ?? undefined,
-          location: location?.replace(/-/g, ' '),
+          imageUrl: extractSpriteUrls(e.id, e.name).defaultUrl,
+          ...primary,
+          alternatives,
           evolvesFromId: e.evolves_from_species_id,
         };
       }) || [],
@@ -967,6 +1015,7 @@ const mapPokemonMoves = (
     learnMethod: m.movelearnmethod?.name?.replace(/-/g, ' ') || 'Unknown',
     level: m.level,
     versionGroup: m.versiongroup?.name?.replace(/-/g, ' ') || undefined,
+    learnsetGeneration: m.versiongroup?.generation_id ?? undefined,
   }));
 
 /** Lazy-loaded move list for a single pokemon form id (default form typically). */

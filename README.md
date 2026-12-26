@@ -1,14 +1,14 @@
 # Pokédex
 
 [![React](https://img.shields.io/badge/React-19-blue?logo=react)](https://react.dev/)
-[![Vite](https://img.shields.io/badge/Vite-6.0-purple?logo=vite)](https://vitejs.dev/)
+[![Vite](https://img.shields.io/badge/Vite-8-purple?logo=vite)](https://vite.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-blue?logo=typescript)](https://www.typescriptlang.org/)
 [![PWA](https://img.shields.io/badge/PWA-Ready-green?logo=pwa)](https://web.dev/progressive-web-apps/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-A modern Pokédex web app with team building, damage calculator, mini-games, and complete reference data.
+Look up the first 1,025 National Dex entries, compare stats and plan a team. Search by a printed name such as `Mr. Mime` or a Dex number such as `#0025`. Press `/` to jump to search.
 
-**[🔴 Live Demo](https://pokedex.arudchayan.com/)**
+[Live site](https://pokedex.arudchayan.com/) · [Release checks and measurements](docs/field-guide.md)
 
 ![Home View](assets/screenshots/home.png)
 
@@ -19,9 +19,9 @@ A modern Pokédex web app with team building, damage calculator, mini-games, and
 - **Search & Filter**: Find Pokémon by name, ID, type, generation, or base stat total
 - **Detailed Views**: Stats, abilities, evolution chains, flavor text, and move sets
 - **Shiny Sprites**: Toggle shiny mode globally with `Shift + S`
-- **3D Card Effects**: Interactive tilt and parallax on hover
+- **Display options**: Switch between illustrations and stat rows, then scroll continuously or browse by page
 - **Audio**: Authentic Pokémon cries from PokeAPI (toggleable)
-- **Favorites**: Star Pokémon to save them locally
+- **Favorites**: Star Pokémon to save them locally and filter the catalog to just your favorites
 - **Comparison**: Compare up to 4 Pokémon side-by-side
 
 ![Pokemon Details](assets/screenshots/details.png)
@@ -29,12 +29,20 @@ A modern Pokédex web app with team building, damage calculator, mini-games, and
 ### Team Builder
 
 - **6-Pokémon Teams**: Drag & drop interface for building teams
-- **Type Coverage Analysis**: See your team's strengths and weaknesses instantly
+- **Regional forms**: Keep supported varieties through editing, backup, shared links and Showdown export
+- **Moves**: Filter learnsets by game and check which selected moves are unavailable there. Other legality rules may apply.
+- **Type Coverage Analysis**: Review weaknesses, resistances and attacking coverage against single types
 - **Stats Radar**: Visualize average team stats
 - **Import/Export**: Share teams in Showdown format via clipboard
 - **Team Analytics**: Identify common vulnerabilities and resistances
 
 ![Team Builder](assets/screenshots/team-builder.png)
+
+### Back up and recover teams
+
+Use **Tools → Data Management → Download JSON** to save a copy of your collection. The library holds 50 teams. At capacity, back up the collection and explicitly delete a team in **Saved Teams** before adding another. A draft import survives switching dialogs in the same tab. Reloading clears it.
+
+If the app cannot read your saved data, download the original on the recovery screen. Repair is available when one extra trailing character is the problem. Repair and reset both require a verified local copy of the original. Avoid clearing site data while recovering a collection.
 
 ### Damage Calculator
 
@@ -82,18 +90,22 @@ Test your knowledge with "dle" style challenges:
 
 ### Prerequisites
 
-- Node.js 24+ (specified in `.node-version`)
-- npm 11+
+- Node.js 24.x (specified in `.node-version` and `.nvmrc`)
+- npm 11.x
 
 ### Installation
 
+The app defaults to the public PokéAPI GraphQL endpoint (`https://graphql.pokeapi.co/v1beta2`).
+No `.env` file or API key is required. To override defaults, copy `.env.example` to `.env`
+in the project root and restart Vite. Leave `NODE_ENV` unset so builds use production mode.
+
 ```bash
 # Clone the repository
-git clone https://github.com/yourusername/graphql-pokedex.git
-cd graphql-pokedex
+git clone https://github.com/Arudchayan/Pokedex_.git
+cd Pokedex_
 
 # Install dependencies
-npm install
+npm ci
 
 # Start dev server (http://localhost:3000)
 npm run dev
@@ -114,7 +126,7 @@ npm run preview      # Preview production build
 npm run test         # Run unit tests
 npm run test:watch   # Run tests in watch mode
 npm run typecheck    # TypeScript type checking
-npm run check        # Full validation (types + lint + boundaries + tests + build)
+npm run check        # Types, lint, boundaries, unit tests with domain coverage, build
 npm run codegen      # Generate GraphQL types
 ```
 
@@ -138,18 +150,18 @@ src/
 ## Performance
 
 - **Web Workers**: Offloads filtering to background threads
-- **Virtual Scrolling**: Renders only visible cards
+- **Virtual Scrolling**: Renders the current view and nearby rows
+- **Reduced data**: Uses compact sprites when the browser reports Save-Data, a reduced-data preference or a 3G or slower connection
 - **Code Splitting**: Modal-based lazy loading for tools and detail views
-- **PWA Caching**: Offline-first with service worker
+- **PWA Caching**: Reopen the catalog offline after a successful load and service worker activation. Uncached details and images still require a connection.
 - **Memoization**: Optimized re-renders with React.memo and useMemo
 - **IndexedDB**: Fast local persistence
 
 ## Accessibility
 
-- **Keyboard Navigation**: Full keyboard support with shortcuts
-- **WCAG 2.1 AA**: High contrast ratios and semantic HTML
-- **ARIA Labels**: Screen reader compatible
-- **Focus Management**: Clear focus indicators
+- **Keyboard Navigation**: Use arrow keys in the catalog and Tab for independent actions on a card.
+- **Focus Management**: Dialogs contain keyboard focus and return it when dismissed.
+- **Checks**: The [production smoke suite](tests/live) scans selected workflows with axe in light and dark themes. Manual assistive technology testing is still needed.
 - **Reduced Motion**: Respects `prefers-reduced-motion`
 
 ## Keyboard Shortcuts
@@ -164,10 +176,15 @@ src/
 
 ## Browser Support
 
-- Chrome/Edge 90+
-- Firefox 88+
-- Safari 14+
-- Mobile browsers (iOS Safari, Chrome Android)
+Browser automation runs in Chromium. Use an up-to-date browser for offline access and cross-tab saves. The [release review](docs/field-guide.md) records the devices and workflows tested.
+
+Team and preference persistence requires Web Locks and local storage on HTTPS or localhost.
+Tabs serialize writes and check for changes before committing. If another tab wrote first,
+copy any draft or export your data before reloading the latest version. Without Web Locks,
+existing data stays readable and edits stay in memory; saves and restores are disabled.
+While writes are pending the app requests a browser warning before leaving or reloading.
+Browsers can suppress this warning, especially before user interaction or on mobile.
+Accepted team links remain in the URL until the snapshot is saved.
 
 ## URL contract
 

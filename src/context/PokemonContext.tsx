@@ -1,8 +1,15 @@
-import React, { ReactNode, useMemo, useEffect, useCallback, useRef } from 'react';
+import React, { ReactNode, useMemo, useEffect, useCallback, useRef, useLayoutEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { useQuery } from '@tanstack/react-query';
+import { create } from 'zustand';
+import { onlineManager, useQuery } from '@tanstack/react-query';
 import {
   usePokemonStore,
+  useStorageConflict,
+  useExitWarning,
+  reloadLatestData,
+  useStorageUnavailable,
+  watchStorage,
+  STORAGE_CONFLICT_MESSAGE,
   isCyberpunkAccent,
   PokemonState,
   useTeamPokemon,
@@ -12,16 +19,46 @@ import type { Action } from '../store/usePokemonStore';
 import { usePokemonStoreEffects } from '../hooks/usePokemonStoreEffects';
 import { AccentColor } from '../constants';
 import type { PokemonListItem, TeamMember } from '../types';
-import { fetchAllPokemons } from '../services/pokeapiService';
-import { getFavorites } from '../utils/favorites';
+import { fetchAllPokemons, fetchCatalogSnapshot } from '../services/pokeapiService';
+import { CatalogBackup } from './CatalogBackup';
+
+const snapshotKey = ['catalogSnapshot'] as const;
 
 const usePokemonQuerySync = () => {
   const retryingRef = useRef(false);
   const mountedRef = useRef(true);
 
-  const { data, isLoading, error, refetch } = useQuery({
+  // Keep the opt-in copy separate: cached or freshly downloaded live rows always win.
+  const backup = useQuery({
+    queryKey: snapshotKey,
+    queryFn: ({ signal }) => fetchCatalogSnapshot(signal),
+    enabled: false,
+    networkMode: 'always',
+    retry: false,
+    gcTime: 0,
+  });
+  const {
+    data: live,
+    isLoading,
+    isFetching,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: ['pokemonList'],
-    queryFn: ({ signal }) => fetchAllPokemons(signal),
+    networkMode: 'always', // IndexedDB is available even when the browser is offline.
+    queryFn: ({ signal, client, queryKey }) => {
+      // Tools can retry before the snapshot request triggers another render.
+      const snapshot = client.getQueryState(snapshotKey);
+      return fetchAllPokemons(
+        signal,
+        (cached) => {
+          if (!client.getQueryData(queryKey)) {
+            client.setQueryData(queryKey, cached, { updatedAt: 1 });
+          }
+        },
+        snapshot?.fetchStatus === 'fetching' || snapshot?.data !== undefined
+      );
+    },
     staleTime: 24 * 60 * 60 * 1000,
     // fetchAllPokemons already performs the bounded 3-attempt cycle with backoff.
     // React Query must not add another retry chain on top of it, and a terminal
@@ -29,11 +66,15 @@ const usePokemonQuerySync = () => {
     retry: false,
     retryOnMount: false,
     refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
+    refetchOnReconnect: (query) => !!query.state.data || !!backup.data,
   });
+  const data = live ?? backup.data;
 
   useEffect(() => {
     mountedRef.current = true;
+    // A PWA can launch offline without ever receiving an offline event. Seed
+    // this state so the first online event triggers a stale catalog refresh.
+    if (navigator.onLine === false) onlineManager.setOnline(false);
     usePokemonStore.getState().setRetrying(false);
     return () => {
       mountedRef.current = false;
@@ -44,14 +85,14 @@ const usePokemonQuerySync = () => {
 
   useEffect(() => {
     // A manual retry keeps the previous error on screen; only the first load shows skeletons.
-    usePokemonStore.getState().setLoading(isLoading && !retryingRef.current);
-  }, [isLoading]);
+    usePokemonStore.getState().setLoading(isLoading && !data && !retryingRef.current);
+  }, [isLoading, data]);
 
   useEffect(() => {
-    if (error) {
+    if (error && !data) {
       usePokemonStore.getState().setError('Failed to fetch Pokemon data.');
     }
-  }, [error]);
+  }, [error, data]);
 
   useEffect(() => {
     if (!data) return;
@@ -82,15 +123,18 @@ const usePokemonQuerySync = () => {
     usePokemonStore.getState().setReload(reload);
   }, [reload]);
 
-  useEffect(() => {
-    // One-time legacy migration: only seed from pokedex_favorites when Zustand has none.
-    const current = usePokemonStore.getState().favorites;
-    if (current.size > 0) return;
-    const storedFavorites = getFavorites();
-    if (storedFavorites.size > 0) {
-      usePokemonStore.getState().setFavorites(storedFavorites);
-    }
-  }, []);
+  useEffect(watchStorage, []);
+  return {
+    active: !live && !!backup.data,
+    pending: backup.isFetching,
+    failed: backup.isError,
+    refreshing: isFetching,
+    open: () => {
+      if (!data && error && !isFetching && !retryingRef.current) {
+        void backup.refetch({ cancelRefetch: false });
+      }
+    },
+  };
 };
 
 export type { Action };
@@ -124,10 +168,96 @@ export interface PokemonDataContextType extends Omit<PokemonState, 'theme' | 'ac
 export interface PokemonContextType
   extends PokemonDataContextType, PokemonUIContextType, PokemonDispatchContextType {}
 
+// A modal makes the page banner inert. Only suppress it while an inline copy is mounted.
+const useInlineBanners = create<number>(() => 0);
+
+export function StorageConflictBanner({
+  inline = false,
+  localDraft,
+}: {
+  inline?: boolean;
+  localDraft?: 'Showdown' | 'backup';
+}) {
+  const conflict = useStorageConflict();
+  const warnOnExit = useExitWarning();
+  useLayoutEffect(() => {
+    if (!inline || !conflict) return;
+    useInlineBanners.setState((count) => count + 1);
+    return () => useInlineBanners.setState((count) => count - 1);
+  }, [inline, conflict]);
+  if (!conflict) return null;
+  return (
+    <div
+      role="alert"
+      className={`${inline ? 'mb-4 rounded-lg' : 'text-center'} bg-slate-900 px-4 py-3 text-sm text-white shadow-lg`}
+    >
+      {STORAGE_CONFLICT_MESSAGE}{' '}
+      {warnOnExit
+        ? 'Reloading will discard unsaved changes and drafts in this tab. '
+        : 'Reloading will discard any drafts. '}
+      Copy any drafts you want to keep.{' '}
+      <button
+        type="button"
+        id={inline ? undefined : 'review-storage-conflict'}
+        className="min-h-8 font-bold underline"
+        onClick={() => reloadLatestData(localDraft)}
+      >
+        Reload latest data
+      </button>
+    </div>
+  );
+}
+
 export const PokemonProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  usePokemonQuerySync();
-  usePokemonStoreEffects();
-  return <>{children}</>;
+  const backup = usePokemonQuerySync();
+  const retryRegional = usePokemonStoreEffects();
+  const conflict = useStorageConflict();
+  const inlineBanners = useInlineBanners();
+  const unavailable = useStorageUnavailable();
+  useLayoutEffect(() => {
+    if (!conflict) return;
+    const url = new URL(window.location.href);
+    // Never replay this tab's automatic roster over the other tab's restore.
+    const simple = url.searchParams.get('team');
+    if (!simple && !url.searchParams.has('team_data')) return;
+    if (
+      !url.searchParams.has('team_data') &&
+      !window.history.state?.pendingTeamConsent &&
+      simple === usePokemonStore.getState().team.join(',')
+    ) {
+      url.searchParams.delete('team');
+      window.history.replaceState(window.history.state, '', url);
+    } else {
+      // Keep an incoming link intact and require fresh consent even if the
+      // other tab restored an empty roster. This flag survives a reload.
+      window.history.replaceState({ ...window.history.state, pendingTeamConsent: true }, '');
+    }
+  }, [conflict]);
+  return (
+    <>
+      {conflict && inlineBanners === 0 && <StorageConflictBanner />}
+      <CatalogBackup.Provider value={backup}>{children}</CatalogBackup.Provider>
+      {unavailable && !conflict && (
+        <div
+          role="alert"
+          className="fixed bottom-4 left-1/2 z-[10000] w-max max-w-[90vw] -translate-x-1/2 rounded-lg bg-slate-900 px-4 py-3 text-sm text-white"
+        >
+          Browser saving unavailable. Export your data before leaving this tab.
+        </div>
+      )}
+      {retryRegional && (
+        <div
+          role="alert"
+          className="fixed bottom-20 left-1/2 z-50 w-max max-w-[90vw] -translate-x-1/2 rounded-lg bg-slate-900 px-4 py-3 text-sm text-white shadow-lg"
+        >
+          Regional Dex unavailable. Showing National Dex order.{' '}
+          <button type="button" className="font-bold underline" onClick={retryRegional}>
+            Retry regional sort
+          </button>
+        </div>
+      )}
+    </>
+  );
 };
 
 export const usePokemonDispatch = (): PokemonDispatchContextType => {

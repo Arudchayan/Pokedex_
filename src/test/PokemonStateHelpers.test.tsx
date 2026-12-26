@@ -57,6 +57,32 @@ const samplePokemon: PokemonListItem[] = [
 ];
 
 describe('applyFilters', () => {
+  const defaults = {
+    selectedGeneration: 'all',
+    selectedTypes: [],
+    flavorTextSearch: '',
+    minStats: {},
+    selectedAbility: '',
+  };
+  it.each(['1', '#0001', ' 001 '])('matches an exact National Dex number: %s', (searchTerm) => {
+    expect(applyFilters(samplePokemon, { ...defaults, searchTerm })).toEqual([samplePokemon[0]]);
+    expect(
+      applyFilters(samplePokemon, { ...defaults, searchTerm, selectedTypes: ['fire'] })
+    ).toEqual([]);
+  });
+  it.each([
+    ['mr-mime', 'Mr. Mime'],
+    ['farfetchd', 'Farfetch’d'],
+    ['flabebe', 'Flabébé'],
+    ['nidoran-f', 'Nidoran♀'],
+    ['type-null', 'Type: Null'],
+  ])('finds %s by its printed name', (name, searchTerm) => {
+    const entry = { ...samplePokemon[0], name, abilities: ['solar-power'] };
+    expect(
+      applyFilters([entry], { ...defaults, searchTerm, selectedAbility: 'Solar Power' })
+    ).toEqual([entry]);
+  });
+
   it('filters by Mono-type', () => {
     const result = applyFilters(samplePokemon, {
       searchTerm: '',
@@ -91,6 +117,15 @@ describe('applyFilters', () => {
     expect(result.length).toBe(1);
     expect(result[0].name).toBe('dragonite');
   });
+});
+
+it('keeps unnumbered species last when reversing a regional Dex with a #000', () => {
+  const region = new Map([
+    [4, 0],
+    [149, 1],
+  ]);
+  const sorted = applySort(samplePokemon, 'regional-dex', 'desc', new Set(), region);
+  expect(sorted.map((p) => p.id)).toEqual([149, 4, 1]);
 });
 
 describe('applySort', () => {

@@ -44,8 +44,9 @@ const TestComponent = () => {
 };
 
 describe('Undo/Redo Functionality', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     localStorage.clear();
+    await usePokemonStore.persist.rehydrate();
     usePokemonStore.setState({
       team: [],
       history: [],

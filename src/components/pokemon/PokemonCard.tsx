@@ -1,12 +1,14 @@
-import React, { useState, useRef, useEffect, memo } from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
 import { PokemonListItem } from '../../types';
-import TypeBadge from '../charts/TypeBadge';
 import { TYPE_COLORS_HEX } from '../../constants';
 import { playPokemonCry, isAudioEnabled } from '../../services/soundService';
-import { Skeleton } from '../base/Skeleton';
-import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
+import { useIsVisible } from '../../hooks/useIntersectionObserver';
+import type { SortOption } from '../../types/sorting';
+import FieldLandscape from './FieldLandscape';
+import { animatedSprite } from '../../utils/animatedSprite';
+import './entries.css';
 
-interface PokemonCardProps {
+export interface PokemonCardProps {
   pokemon: PokemonListItem;
   onSelect: (id: number) => void;
   onAddToTeam?: (pokemon: PokemonListItem) => void;
@@ -15,321 +17,281 @@ interface PokemonCardProps {
   teamIsFull?: boolean;
   isFavorite?: boolean;
   onToggleFavorite?: (id: number) => void;
+  onAddToComparison?: (pokemon: PokemonListItem) => void;
+  isInComparison?: boolean;
+  comparisonIsFull?: boolean;
   theme: string;
-  isShiny: boolean;
+  isShiny?: boolean;
   isCyberpunk?: boolean;
+  row?: boolean;
+  reducedData?: boolean;
+  animated?: boolean;
+  sortBy?: SortOption;
 }
+
+const statLabels: Record<string, string> = {
+  hp: 'HP',
+  attack: 'Atk',
+  defense: 'Def',
+  'special-attack': 'SpA',
+  'special-defense': 'SpD',
+  speed: 'Spe',
+};
 
 const PokemonCard: React.FC<PokemonCardProps> = ({
   pokemon,
   onSelect,
   onAddToTeam,
   onRemoveFromTeam,
-  isInTeam = false,
-  teamIsFull = false,
-  isFavorite = false,
+  isInTeam,
+  teamIsFull,
+  isFavorite,
   onToggleFavorite,
+  onAddToComparison,
+  isInComparison,
+  comparisonIsFull,
   theme,
   isShiny,
-  isCyberpunk = false,
+  isCyberpunk,
+  row = false,
+  reducedData = false,
+  animated = false,
+  sortBy = 'id',
 }) => {
-  // Minimized state to reduce re-renders.
-  // 'particles' state was removed in favor of CSS animations.
-  // 'isHovered' is kept only for image source swapping and sound triggers.
-  const [isHovered, setIsHovered] = useState(false);
-  const [imgError, setImgError] = useState(false);
-  const [tiltTransform, setTiltTransform] = useState('');
-  const [imgLoaded, setImgLoaded] = useState(false);
+  const { id, name, types } = pokemon;
+  const stat = statLabels[sortBy] && pokemon.stats?.find((item) => item.name === sortBy);
+  const total =
+    pokemon.stats?.length === 6 ? pokemon.stats.reduce((sum, s) => sum + s.value, 0) : null;
+  const [hovered, setHovered] = useState(false);
+  const [failedImage, setFailedImage] = useState<string>();
+  const [failedSprite, setFailedSprite] = useState<string>();
+  const [loadedStill, setLoadedStill] = useState<string>();
+  const [inView, setInView] = useState(false);
+  const imageRef = useRef<HTMLImageElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
-  const cryTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const prefersReducedMotion = usePrefersReducedMotion();
-  const primaryType = pokemon.types[0];
-  const typeColor = TYPE_COLORS_HEX[primaryType] || '#A8A878';
-
+  const nearViewport = useIsVisible(imageRef, { rootMargin: '160px 0px', freezeOnceVisible: true });
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(hoverTimer.current), [id, row]);
+  const cancelHover = () => {
+    clearTimeout(hoverTimer.current);
+    setHovered(false);
+  };
+  const shiny = isShiny || (!row && hovered);
+  const sprite = shiny ? pokemon.shinyImageUrl : pokemon.imageUrl;
+  const base = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
+  const file = `${shiny ? 'shiny/' : ''}${id}.png`;
+  const compact = base + file;
+  const official = `${base}other/official-artwork/${file}`;
+  const thumbnail = `/sprites/pokemon/official-artwork/v1/${shiny ? 'shiny/' : ''}${id}.webp`;
+  const artwork =
+    sprite === compact || sprite === official ? (row || reducedData ? compact : thumbnail) : sprite;
+  const fallback = artwork === compact ? official : compact;
+  const still = artwork && artwork !== failedImage ? artwork : fallback;
+  // Prime the offline thumbnail first. Only request larger GIFs once the
+  // card is substantially visible, never for the virtualizer's overscan.
+  const animate = animated && !row && !reducedData && artwork === thumbnail;
   useEffect(() => {
-    setImgError(false);
-    setImgLoaded(false);
-  }, [pokemon.id]);
-
-  useEffect(() => {
-    return () => {
-      if (cryTimeoutRef.current) {
-        clearTimeout(cryTimeoutRef.current);
-      }
-    };
-  }, []);
-
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (prefersReducedMotion || !cardRef.current) return;
-
-    const rect = cardRef.current.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-
-    const centerX = rect.width / 2;
-    const centerY = rect.height / 2;
-
-    const rotateY = ((x - centerX) / centerX) * 15;
-    const rotateX = ((centerY - y) / centerY) * 15;
-
-    setTiltTransform(
-      `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale(1.05)`
+    const card = cardRef.current;
+    if (!animate || !card || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        setInView(entries[entries.length - 1].intersectionRatio >= 0.5);
+      },
+      { threshold: 0.5 }
     );
-  };
-
-  const handleMouseEnter = () => {
-    setIsHovered(true);
-
-    // Debounce cry playback — only when audio is enabled
-    if (isAudioEnabled()) {
-      if (cryTimeoutRef.current) {
-        clearTimeout(cryTimeoutRef.current);
-      }
-      cryTimeoutRef.current = setTimeout(() => {
-        playPokemonCry(pokemon.id);
-      }, 200);
-    }
-
-    if (!prefersReducedMotion) {
-      setTiltTransform('perspective(1000px) rotateX(0deg) rotateY(0deg) scale(1.05)');
-    }
-  };
-
-  const handleMouseLeave = () => {
-    setIsHovered(false);
-
-    // Cancel pending cry if mouse leaves early
-    if (cryTimeoutRef.current) {
-      clearTimeout(cryTimeoutRef.current);
-      cryTimeoutRef.current = null;
-    }
-
-    setTiltTransform('');
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      onSelect(pokemon.id);
-    }
-  };
-
-  const handleAddToTeam = (event: React.MouseEvent<HTMLButtonElement>) => {
-    event.stopPropagation();
-    if (onAddToTeam && !isInTeam && !teamIsFull) {
-      onAddToTeam(pokemon);
-    }
-  };
-
-  const handleRemoveFromTeam = (event: React.MouseEvent<HTMLButtonElement>) => {
-    event.stopPropagation();
-    if (onRemoveFromTeam && isInTeam) {
-      onRemoveFromTeam(pokemon.id);
-    }
-  };
-
-  const [heartAnimating, setHeartAnimating] = useState(false);
-
-  const handleToggleFavorite = (event: React.MouseEvent<HTMLButtonElement>) => {
-    event.stopPropagation();
-    if (onToggleFavorite) {
-      // Trigger heart pop animation only when toggling ON
-      if (!isFavorite) {
-        setHeartAnimating(true);
-      }
-      onToggleFavorite(pokemon.id);
-    }
-  };
+    observer.observe(card);
+    return () => {
+      observer.disconnect();
+      // The grid may scroll while paused. Wait for a fresh observation on resume.
+      observer.takeRecords();
+      setInView(false);
+    };
+  }, [animate]);
+  const gif =
+    animate && (inView || typeof IntersectionObserver === 'undefined') && loadedStill === still
+      ? animatedSprite(id, Boolean(shiny))
+      : undefined;
+  const playing = gif && gif !== failedSprite;
+  const src = playing ? gif : still;
+  const teamLabel = isInTeam ? 'Remove from team' : teamIsFull ? 'Team full' : 'Add to team';
+  const compareLabel = isInComparison
+    ? 'In Comparison'
+    : comparisonIsFull
+      ? 'Comparison full'
+      : 'Compare';
 
   return (
     <div
       ref={cardRef}
-      role="button"
-      tabIndex={0}
-      aria-label={`View details for ${pokemon.name}`}
-      onKeyDown={handleKeyDown}
-      className={`group relative overflow-visible rounded-xl border cursor-pointer ${
-        isCyberpunk
-          ? 'cyber-card cyber-card-glow'
-          : isInTeam
-            ? 'border-primary-400/60 ring-2 ring-primary-400/60'
-            : theme === 'dark'
-              ? 'border-white/20'
-              : 'border-slate-200'
-      } ${isInTeam && isCyberpunk ? 'ring-2 ring-primary-400/60' : ''}`}
-      style={
-        {
-          '--type-color': typeColor,
-          transform: tiltTransform || undefined,
-          transition: 'transform 0.1s ease-out',
-        } as React.CSSProperties
-      }
-      onClick={() => onSelect(pokemon.id)}
-      onMouseMove={handleMouseMove}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
+      className="dex-entry"
+      data-theme={theme}
+      onPointerEnter={({ pointerType, buttons }) => {
+        if (
+          (pointerType !== 'mouse' && pointerType !== 'pen') ||
+          buttons !== 0 ||
+          !window.matchMedia('(any-hover: hover)').matches
+        )
+          return;
+        clearTimeout(hoverTimer.current);
+        const audioEnabledOnEntry = isAudioEnabled();
+        if (row && !audioEnabledOnEntry) return;
+        hoverTimer.current = setTimeout(() => {
+          if (!row) setHovered(true);
+          if (audioEnabledOnEntry && isAudioEnabled()) playPokemonCry(id);
+        }, 175);
+      }}
+      onPointerLeave={cancelHover}
+      onPointerCancel={cancelHover}
     >
-      {/* Favorite Button */}
-      {onToggleFavorite && (
-        <button
-          onClick={handleToggleFavorite}
-          title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-          aria-label={
-            isFavorite
-              ? `Remove ${pokemon.name} from favorites`
-              : `Add ${pokemon.name} to favorites`
-          }
-          className={`absolute top-2 right-2 sm:top-3 sm:right-3 z-10 p-1 sm:p-1.5 rounded-full backdrop-blur-sm transition-all hover:scale-110 focus:outline-none focus:ring-2 focus:ring-primary-500 ${
-            theme === 'dark'
-              ? 'bg-black/40 hover:bg-black/60'
-              : 'bg-white/60 hover:bg-white/80 shadow-sm'
-          }`}
-        >
-          {isFavorite ? (
-            <svg
-              className={`w-4 h-4 sm:w-5 sm:h-5 text-yellow-400 fill-current ${heartAnimating && !prefersReducedMotion ? 'animate-[heartPop_0.4s_ease-out]' : ''}`}
-              viewBox="0 0 24 24"
-              onAnimationEnd={() => setHeartAnimating(false)}
-            >
-              <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z" />
-            </svg>
-          ) : (
-            <svg
-              className={`w-4 h-4 sm:w-5 sm:h-5 transition-colors ${theme === 'dark' ? 'text-slate-400 hover:text-yellow-400' : 'text-slate-400 hover:text-yellow-500'}`}
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"
-              />
-            </svg>
-          )}
-        </button>
-      )}
-
-      {/* Glow effect - Optimized to use CSS group-hover */}
       <div
-        className="absolute inset-0 rounded-xl opacity-0 group-hover:opacity-30 transition-opacity duration-500 blur-xl pointer-events-none"
-        style={{ backgroundColor: typeColor }}
-      />
-
-      {/* Card content */}
-      <div
-        className={`relative backdrop-blur-lg rounded-xl overflow-hidden ${
-          isCyberpunk
-            ? 'bg-transparent'
-            : theme === 'dark'
-              ? 'bg-black/20'
-              : 'bg-white/80 shadow-sm'
-        }`}
+        className={`dex-sheet ${row ? 'dex-row' : 'dex-card'} ${isCyberpunk ? 'cyber-card cyber-card-glow' : ''}`}
+        style={{ '--species': TYPE_COLORS_HEX[types[0]] || '#A8A878' } as React.CSSProperties}
       >
-        <div
-          className={`p-4 flex justify-center items-center aspect-square relative bg-gradient-to-br ${
-            isCyberpunk
-              ? 'from-cyan-500/5 via-transparent to-pink-500/5'
-              : theme === 'dark'
-                ? 'from-white/5 to-transparent'
-                : 'from-slate-100 to-transparent'
-          }`}
-        >
-          {!imgLoaded && (
-            <Skeleton
-              width="100%"
-              height="100%"
-              rounded="lg"
-              animation="wave"
-              className="absolute inset-0"
-            />
-          )}
+        <button
+          type="button"
+          className="dex-details"
+          data-entry-details
+          aria-label={`View details for ${name}`}
+          onClick={() => onSelect(id)}
+        />
+        <div className="dex-art">
+          {!row && !isCyberpunk && <FieldLandscape type={types[0]} id={id} />}
           <img
-            src={(() => {
-              const fallback =
-                isShiny || isHovered
-                  ? `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/${pokemon.id}.png`
-                  : `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${pokemon.id}.png`;
-
-              if (imgError) return fallback;
-
-              const primary = isShiny || isHovered ? pokemon.shinyImageUrl : pokemon.imageUrl;
-              return primary || fallback;
-            })()}
-            onError={() => setImgError(true)}
-            onLoad={() => setImgLoaded(true)}
-            alt={pokemon.name}
+            ref={imageRef}
+            src={nearViewport || typeof IntersectionObserver === 'undefined' ? src : undefined}
+            className={playing ? 'dex-sprite' : undefined}
+            onLoad={() => {
+              if (!playing && still === thumbnail) setLoadedStill(still);
+            }}
+            onError={() => {
+              if (playing) setFailedSprite(gif);
+              else setFailedImage(artwork);
+            }}
+            alt={name}
             width={160}
             height={160}
             decoding="async"
-            className={`w-full h-full object-contain drop-shadow-2xl pixelated transition-all duration-300 group-hover:scale-110 group-hover:drop-shadow-[0_0_30px_rgba(255,255,255,0.5)] ${!imgLoaded ? 'opacity-0' : 'opacity-100'}`}
             loading="lazy"
+            draggable={false}
           />
-
-          {/* Animated background pattern - Optimized to use CSS group-hover opacity */}
-          <div className="absolute inset-0 opacity-0 group-hover:opacity-10 pointer-events-none transition-opacity duration-300">
-            <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white to-transparent animate-shimmer" />
-          </div>
         </div>
-
-        <div
-          className={`p-2.5 sm:p-4 ${
-            isCyberpunk
-              ? 'bg-black/50 border-t border-cyan-500/20'
-              : theme === 'dark'
-                ? 'bg-black/30'
-                : 'bg-white/50'
-          }`}
-        >
-          <p
-            className={`text-[10px] sm:text-sm font-bold ${
-              isCyberpunk
-                ? 'cyber-text opacity-70'
-                : theme === 'dark'
-                  ? 'text-slate-300'
-                  : 'text-slate-500'
-            }`}
-          >
-            #{String(pokemon.id).padStart(4, '0')}
-          </p>
-          <h3
-            className={`text-sm sm:text-xl font-bold capitalize mb-1 sm:mb-2 truncate ${
-              isCyberpunk ? 'cyber-text-pink' : theme === 'dark' ? 'text-white' : 'text-slate-800'
-            }`}
-          >
-            {pokemon.name}
-          </h3>
-          <div className="flex gap-1 sm:gap-2 flex-wrap">
-            {pokemon.types.map((type) => (
-              <TypeBadge key={type} type={type} />
-            ))}
-          </div>
-          {(onAddToTeam || onRemoveFromTeam) && (
-            <div className="mt-2 sm:mt-4 flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={isInTeam ? handleRemoveFromTeam : handleAddToTeam}
-                disabled={!isInTeam && teamIsFull}
-                className={`w-full rounded-md border px-2 py-1.5 sm:px-3 sm:py-2 text-[10px] sm:text-xs font-semibold uppercase tracking-wide transition-all hover:scale-105 focus:outline-none focus:ring-2 focus:ring-primary-400/60 ${
-                  isCyberpunk
-                    ? isInTeam
-                      ? 'cyber-btn border-red-400/60 !text-red-400 hover:!border-red-500 hover:!text-red-300'
-                      : 'cyber-btn cyber-btn-primary disabled:cursor-not-allowed disabled:opacity-40'
-                    : isInTeam
-                      ? theme === 'dark'
-                        ? 'border-red-400/60 bg-red-500/20 text-red-200 hover:bg-red-500/30 hover:shadow-lg hover:shadow-red-500/20'
-                        : 'border-red-300 bg-red-50 text-red-600 hover:bg-red-100 hover:shadow-lg hover:shadow-red-500/10'
-                      : theme === 'dark'
-                        ? 'border-primary-400/60 bg-primary-500/20 text-primary-300 hover:bg-primary-500/30 hover:shadow-lg hover:shadow-primary-500/20 disabled:cursor-not-allowed disabled:opacity-40'
-                        : 'border-primary-400/60 bg-primary-500/10 text-primary-600 hover:bg-primary-500/20 hover:shadow-lg hover:shadow-primary-500/10 disabled:cursor-not-allowed disabled:opacity-40'
-                }`}
-              >
-                {isInTeam ? 'Remove' : teamIsFull ? 'Team full' : 'Add to team'}
-              </button>
-            </div>
+        <span className="dex-number">#{String(id).padStart(4, '0')}</span>
+        <h3 title={name} className={isCyberpunk ? 'cyber-text-pink' : ''}>
+          {name}
+        </h3>
+        <div className="dex-types">
+          {types.map((type) => (
+            <span
+              key={type}
+              style={{ '--badge': TYPE_COLORS_HEX[type] || '#888' } as React.CSSProperties}
+            >
+              {type}
+            </span>
+          ))}
+          {!row && (stat || total !== null) && (
+            <small
+              className="dex-reading"
+              data-ranked={Boolean(stat || sortBy === 'bst')}
+              title={stat ? `Base ${stat.name}` : 'Base stat total'}
+            >
+              <span className="sr-only">{stat ? `Base ${stat.name}` : 'Base stat total'}: </span>
+              <b aria-hidden="true">{stat ? statLabels[stat.name] : 'BST'}</b>{' '}
+              {stat ? stat.value : total}
+            </small>
           )}
         </div>
+        {row && (
+          <dl className="dex-stats">
+            {pokemon.stats?.map(({ name: stat, value }) => (
+              <div key={stat}>
+                <dt title={stat}>{statLabels[stat] || stat}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        <div
+          draggable
+          role="img"
+          className="dex-grip"
+          title="Drag to team"
+          aria-label={`Drag ${name} to team`}
+          onDragStart={(event) => {
+            event.dataTransfer.setData('application/x-pokedex-pokemon', JSON.stringify(pokemon));
+            event.dataTransfer.effectAllowed = 'copy';
+          }}
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 16 20"
+            stroke="currentColor"
+            strokeWidth="3"
+            strokeLinecap="round"
+          >
+            <path d="M5 4h0m6 0h0M5 10h0m6 0h0M5 16h0m6 0h0" />
+          </svg>
+        </div>
+        {onToggleFavorite && (
+          <button
+            type="button"
+            className="dex-star"
+            aria-pressed={!!isFavorite}
+            title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+            aria-label={isFavorite ? `Remove ${name} from favorites` : `Add ${name} to favorites`}
+            onClick={() => onToggleFavorite(id)}
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill={isFavorite ? '#ffc545' : 'none'}
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            >
+              <path d="m12 2 3 6.5 7 1-5 5 1.2 7L12 18l-6.2 3.5 1.2-7-5-5 7-1z" />
+            </svg>
+          </button>
+        )}
+        {(onAddToTeam || onRemoveFromTeam || onAddToComparison) && (
+          <div className="dex-actions">
+            {(onAddToTeam || onRemoveFromTeam) && (
+              <button
+                type="button"
+                title={teamLabel}
+                aria-label={teamLabel}
+                aria-pressed={!!isInTeam}
+                disabled={isInTeam ? !onRemoveFromTeam : teamIsFull || !onAddToTeam}
+                onClick={() => (isInTeam ? onRemoveFromTeam?.(id) : onAddToTeam?.(pokemon))}
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <path d={isInTeam ? 'M5 12l5 5L20 7' : 'M5 12h14M12 5v14'} />
+                </svg>
+                <span>{isInTeam ? 'Remove' : teamIsFull ? 'Full' : 'Team'}</span>
+              </button>
+            )}
+            {onAddToComparison && (
+              <button
+                type="button"
+                title={compareLabel}
+                aria-label={
+                  isInComparison
+                    ? `Added ${name} to comparison`
+                    : comparisonIsFull
+                      ? compareLabel
+                      : `Compare ${name}`
+                }
+                disabled={isInComparison || comparisonIsFull}
+                aria-pressed={!!isInComparison}
+                onClick={() => onAddToComparison(pokemon)}
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <path d={isInComparison ? 'M5 12l5 5L20 7' : 'M3 7h17l-4-4M21 17H4l4 4'} />
+                </svg>
+                <span>{isInComparison ? 'Added' : comparisonIsFull ? 'Full' : 'Compare'}</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

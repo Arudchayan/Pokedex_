@@ -1,5 +1,7 @@
-import { describe, it, expect } from 'vitest';
-import { compressTeam, decompressTeam } from './urlCompression';
+import { describe, it, expect, vi } from 'vitest';
+import LZString from 'lz-string';
+import { compressTeam, decompressTeam, TeamLinkSizeError, teamShareUrl } from './urlCompression';
+import { MAX_COMPRESSED_LENGTH, MAX_DECOMPRESSED_LENGTH } from './securityUtils';
 import { TeamMember, PokemonListItem } from '../types';
 
 describe('urlCompression', () => {
@@ -26,6 +28,38 @@ describe('urlCompression', () => {
 
   it('should return empty string for empty team', () => {
     expect(compressTeam([])).toBe('');
+  });
+
+  it('accepts exactly the JSON limit and rejects one more character before compression', () => {
+    const overhead = JSON.stringify([{ id: 1, i: '' }]).length;
+    const selectedItem = 'a'.repeat(MAX_DECOMPRESSED_LENGTH - overhead);
+    const member = { ...mockMasterList[0], selectedItem };
+    expect(decompressTeam(compressTeam([member]), mockMasterList)[0].selectedItem).toBe(
+      selectedItem
+    );
+    const compress = vi.spyOn(LZString, 'compressToEncodedURIComponent');
+    try {
+      expect(() => compressTeam([{ ...member, selectedItem: selectedItem + 'a' }])).toThrow(
+        TeamLinkSizeError
+      );
+      expect(compress).not.toHaveBeenCalled();
+    } finally {
+      compress.mockRestore();
+    }
+  });
+
+  it('limits the decoded query value even when URL escaping expands it', () => {
+    const payload = '+'.repeat(MAX_COMPRESSED_LENGTH);
+    const compress = vi
+      .spyOn(LZString, 'compressToEncodedURIComponent')
+      .mockReturnValueOnce(payload)
+      .mockReturnValueOnce(payload + 'a');
+    try {
+      expect(new URL(teamShareUrl(mockMasterList)).searchParams.get('team_data')).toBe(payload);
+      expect(() => teamShareUrl(mockMasterList)).toThrow(TeamLinkSizeError);
+    } finally {
+      compress.mockRestore();
+    }
   });
 
   it('should compress and decompress a simple team (IDs only)', () => {

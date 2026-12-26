@@ -1,6 +1,5 @@
 import React, { memo } from 'react';
 import { TeamMember } from '../../types';
-import TypeBadge from '../charts/TypeBadge';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
 
 interface TeamMemberSlotProps {
@@ -37,19 +36,15 @@ const TeamMemberSlot: React.FC<TeamMemberSlotProps> = ({
     <article
       ref={wrapperRef}
       style={style}
-      className={`group relative flex items-center gap-2 rounded-xl border p-2 pl-1 transition-all ${
+      className={`group relative flex items-center gap-1 rounded-xl border border-[var(--team-line)] py-2 px-1 ${
         !prefersReducedMotion ? 'animate-[teamPop_0.3s_ease-out]' : ''
-      } ${isDragging ? 'opacity-40 z-10' : 'opacity-100'} ${
-        theme === 'dark'
-          ? 'border-white/10 bg-white/5 hover:border-primary-400/60 hover:bg-primary-500/10'
-          : 'border-slate-200 bg-slate-50 hover:border-primary-400/60 hover:bg-primary-300/10'
-      }`}
+      } ${isDragging ? 'opacity-40 z-10' : 'opacity-100'}`}
     >
       {/* Reorder Handle */}
       <button
         type="button"
         {...dragHandleProps}
-        className={`p-1.5 rounded cursor-grab active:cursor-grabbing focus:outline-none focus:ring-2 focus:ring-primary-500 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200`}
+        className="p-2 rounded cursor-grab active:cursor-grabbing focus:outline-none focus:ring-2 focus:ring-primary-500 text-[var(--guide-muted)] hover:text-[var(--guide-ink)]"
         title="Drag to reorder"
         aria-label={`Reorder ${member.name}. Position ${index + 1}.`}
       >
@@ -58,7 +53,7 @@ const TeamMemberSlot: React.FC<TeamMemberSlotProps> = ({
         </svg>
       </button>
 
-      <div className="absolute right-2 top-2 flex gap-1 z-10">
+      <div className="order-last flex shrink-0 [&>button]:p-2.5">
         {!isUnavailable && (
           <button
             type="button"
@@ -66,7 +61,7 @@ const TeamMemberSlot: React.FC<TeamMemberSlotProps> = ({
             className={`p-1 rounded-md transition focus:outline-none focus:ring-2 focus:ring-primary-500 ${
               theme === 'dark'
                 ? 'text-slate-400 hover:text-primary-300 hover:bg-white/10'
-                : 'text-slate-400 hover:text-primary-600 hover:bg-slate-200'
+                : 'text-slate-600 hover:text-teal-900 hover:bg-slate-200'
             }`}
             title="Edit Moves & Stats"
             aria-label={`Edit ${member.name}`}
@@ -87,7 +82,7 @@ const TeamMemberSlot: React.FC<TeamMemberSlotProps> = ({
           className={`p-1 rounded-md transition focus:outline-none focus:ring-2 focus:ring-red-500 ${
             theme === 'dark'
               ? 'text-slate-400 hover:text-red-400 hover:bg-white/10'
-              : 'text-slate-400 hover:text-red-600 hover:bg-slate-200'
+              : 'text-slate-600 hover:text-red-800 hover:bg-slate-200'
           }`}
           title="Remove from Team"
           aria-label={`Remove ${member.name} from team`}
@@ -106,11 +101,11 @@ const TeamMemberSlot: React.FC<TeamMemberSlotProps> = ({
       <button
         type="button"
         onClick={() => onSelect(member.id)}
-        className="flex items-center gap-3 text-left w-full pl-1 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500"
+        className="flex min-w-0 flex-1 items-center gap-1 text-left rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500"
       >
         {isUnavailable ? (
           <div
-            className={`flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-xl border text-lg font-black ${
+            className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl border text-lg font-black ${
               theme === 'dark'
                 ? 'border-white/10 bg-slate-900 text-slate-500'
                 : 'border-slate-200 bg-white text-slate-400'
@@ -123,12 +118,10 @@ const TeamMemberSlot: React.FC<TeamMemberSlotProps> = ({
           <img
             src={member.imageUrl}
             alt={member.name}
-            className={`h-14 w-14 flex-shrink-0 rounded-xl border object-contain p-2 drop-shadow ${
-              theme === 'dark' ? 'border-white/10 bg-slate-900' : 'border-slate-200 bg-white'
-            }`}
+            className="h-10 w-10 shrink-0 object-contain"
           />
         )}
-        <div>
+        <div className="min-w-0 [overflow-wrap:anywhere]">
           <p
             className={`text-sm font-semibold capitalize ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}
           >
@@ -139,11 +132,9 @@ const TeamMemberSlot: React.FC<TeamMemberSlotProps> = ({
               Details unavailable
             </p>
           ) : (
-            <div className="mt-1 flex flex-wrap gap-1.5">
-              {member.types.map((type) => (
-                <TypeBadge key={`${member.id}-${type}`} type={type} />
-              ))}
-            </div>
+            <p className="text-xs capitalize text-[var(--team-muted)]">
+              {member.types.join(' · ')}
+            </p>
           )}
         </div>
       </button>

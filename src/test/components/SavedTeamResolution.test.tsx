@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { renderWithProvider, setPokeapiServiceMock } from '../utils';
 import TeamBuilder from '../../components/team/TeamBuilder';
 import MobileTeamSheet from '../../components/team/MobileTeamSheet';
@@ -102,8 +102,9 @@ const mockClipboard = () => {
 };
 
 describe('saved team resolution', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     localStorage.clear();
+    await usePokemonStore.persist.rehydrate();
     usePokemonStore.setState({
       team: [],
       teamCustomizations: {},
@@ -156,13 +157,16 @@ describe('saved team resolution', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(UNAVAILABLE_EXPORT));
 
     writeText.mockClear();
+    history.replaceState(null, '', '/?search=private&team=1&extra=secret#fragment');
     const shareButton = screen.getByRole('button', { name: 'Share team link' });
     expect(shareButton).toBeEnabled();
     fireEvent.click(shareButton);
     await waitFor(() => expect(writeText).toHaveBeenCalled());
 
     const shareUrl = new URL(writeText.mock.calls[0][0] as string);
-    expect(shareUrl.searchParams.get('team')).toBeNull();
+    history.replaceState(null, '', '/');
+    expect([...shareUrl.searchParams.keys()]).toEqual(['team_data']);
+    expect(shareUrl.hash).toBe('');
     const compressed = shareUrl.searchParams.get('team_data');
     expect(compressed).toBeTruthy();
 
@@ -180,6 +184,23 @@ describe('saved team resolution', () => {
     ]);
     expect(restored.map((member) => member.id)).toEqual([SAVED_ID]);
   }, 15000);
+
+  it('keeps a team with a large compressed payload intact without copying a link', async () => {
+    setPokeapiServiceMock();
+    const selectedItem = Array.from({ length: 1000 }, (_, i) => String.fromCharCode(256 + i)).join(
+      ''
+    );
+    usePokemonStore.setState({ team: [1], teamCustomizations: { 1: { selectedItem } } });
+    const writeText = mockClipboard();
+    renderWithProvider(<TeamBuilderHarness />);
+    const share = await screen.findByRole('button', { name: 'Share team link' });
+    const before = location.href;
+    fireEvent.click(share);
+    expect(await screen.findByText(/too large for a link.*export a backup/i)).toBeVisible();
+    expect(writeText).not.toHaveBeenCalled();
+    expect(location.href).toBe(before);
+    expect(usePokemonStore.getState().teamCustomizations[1].selectedItem).toBe(selectedItem);
+  });
 
   it('resolves available species while keeping unresolved IDs as placeholders', async () => {
     setPokeapiServiceMock();
@@ -234,6 +255,42 @@ describe('saved team resolution', () => {
     });
   }, 10000);
 
+  it('retains the team name and library after a quota failure on the last slot and allows retry', async () => {
+    const savedTeams = Array.from({ length: 49 }, (_, i) => ({
+      id: String(i),
+      name: `Saved ${i}`,
+      team: [resolvedPokemon()],
+      updatedAt: i,
+    }));
+    usePokemonStore.setState({ savedTeams });
+    render(
+      <SavedTeamsModal
+        isOpen
+        onClose={noop}
+        currentTeam={[resolvedPokemon()]}
+        onLoadTeam={noop}
+        theme="dark"
+      />
+    );
+    const save = screen.getByRole('button', { name: 'Save' });
+    const input = screen.getByLabelText('New team name');
+    fireEvent.change(input, { target: { value: 'Retry me' } });
+    const before = localStorage.getItem('pokedex-storage');
+    const spy = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('Full', 'QuotaExceededError');
+    });
+    fireEvent.click(save);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not save/i);
+    expect(input).toHaveValue('Retry me');
+    expect(usePokemonStore.getState().savedTeams).toBe(savedTeams);
+    expect(localStorage.getItem('pokedex-storage')).toBe(before);
+    spy.mockRestore();
+    fireEvent.click(save);
+    await waitFor(() => expect(input).toHaveValue(''));
+    expect(usePokemonStore.getState().savedTeams[0].name).toBe('Retry me');
+    expect(screen.queryByText(/could not save/i)).not.toBeInTheDocument();
+  });
+
   it('blocks saving the current team while member details are unavailable', async () => {
     setPokeapiServiceMock({ fetchAllPokemons: [] });
     usePokemonStore.setState({ team: [SAVED_ID] });
@@ -276,7 +333,7 @@ describe('saved team resolution', () => {
     renderWithProvider(<TeamBuilderHarness />);
 
     expect(await screen.findByText('Analytics unavailable')).toBeInTheDocument();
-    expect(screen.queryByText('Offensive Type Coverage')).not.toBeInTheDocument();
+    expect(screen.queryByText('Selected move coverage')).not.toBeInTheDocument();
     expect(screen.queryByText('No common weaknesses!')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Show Details/i })).not.toBeInTheDocument();
   });

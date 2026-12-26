@@ -1,5 +1,24 @@
 import { PokemonMove, TeamMember } from '../types';
 import { TYPE_RELATIONS } from '../constants';
+import { moveKey } from './moveKey';
+
+// PokéAPI also uses null power for fixed damage, counters and one-hit KOs.
+// Include only known variable-power attacks with a super-effective matchup.
+const variablePower = new Set([
+  'beatup',
+  'electroball',
+  'fling',
+  'grassknot',
+  'gyroball',
+  'hardpress',
+  'heatcrash',
+  'heavyslam',
+  'lowkick',
+  'magnitude',
+  'pikapapow',
+  'punishment',
+  'reversal',
+]);
 
 export interface OffensiveCoverageSummary {
   hits: Record<string, number>;
@@ -20,13 +39,17 @@ export const computeOffensiveCoverage = (
 
   movesByMember.forEach((memberMoves) => {
     memberMoves.forEach((move) => {
-      if (!move || !move.type || move.power === null) return;
+      if (!move?.type || !['physical', 'special'].includes(move.damageClass)) return;
+      const key = moveKey(move.name);
+      // Ruination and Comeuppance have placeholder power 1; Hard Press has 0.
+      if ((move.power ?? 0) <= 1 && !variablePower.has(key)) return;
       const relations = TYPE_RELATIONS[move.type];
       if (!relations) return;
-      Object.entries(relations).forEach(([defType, mult]) => {
-        if (mult > 1) {
-          hits[defType] = (hits[defType] ?? 0) + 1;
-        }
+      Object.keys(hits).forEach((defType) => {
+        let multiplier = relations[defType] ?? 1;
+        if (key === 'freezedry' && defType === 'water') multiplier = 2;
+        if (key === 'flyingpress') multiplier *= TYPE_RELATIONS.flying[defType] ?? 1;
+        if (multiplier > 1) hits[defType]++;
       });
     });
   });

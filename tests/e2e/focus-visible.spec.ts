@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from './fixtures';
 import { skipWalkthroughOnboarding } from './helpers';
 import { contrastRatio } from '../../src/test/contrast';
 
@@ -328,7 +328,8 @@ for (const scheme of SCHEMES) {
     expect(scrollState.scrollHeight).toBeGreaterThan(scrollState.clientHeight);
 
     const items = menu.getByRole('menuitem');
-    await expect(items).toHaveCount(16);
+    const itemCount = 17;
+    await expect(items).toHaveCount(itemCount);
 
     const menuBackground = await menu.evaluate(
       (element) => getComputedStyle(element).backgroundColor
@@ -337,7 +338,7 @@ for (const scheme of SCHEMES) {
     const expectedRing =
       scheme === 'dark' ? { r: 255, g: 255, b: 255, a: 1 } : { r: 15, g: 23, b: 42, a: 1 };
 
-    for (let index = 0; index < 16; index += 1) {
+    for (let index = 0; index < itemCount; index += 1) {
       const item = items.nth(index);
       await expect(item).toBeFocused();
 
@@ -364,7 +365,7 @@ for (const scheme of SCHEMES) {
       });
       expect(clearance).toBeGreaterThanOrEqual(4);
 
-      if (index < 15) {
+      if (index < itemCount - 1) {
         await page.keyboard.press('ArrowDown');
       }
     }

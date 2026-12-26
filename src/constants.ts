@@ -4,6 +4,7 @@ import { env } from './config/env';
 export const POKEAPI_GRAPHQL_URL = env.pokeapiUrl;
 export const POKEMON_PER_PAGE = env.pokemonPerPage;
 export const MAX_POKEMON_ID = 1025;
+export const CATALOG_SNAPSHOT_DATE = '2026-12-26';
 
 /** Legal range for a Pokémon base stat (HP/Attack/Defense/Sp. Atk/Sp. Def/Speed). */
 export const MIN_STAT_VALUE = 0;
@@ -27,6 +28,8 @@ export const UI_CONSTANTS = {
   MAX_TEAM_SIZE: 12, // Maximum team size for URL compression
   MAX_SAVED_TEAMS: 50, // Limit number of saved teams to prevent DoS
 } as const;
+
+export const SAVED_TEAMS_FULL_MESSAGE = `All ${UI_CONSTANTS.MAX_SAVED_TEAMS} saved team slots are full. Export a backup with Download JSON in Data Management, then delete a team in Saved Teams to free a slot.`;
 
 // Animation & Transition Constants
 export const ANIMATION_DURATIONS = {

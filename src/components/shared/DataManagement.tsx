@@ -1,18 +1,25 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { usePokemon } from '../../context/PokemonContext';
-import { usePokemonStore } from '../../store/usePokemonStore';
+import { StorageConflictBanner, usePokemon } from '../../context/PokemonContext';
+import {
+  usePokemonStore,
+  useStorageConflict,
+  STORAGE_CONFLICT_MESSAGE,
+} from '../../store/usePokemonStore';
 import { useToast } from '../../context/ToastContext';
 import { useAchievements } from '../../context/AchievementContext';
 import {
   buildPersistenceData,
+  MAX_BACKUP_LENGTH,
   parsePersistenceBackup,
   PersistenceRestorePayload,
 } from '../../utils/persistenceSchema';
 import { SavedTeam } from '../../utils/teamStorage';
 import { importFromShowdown } from '../../utils/teamExport';
 import { MAX_INPUT_LENGTH } from '../../utils/securityUtils';
-import { compressTeam } from '../../utils/urlCompression';
+import { TeamLinkSizeError, teamShareUrl } from '../../utils/urlCompression';
 import Modal from '../base/Modal';
+import { SAVED_TEAMS_FULL_MESSAGE, UI_CONSTANTS } from '../../constants';
+import { useShowdownDraft } from '../../store/teamDrafts';
 
 interface DataManagementProps {
   onClose: () => void;
@@ -29,15 +36,17 @@ const formatCount = (count: number, singular: string): string =>
   `${count} ${singular}${count === 1 ? '' : 's'}`;
 
 const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
+  const full = usePokemonStore((s) => s.savedTeams.length >= UI_CONSTANTS.MAX_SAVED_TEAMS);
   const { theme, teamPokemon: team, favorites, masterPokemonList } = usePokemon();
   const { addToast } = useToast();
   const { unlockAchievement } = useAchievements();
   const [importData, setImportData] = useState('');
   const [shareLink, setShareLink] = useState('');
-  const [isImportingShowdown, setIsImportingShowdown] = useState(false);
+  const { isImportingShowdown, showdownImportText, importTeamName } = useShowdownDraft();
   const [parsedBackup, setParsedBackup] = useState<PersistenceRestorePayload | null>(null);
   const [backupError, setBackupError] = useState<string | null>(null);
   const [isConfirmingRestore, setIsConfirmingRestore] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const [importSummary, setImportSummary] = useState<{
     teamMembers: number;
     favorites: number;
@@ -51,21 +60,20 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
   const restoreFocusAfterConfirmRef = useRef(false);
   const successRef = useRef<HTMLParagraphElement>(null);
 
-  // Showdown Import State
-  const [showdownImportText, setShowdownImportText] = useState('');
-  const [importTeamName, setImportTeamName] = useState('Imported Team');
-
   const showdownPreview = useMemo(() => {
     if (!showdownImportText.trim()) {
       return { status: 'empty' as const, team: null };
     }
 
-    const parsed = importFromShowdown(showdownImportText, masterPokemonList);
+    let error = '';
+    const parsed = importFromShowdown(showdownImportText, masterPokemonList, (message) => {
+      error = message;
+    });
     const importedTeam = Array.isArray(parsed) ? parsed : [];
 
     return importedTeam.length > 0
       ? { status: 'valid' as const, team: importedTeam }
-      : { status: 'invalid' as const, team: null };
+      : { status: 'invalid' as const, team: null, error };
   }, [showdownImportText, masterPokemonList]);
 
   useEffect(() => {
@@ -95,6 +103,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
+        if (restoring) return;
         restoreFocusAfterConfirmRef.current = true;
         setIsConfirmingRestore(false);
         return;
@@ -131,7 +140,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
 
     document.addEventListener('keydown', handleKeyDown, true);
     return () => document.removeEventListener('keydown', handleKeyDown, true);
-  }, [isConfirmingRestore]);
+  }, [isConfirmingRestore, restoring]);
 
   useEffect(() => {
     if (importSummary) {
@@ -145,11 +154,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
         addToast('Team is empty. Add Pokemon to share.', 'error');
         return;
       }
-      const compressed = compressTeam(team);
-      const url = new URL(window.location.href);
-      url.searchParams.set('team_data', compressed);
-      url.searchParams.delete('team'); // clean up simple id list
-      const finalUrl = url.toString();
+      const finalUrl = teamShareUrl(team);
       setShareLink(finalUrl);
 
       try {
@@ -158,15 +163,26 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
       } catch {
         addToast('Link generated. Copy it manually from the box below.', 'info');
       }
-    } catch (_e) {
-      addToast('Failed to generate link.', 'error');
+    } catch (error) {
+      setShareLink('');
+      addToast(
+        error instanceof TeamLinkSizeError ? error.message : 'Failed to generate link.',
+        'error'
+      );
     }
   };
 
   const handleExport = () => {
     const savedTeams = usePokemonStore.getState().savedTeams;
     const data = buildPersistenceData({ team, favorites, savedTeams, theme });
-    const json = JSON.stringify(data, null, 2);
+    const json = JSON.stringify(data);
+    if (!parsePersistenceBackup(json).ok) {
+      addToast(
+        'Backup unavailable. Check for unresolved forms or invalid team data before downloading.',
+        'error'
+      );
+      return;
+    }
 
     // Create download link
     const blob = new Blob([json], { type: 'application/json' });
@@ -181,9 +197,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
   };
 
   const handleBackupInputChange = (value: string) => {
-    if (value.length > MAX_INPUT_LENGTH) return;
-
-    setImportData(value);
+    setImportData(value.length > MAX_BACKUP_LENGTH ? '' : value);
     setImportSummary(null);
     restoreFocusAfterConfirmRef.current = false;
     setIsConfirmingRestore(false);
@@ -194,7 +208,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
       setBackupError(null);
     } else {
       setParsedBackup(null);
-      setBackupError(value.trim() ? result.error : null);
+      setBackupError(value.length > MAX_BACKUP_LENGTH || value.trim() ? result.error : null);
     }
   };
 
@@ -210,16 +224,21 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
     setIsConfirmingRestore(false);
   };
 
-  const handleConfirmRestore = () => {
-    if (!parsedBackup) return;
+  const handleConfirmRestore = async () => {
+    if (!parsedBackup || restoring) return;
 
-    // Validation completed before this point; every write below is a synchronous
-    // in-memory store update, so a malformed backup never reaches application state.
-    const store = usePokemonStore.getState();
-    store.setTeam(parsedBackup.team);
-    store.setFavorites(new Set(parsedBackup.favorites));
-    store.setSavedTeams(parsedBackup.savedTeams);
-    store.setTheme(parsedBackup.theme);
+    setRestoring(true);
+    const restored = await usePokemonStore.getState().restoreBackup(parsedBackup);
+    setRestoring(false);
+    if (!restored) {
+      setIsConfirmingRestore(false);
+      setBackupError(
+        useStorageConflict.getState()
+          ? STORAGE_CONFLICT_MESSAGE
+          : 'Could not save the backup. Check available browser storage and try again. Your data is unchanged.'
+      );
+      return;
+    }
 
     setImportSummary({
       teamMembers: parsedBackup.team.length,
@@ -236,8 +255,8 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
     addToast('Backup restored. Your previous data was replaced.', 'success');
   };
 
-  const handleShowdownImport = () => {
-    if (isImportingShowdown) return;
+  const handleShowdownImport = async () => {
+    if (isImportingShowdown || full) return;
 
     if (showdownImportText.length > MAX_INPUT_LENGTH) {
       addToast('Input data too large.', 'error');
@@ -249,7 +268,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
       return;
     }
 
-    setIsImportingShowdown(true);
+    useShowdownDraft.setState({ isImportingShowdown: true });
 
     try {
       const importedTeam = showdownPreview.team;
@@ -264,22 +283,31 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
       };
 
       // Save into Zustand-persisted savedTeams (single source of truth)
-      usePokemonStore.getState().saveTeamEntry(newSavedTeam);
+      if (!(await usePokemonStore.getState().saveTeamEntry(newSavedTeam))) {
+        if (usePokemonStore.getState().savedTeams.length >= UI_CONSTANTS.MAX_SAVED_TEAMS) return;
+        addToast(
+          useStorageConflict.getState()
+            ? STORAGE_CONFLICT_MESSAGE
+            : 'Could not save the team. Check browser storage and try again.',
+          'error'
+        );
+        return;
+      }
 
+      useShowdownDraft.setState(useShowdownDraft.getInitialState());
       unlockAchievement('data_hoarder');
       addToast(`Successfully saved "${newSavedTeam.name}" to My Teams!`, 'success');
-      setShowdownImportText('');
-      setImportTeamName('Imported Team');
     } catch (e) {
       console.error(e);
       addToast('Failed to import team.', 'error');
     } finally {
-      setIsImportingShowdown(false);
+      useShowdownDraft.setState({ isImportingShowdown: false });
     }
   };
 
   return (
     <Modal isOpen={true} onClose={onClose} title="Data Management" size="md">
+      <StorageConflictBanner inline localDraft={importData ? 'backup' : undefined} />
       <div className="grid gap-8">
         {/* Share Link */}
         <div
@@ -346,8 +374,9 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
           <textarea
             id="import-data"
             value={importData}
+            disabled={restoring}
             onChange={(e) => handleBackupInputChange(e.target.value)}
-            maxLength={MAX_INPUT_LENGTH}
+            maxLength={MAX_BACKUP_LENGTH}
             aria-invalid={backupError ? true : undefined}
             aria-describedby={backupError ? 'import-data-error' : undefined}
             className={`w-full h-32 p-3 rounded-lg border text-sm font-mono mb-3 ${
@@ -430,6 +459,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   onClick={handleConfirmRestore}
+                  disabled={restoring}
                   className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded-lg font-bold transition-colors"
                 >
                   Confirm Restore
@@ -437,6 +467,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
                 <button
                   ref={cancelButtonRef}
                   onClick={handleCancelRestore}
+                  disabled={restoring}
                   className={`px-4 py-2 rounded-lg font-bold transition-colors ${
                     theme === 'dark'
                       ? 'bg-white/10 hover:bg-white/20 text-white'
@@ -490,7 +521,8 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
                 id="import-team-name"
                 type="text"
                 value={importTeamName}
-                onChange={(e) => setImportTeamName(e.target.value)}
+                disabled={isImportingShowdown}
+                onChange={(e) => useShowdownDraft.setState({ importTeamName: e.target.value })}
                 maxLength={50}
                 className={`w-full p-2 rounded-lg border ${theme === 'dark' ? 'bg-black/30 border-white/20 text-white' : 'bg-white border-slate-300'}`}
                 placeholder="My Awesome Team"
@@ -504,9 +536,10 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
               <textarea
                 id="import-showdown"
                 value={showdownImportText}
+                disabled={isImportingShowdown}
                 onChange={(e) => {
                   if (e.target.value.length <= MAX_INPUT_LENGTH) {
-                    setShowdownImportText(e.target.value);
+                    useShowdownDraft.setState({ showdownImportText: e.target.value });
                   }
                 }}
                 maxLength={MAX_INPUT_LENGTH}
@@ -529,15 +562,21 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
                   role="status"
                   className="mt-2 text-sm font-medium text-red-600 dark:text-red-400"
                 >
-                  No valid Pokémon found. Paste a Showdown export such as &quot;Pikachu @ Light
-                  Ball&quot;.
+                  {showdownPreview.error ||
+                    'No valid Pokémon found. Paste a Showdown export such as "Pikachu @ Light Ball".'}
                 </p>
               )}
             </div>
 
+            {full && (
+              <p id="showdown-limit" role="status" className="text-sm">
+                {SAVED_TEAMS_FULL_MESSAGE}
+              </p>
+            )}
             <button
               onClick={handleShowdownImport}
-              disabled={showdownPreview.status !== 'valid' || isImportingShowdown}
+              aria-describedby={full ? 'showdown-limit' : undefined}
+              disabled={full || showdownPreview.status !== 'valid' || isImportingShowdown}
               className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isImportingShowdown ? 'Saving...' : 'Save to My Teams'}

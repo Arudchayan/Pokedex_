@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useId } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { PokemonForm, PokemonListItem } from '../../types';
+import { PokemonForm, PokemonListItem, TeamMember } from '../../types';
+import { regionalForm, resolveRegionalMember } from '../../utils/regionalForms';
 import { fetchPokemonDetails, fetchPokemonMoves } from '../../services/pokeapiService';
 import {
   pokemonDetailsQueryKey,
@@ -22,13 +23,14 @@ import EncountersTab from '../pokemon-detail/EncountersTab';
 import { TYPE_COLORS_HEX } from '../../constants';
 import { calculateTypeEffectiveness } from '../../domain/typeEffectiveness';
 import { usePokemon } from '../../context/PokemonContext';
-import { DEFAULT_DOCUMENT_TITLE } from '../../hooks/usePokemonDetailSharer';
+import '../pokemon/entries.css';
 
 interface PokemonDetailViewProps {
   pokemonId: number;
   onClose: () => void;
-  onNext: () => void;
-  onPrevious: () => void;
+  navigationLabel?: string;
+  onNext?: () => void;
+  onPrevious?: () => void;
   onSelect?: (id: number) => void;
   onAddToTeam?: (pokemon: PokemonListItem) => void;
   onRemoveFromTeam?: (id: number) => void;
@@ -44,6 +46,7 @@ interface PokemonDetailViewProps {
 const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
   pokemonId,
   onClose,
+  navigationLabel,
   onNext,
   onPrevious,
   onSelect,
@@ -59,8 +62,26 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
 }) => {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const focusedNavButton = useRef<HTMLButtonElement | null>(null);
+  React.useLayoutEffect(() => {
+    // Some browsers blur a newly disabled button before the layout effect runs.
+    const button = focusedNavButton.current;
+    if (
+      button?.disabled &&
+      (document.activeElement === button || document.activeElement === document.body)
+    ) {
+      button.parentElement
+        ?.querySelector<HTMLButtonElement>('button:enabled')
+        ?.focus({ preventScroll: true });
+    }
+  }, [onNext, onPrevious]);
+  React.useLayoutEffect(() => {
+    if (panelRef.current) panelRef.current.scrollTop = 0;
+  }, [pokemonId]);
   const previousFocusRef = useRef<Element | null>(null);
-  const { theme, isShiny: globalShiny } = usePokemon();
+  const { theme, isShiny: globalShiny, teamCustomizations } = usePokemon();
+  const rosterFormId = teamCustomizations?.[pokemonId]?.formId;
   const [selectedForm, setSelectedForm] = useState<PokemonForm | null>(null);
   const [showShiny, setShowShiny] = useState(false);
   // Optimization: derived state instead of useState + useEffect
@@ -78,7 +99,7 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
     staleTime: POKEMON_DETAILS_STALE_TIME,
   });
 
-  const movesPokemonId = pokemon?.id ?? pokemonId;
+  const movesPokemonId = selectedForm?.id ?? pokemonId;
   const {
     data: moves = [],
     isLoading: movesLoading,
@@ -132,21 +153,35 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
     const getFocusable = () =>
       Array.from(
         dialog.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          'a[href], button:not([disabled]), summary, textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
         )
       ).filter(isVisibleFocusable);
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing) return;
+      // A linked index or calculator owns Escape, Tab and arrows until it closes.
+      const activeDialog = e.target instanceof Element ? e.target.closest('[role="dialog"]') : null;
+      if (dialog.closest('[inert]') || (activeDialog && activeDialog !== dialog)) return;
       if (e.key === 'Escape') {
         onCloseRef.current();
         return;
       }
-      if (e.key === 'ArrowLeft') {
-        onPreviousRef.current();
-        return;
-      }
-      if (e.key === 'ArrowRight') {
-        onNextRef.current();
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        if (
+          e.altKey ||
+          e.metaKey ||
+          e.ctrlKey ||
+          e.shiftKey ||
+          (e.target instanceof Element &&
+            e.target.closest(
+              'input,select,textarea,[contenteditable],[role="combobox"],[role="slider"],[role="tablist"]'
+            ))
+        )
+          return;
+        const navigate = e.key === 'ArrowLeft' ? onPreviousRef.current : onNextRef.current;
+        if (!navigate) return;
+        e.preventDefault();
+        navigate();
         return;
       }
       if (e.key !== 'Tab') return;
@@ -171,30 +206,23 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
     document.addEventListener('keydown', handleKeyDown);
 
     const closeButton = dialog.querySelector<HTMLElement>('button[aria-label="Close"]');
-    const timer = window.setTimeout(() => {
-      (closeButton && isVisibleFocusable(closeButton) ? closeButton : getFocusable()[0])?.focus();
-    }, 50);
+    closeButton?.focus({ preventScroll: true });
 
     return () => {
-      window.clearTimeout(timer);
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, []);
 
   // Sync document title with open Pokémon
   useEffect(() => {
-    if (!pokemon) {
-      document.title = 'Pokemon details · Pokedex';
-      return () => {
-        document.title = DEFAULT_DOCUMENT_TITLE;
-      };
-    }
-    const name = pokemon.name.charAt(0).toUpperCase() + pokemon.name.slice(1);
-    document.title = `${name} · Pokedex`;
+    const catalogTitle = document.title;
+    const label = selectedForm && !selectedForm.isDefault ? selectedForm.name : pokemon?.name;
+    const name = label ? label.charAt(0).toUpperCase() + label.slice(1) : 'Pokémon details';
+    document.title = `${name} · Pokédex`;
     return () => {
-      document.title = DEFAULT_DOCUMENT_TITLE;
+      document.title = catalogTitle;
     };
-  }, [pokemon]);
+  }, [pokemon, selectedForm]);
 
   // Sync local shiny state with global shiny state when opening
   useEffect(() => {
@@ -204,11 +232,11 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
   useEffect(() => {
     if (pokemon) {
       const defaultForm = pokemon.forms.find((f) => f.isDefault) || pokemon.forms[0];
-      setSelectedForm(defaultForm);
+      setSelectedForm(pokemon.forms.find((form) => form.id === rosterFormId) ?? defaultForm);
       setIsMovesExpanded(false);
       setSelectedGen(null);
     }
-  }, [pokemon]);
+  }, [pokemon, rosterFormId]);
 
   // Optimization: useMemo instead of useEffect to avoid double render
   const typeEffectiveness = useMemo(() => {
@@ -235,13 +263,25 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
     }
   };
 
+  const supported =
+    selectedForm &&
+    pokemon &&
+    (selectedForm.isDefault ||
+      regionalForm(pokemon.id, selectedForm.id)?.[2] === selectedForm.name);
+  const teamRestriction = !supported
+    ? 'This form is unavailable for teams.'
+    : isInTeam && (rosterFormId ?? pokemon.id) !== selectedForm.id
+      ? 'Another form is on your team. Remove it first.'
+      : undefined;
+
   const handleAddToTeam = () => {
-    if (!pokemon || !selectedForm || !onAddToTeam) {
+    if (!pokemon || !selectedForm || !onAddToTeam || teamRestriction) {
       return;
     }
 
-    const listItem: PokemonListItem = {
+    const listItem: TeamMember = {
       id: pokemon.id,
+      ...(!selectedForm.isDefault && { formId: selectedForm.id, isShiny: showShiny }),
       name: pokemon.name,
       imageUrl: selectedForm.imageUrl,
       shinyImageUrl: selectedForm.shinyImageUrl,
@@ -251,7 +291,7 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
       abilities: selectedForm.abilities.map((a) => a.name),
     };
 
-    onAddToTeam(listItem);
+    onAddToTeam(resolveRegionalMember(listItem));
   };
 
   const handleRemoveFromTeam = () => {
@@ -295,7 +335,7 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
   return (
     <div
       ref={dialogRef}
-      className={`fixed inset-0 backdrop-blur-sm flex items-end sm:items-center justify-center z-[1050] sm:p-4 ${
+      className={`fixed inset-0 flex items-end sm:items-center justify-center z-[1050] sm:p-4 ${
         theme === 'dark' ? 'bg-black/70' : 'bg-slate-500/50'
       }`}
       onClick={onClose}
@@ -307,78 +347,77 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
         : { 'aria-label': 'Pokemon details' })}
     >
       <div
-        className={`backdrop-blur-2xl w-full max-w-4xl overflow-y-auto relative shadow-2xl border rounded-t-2xl sm:rounded-2xl max-h-[95vh] sm:max-h-[90vh] ${
+        ref={panelRef}
+        className={`w-full max-w-4xl overflow-y-auto relative shadow-2xl border rounded-t-[14px] sm:rounded-[14px] max-h-[95dvh] sm:max-h-[90dvh] ${
           theme === 'dark'
-            ? 'bg-black/40 shadow-black/50 border-white/20'
-            : 'bg-white/90 shadow-slate-400/50 border-slate-200'
+            ? 'bg-[#24292c] text-slate-100 border-white/20'
+            : 'bg-[#fffdf9] text-slate-800 border-slate-200'
         }`}
+        style={{
+          backgroundColor: `var(--guide-panel, ${theme === 'dark' ? '#24292c' : '#fffdf9'})`,
+        }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Mobile drag indicator */}
-        <div className="sm:hidden flex justify-center pt-2 pb-0 sticky top-0 z-30">
-          <div
-            className={`w-10 h-1 rounded-full ${theme === 'dark' ? 'bg-white/30' : 'bg-slate-300'}`}
-          />
+        <div
+          className="dex-nav"
+          role="group"
+          aria-label={navigationLabel}
+          onFocus={(event) => {
+            if (event.target instanceof HTMLButtonElement) focusedNavButton.current = event.target;
+          }}
+          onBlur={(event) => {
+            if (!(event.target instanceof HTMLButtonElement && event.target.disabled))
+              focusedNavButton.current = null;
+          }}
+        >
+          <button onClick={onPrevious} disabled={!onPrevious} aria-label="Previous Pokemon">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              className="h-12 w-12"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M15 19l-7-7 7-7"
+              />
+            </svg>
+          </button>
+          <button onClick={onNext} disabled={!onNext} aria-label="Next Pokemon">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              className="h-12 w-12"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+          <span className="ml-2 text-sm font-medium" aria-live="polite">
+            {navigationLabel}
+          </span>
+          <button onClick={onClose} aria-label="Close">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              className="h-6 w-6 sm:h-8 sm:w-8"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M6 18L18 6M6 6l12 12"
+              />
+            </svg>
+          </button>
         </div>
-
-        {/* Navigation arrows - hidden on mobile to save space */}
-        <button
-          onClick={onPrevious}
-          className={`hidden sm:block fixed left-4 top-1/2 -translate-y-1/2 transition-transform hover:scale-110 z-10 ${theme === 'dark' ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'}`}
-          aria-label="Previous Pokemon"
-        >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            className="h-12 w-12"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M15 19l-7-7 7-7"
-            />
-          </svg>
-        </button>
-        <button
-          onClick={onNext}
-          className={`hidden sm:block fixed right-4 top-1/2 -translate-y-1/2 transition-transform hover:scale-110 z-10 ${theme === 'dark' ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'}`}
-          aria-label="Next Pokemon"
-        >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            className="h-12 w-12"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-          </svg>
-        </button>
-        <button
-          onClick={onClose}
-          className={`absolute top-2 right-2 sm:top-4 sm:right-4 p-1.5 rounded-lg transition-colors z-20 ${theme === 'dark' ? 'text-slate-300 hover:text-white hover:bg-white/10' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'}`}
-          aria-label="Close"
-        >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            className="h-6 w-6 sm:h-8 sm:w-8"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M6 18L18 6M6 6l12 12"
-            />
-          </svg>
-        </button>
-
-        {(loading || !pokemon || !selectedForm) && (
+        {!error && (loading || !pokemon || !selectedForm) && (
           <div className="flex justify-center items-center h-96">
             <Loader size="h-16 w-16" />
           </div>
@@ -386,7 +425,7 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
         {error && <div className="flex justify-center items-center h-96 text-red-400">{error}</div>}
 
         {pokemon && selectedForm && (
-          <div>
+          <div className="species-profile">
             <DetailHeader
               theme={theme}
               pokemon={pokemon}
@@ -399,6 +438,7 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
               onAddToTeam={onAddToTeam ? handleAddToTeam : undefined}
               onRemoveFromTeam={onRemoveFromTeam ? handleRemoveFromTeam : undefined}
               isInTeam={isInTeam}
+              teamRestriction={teamRestriction}
               teamIsFull={teamIsFull}
               megaForm={megaForm}
               isMegaEvolved={isMegaEvolved}
@@ -408,49 +448,11 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
               titleId={titleId}
             />
 
-            <div className="p-4 sm:p-8">
-              <div
-                className={`grid grid-cols-1 lg:grid-cols-2 gap-8 ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}
-              >
-                <div className="flex flex-col gap-8">
-                  <div
-                    className={`flex justify-center items-center rounded-lg p-4 h-64 ${theme === 'dark' ? 'bg-black/10' : 'bg-slate-100'}`}
-                  >
-                    {(() => {
-                      let currentImageUrl = showShiny
-                        ? selectedForm.shinyImageUrl
-                        : selectedForm.imageUrl;
-
-                      // If a generation is selected and it exists in the data
-                      if (selectedGen && pokemon.genSprites && pokemon.genSprites[selectedGen]) {
-                        const genSpriteSet = pokemon.genSprites[selectedGen];
-                        const genSprite =
-                          showShiny && genSpriteSet.shiny
-                            ? genSpriteSet.shiny
-                            : genSpriteSet.default;
-                        if (genSprite) {
-                          currentImageUrl = genSprite;
-                        }
-                      }
-
-                      return (
-                        <img
-                          src={currentImageUrl}
-                          alt={selectedForm.name}
-                          className="h-full object-contain drop-shadow-lg"
-                          loading="lazy"
-                        />
-                      );
-                    })()}
-                  </div>
-                  <p
-                    className={`text-center italic p-4 rounded-lg ${theme === 'dark' ? 'text-slate-300 bg-black/10' : 'text-slate-600 bg-slate-100'}`}
-                  >
-                    "{pokemon.flavorText}"
-                  </p>
-
+            <div className="species-body">
+              <div className="species-columns">
+                <div>
                   <DetailSection title={`Base Stats (Total: ${statTotal})`} theme={theme}>
-                    <div className="space-y-2">
+                    <div className="species-stats">
                       {selectedForm.stats.map((stat) => (
                         <StatBar
                           key={stat.name}
@@ -466,8 +468,13 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
                     <DetailSection title="Evolution Chain" theme={theme}>
                       <EvolutionGraph
                         chain={pokemon.evolutionChain}
+                        currentId={pokemon.id}
                         onSelectPokemon={(id) => {
                           if (onSelect && id !== pokemon.id) {
+                            // The old evolution button unmounts while the next profile loads.
+                            dialogRef.current
+                              ?.querySelector<HTMLButtonElement>('button[aria-label="Close"]')
+                              ?.focus({ preventScroll: true });
                             onSelect(id);
                           }
                         }}
@@ -477,7 +484,7 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
                   )}
                 </div>
 
-                <div className="flex flex-col gap-6">
+                <div>
                   {pokemon.forms && pokemon.forms.length > 0 && (
                     <DetailSection title="Forms & Variants" theme={theme} defaultOpen={false}>
                       <FormSelector
@@ -490,7 +497,7 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
                   )}
 
                   <DetailSection title="Pokédex Data" theme={theme}>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    <div className="species-facts">
                       <InfoPill
                         label="Height"
                         value={`${(selectedForm.height / 10).toFixed(1)} m`}
@@ -507,17 +514,14 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
                       <InfoPill
                         label="Abilities"
                         value={
-                          <div className="flex flex-wrap gap-1 justify-center">
-                            {selectedForm.abilities.map((a, i) => (
-                              <React.Fragment key={a.name}>
-                                {i > 0 && ', '}
-                                <button
-                                  onClick={() => onOpenAbilityDex?.(a.name.replace(/-/g, ' '))}
-                                  className={`hover:underline ${theme === 'dark' ? 'text-primary-300 hover:text-primary-200' : 'text-primary-600 hover:text-primary-500'}`}
-                                >
-                                  {a.name.replace(/-/g, ' ')}
-                                </button>
-                              </React.Fragment>
+                          <div className="flex flex-wrap gap-x-3">
+                            {selectedForm.abilities.map((a) => (
+                              <button
+                                key={a.name}
+                                onClick={() => onOpenAbilityDex?.(a.name.replace(/-/g, ' '))}
+                              >
+                                {a.name.replace(/-/g, ' ')}
+                              </button>
                             ))}
                           </div>
                         }
@@ -527,7 +531,7 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
                   </DetailSection>
 
                   <DetailSection title="Training" theme={theme} defaultOpen={false}>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    <div className="species-facts">
                       <InfoPill
                         label="Capture Rate"
                         value={`${pokemon.captureRate}`}
@@ -543,7 +547,7 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
                   </DetailSection>
 
                   <DetailSection title="Breeding" theme={theme} defaultOpen={false}>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="species-facts">
                       <InfoPill
                         label="Gender"
                         value={renderGenderInfo(pokemon.genderRate)}

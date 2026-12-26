@@ -75,7 +75,7 @@ export const ALL_TOURS: TourDefinition[] = [
         position: 'bottom',
         content: (
           <div className="space-y-2">
-            <p>Click the hamburger menu to access all features:</p>
+            <p>Open Tools or the mobile menu to find:</p>
             <ul className="list-disc list-inside text-sm space-y-1 ml-2">
               <li>Pokédex tools and calculators</li>
               <li>Games and challenges</li>
@@ -97,7 +97,7 @@ export const ALL_TOURS: TourDefinition[] = [
         position: 'bottom',
         content: (
           <div className="space-y-2">
-            <p>Search for Pokémon by name or ID instantly.</p>
+            <p>Try a name like “Mr. Mime” or a number like #025.</p>
             <p className="text-sm text-slate-500 dark:text-slate-400">
               <strong>Pro tip:</strong> Press{' '}
               <kbd className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700">/</kbd> from

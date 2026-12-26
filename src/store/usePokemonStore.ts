@@ -1,11 +1,13 @@
 import { useMemo } from 'react';
-import { create } from 'zustand';
-import { devtools, persist } from 'zustand/middleware';
+import { create, createStore } from 'zustand';
+import { devtools, persist, type StorageValue } from 'zustand/middleware';
+import { useSavedTeamDraft, useShowdownDraft } from './teamDrafts';
 import type { PokemonListItem, TeamMember } from '../types';
 import {
   ACCENT_COLORS,
   DEFAULT_POKEDEX,
   POKEDEX_OPTIONS,
+  UI_CONSTANTS,
   type AccentColor,
   type PokedexId,
 } from '../constants';
@@ -20,7 +22,10 @@ import type {
   SavedTeamEntry,
 } from './pokemonStoreTypes';
 import { reducePokemonStore } from './pokemonStoreReducer';
-import { validateSavedTeam } from '../utils/teamStorage';
+import { validateSavedTeam, validateTeamMember } from '../utils/teamStorage';
+import { hasSupportedCollections } from '../utils/rosterLimits';
+import { regionalForm } from '../utils/regionalForms';
+import type { PersistenceRestorePayload } from '../utils/persistenceSchema';
 import { sanitizeFavoriteIds, saveFavorites } from '../utils/favorites';
 import {
   applyTeamCustomization,
@@ -63,12 +68,12 @@ export interface PokemonActions {
   clearFilters: () => void;
   setFlavorTextSearch: (value: string) => void;
 
-  addToTeam: (pokemon: PokemonListItem) => void;
-  removeFromTeam: (id: number) => void;
-  updateTeamMember: (id: number, updates: Partial<TeamMember>) => void;
+  addToTeam: (pokemon: PokemonListItem) => boolean;
+  removeFromTeam: (id: number) => boolean;
+  updateTeamMember: (id: number, updates: Partial<TeamMember>) => boolean;
   reorderTeam: (fromIndex: number, toIndex: number) => void;
-  clearTeam: () => void;
-  setTeam: (team: PokemonListItem[]) => void;
+  clearTeam: () => boolean;
+  setTeam: (team: PokemonListItem[]) => boolean;
 
   setFavorites: (favorites: Set<number>) => void;
   toggleFavorite: (id: number) => void;
@@ -96,9 +101,10 @@ export interface PokemonActions {
   // Consolidated persistence actions
   unlockAchievement: (id: string) => void;
   recordGameResult: (gameId: string, win: boolean) => void;
-  saveTeamEntry: (entry: SavedTeamEntry) => void;
+  saveTeamEntry: (entry: SavedTeamEntry) => Promise<boolean>;
   deleteSavedTeam: (id: string) => void;
   setSavedTeams: (teams: SavedTeamEntry[]) => void;
+  restoreBackup: (backup: PersistenceRestorePayload) => Promise<boolean>;
 }
 
 const TEAM_CAPACITY = env.teamCapacity;
@@ -158,7 +164,7 @@ type PersistedPokemonStorage = {
   [key: string]: unknown;
 };
 
-const partializePokemonStore = (state: PokemonState & PokemonActions) => ({
+const partializePokemonStore = (state: PokemonState) => ({
   team: state.team,
   teamCustomizations: state.teamCustomizations,
   favorites: Array.from(state.favorites),
@@ -171,6 +177,273 @@ const partializePokemonStore = (state: PokemonState & PokemonActions) => ({
 });
 
 type PersistedPokemonState = ReturnType<typeof partializePokemonStore>;
+const STORAGE_KEY = 'pokedex-storage';
+const STORAGE_VERSION = 1;
+
+function validateSnapshot(raw: string): StorageValue<PersistedPokemonState> {
+  const record = JSON.parse(raw);
+  const state = record?.state;
+  if (
+    (record?.version !== 0 && record?.version !== STORAGE_VERSION) ||
+    !state ||
+    typeof state !== 'object' ||
+    Array.isArray(state) ||
+    !Object.keys(partializePokemonStore(initialState)).some((key) => Object.hasOwn(state, key)) ||
+    ['team', 'favorites', 'savedTeams'].some((key) => key in state && !Array.isArray(state[key]))
+  )
+    throw new Error('Unsupported Pokédex snapshot');
+  if (state.team && normalizeTeam(state.team, []).length !== state.team.length)
+    throw new Error('Loading this snapshot would discard a roster member');
+  if (
+    !(state.team ?? []).every(hasSupportedCollections) ||
+    !Object.values(state.teamCustomizations ?? {}).every(hasSupportedCollections)
+  )
+    throw new Error('Unsupported collections in saved roster');
+  if (
+    state.favorites &&
+    sanitizeFavoriteIds(state.favorites).size !== new Set(state.favorites).size
+  )
+    throw new Error('Loading this snapshot would discard a favorite');
+  // The legacy importer can salvage individual members because its source
+  // stays intact. A consolidated record would be replaced on migration/edit.
+  for (const entry of state.savedTeams ?? []) {
+    const validated = validateSavedTeam(entry);
+    if (!validated || validated.team.length !== entry.team.length) {
+      throw new Error('Loading this snapshot would discard a saved team or member');
+    }
+  }
+  return record;
+}
+
+// Added defaults and property order are harmless. Preserve the source if
+// migration or sanitization changes or omits any existing field.
+function retainsFields(original: unknown, normalized: unknown): boolean {
+  if (original === normalized) return true;
+  if (!original || !normalized || typeof original !== 'object' || typeof normalized !== 'object')
+    return false;
+  if (Array.isArray(original) !== Array.isArray(normalized)) return false;
+  return Object.entries(original).every(
+    ([key, value]) =>
+      Object.hasOwn(normalized, key) &&
+      retainsFields(value, (normalized as Record<string, unknown>)[key])
+  );
+}
+
+function repairTrailingCharacter(raw: string) {
+  const candidate = raw.trimEnd().slice(0, -1);
+  try {
+    validateSnapshot(candidate);
+    return candidate;
+  } catch {
+    return null;
+  }
+}
+
+type Recovery = { original: string; repaired: string | null };
+export const useStorageRecovery = create<Recovery | null>(() => null);
+
+// Track the exact record this tab hydrated or committed. Storage events are
+// asynchronous, so check again at write time even when no event has arrived.
+let baseline: string | null = null;
+let preserveBaseline = false;
+let backupKey: string | undefined;
+let memoryOnly = false;
+let migrating = false;
+let lastSnapshot: string | undefined;
+let hydration = 0;
+let revision = 0;
+export const useStorageUnavailable = create<boolean>(() => {
+  try {
+    return !navigator.locks?.request;
+  } catch {
+    return true;
+  }
+});
+export const useStorageConflict = create<boolean>(() => false);
+export const STORAGE_CONFLICT_MESSAGE =
+  'Another tab changed your data. Saving is paused. Reload before editing.';
+
+function hasConflict() {
+  const current = localStorage.getItem(STORAGE_KEY);
+  const conflict = current !== baseline;
+  useStorageConflict.setState(conflict);
+  return conflict;
+}
+
+export function checkStorageConflict() {
+  if (memoryOnly) return false;
+  try {
+    return hasConflict();
+  } catch {
+    // Keep in-memory editing available when storage is disabled.
+    return useStorageConflict.getState();
+  }
+}
+
+export function watchStorage() {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === STORAGE_KEY || event.key === null) checkStorageConflict();
+  };
+  window.addEventListener('storage', onStorage);
+  window.addEventListener('pageshow', checkStorageConflict);
+  checkStorageConflict();
+  return () => {
+    window.removeEventListener('storage', onStorage);
+    window.removeEventListener('pageshow', checkStorageConflict);
+  };
+}
+
+function serialize(state: PokemonState) {
+  return JSON.stringify({ state: partializePokemonStore(state), version: STORAGE_VERSION });
+}
+
+const pendingWrites = createStore<number>(() => 0);
+// Implicit edits are already visible in memory when the lock request starts.
+// Settling that request does not mean the edit reached storage.
+let unsavedEdits = false;
+export const useExitWarning = create<boolean>(() => false);
+
+function updateExitWarning(dirty = unsavedEdits) {
+  unsavedEdits = dirty;
+  useExitWarning.setState(dirty || pendingWrites.getState() > 0);
+}
+
+function warnBeforeExit(event: BeforeUnloadEvent) {
+  event.preventDefault();
+  event.returnValue = true;
+}
+
+pendingWrites.subscribe(() => updateExitWarning());
+useExitWarning.subscribe((warn) => {
+  if (warn) window.addEventListener('beforeunload', warnBeforeExit);
+  else window.removeEventListener('beforeunload', warnBeforeExit);
+});
+
+export function reloadLatestData(localDraft?: 'Showdown' | 'backup') {
+  const warnOnExit = useExitWarning.getState();
+  const { showdownImportText, importTeamName } = useShowdownDraft.getState();
+  const showdown =
+    localDraft === 'Showdown' ||
+    showdownImportText.length > 0 ||
+    importTeamName !== useShowdownDraft.getInitialState().importTeamName;
+  const hasDraft =
+    showdown || localDraft === 'backup' || useSavedTeamDraft.getState().newTeamName !== '';
+  if (warnOnExit || hasDraft) {
+    let changes = 'unsaved changes';
+    if (hasDraft)
+      changes += showdown ? ', including your Showdown draft' : ', including your drafts';
+    if (!window.confirm(`Discard ${changes} in this tab and reload the latest saved data?`)) return;
+  }
+  if (warnOnExit) {
+    // Avoid a second prompt, but restore protection if navigation is cancelled.
+    window.removeEventListener('beforeunload', warnBeforeExit);
+    window.setTimeout(() => {
+      if (useExitWarning.getState()) window.addEventListener('beforeunload', warnBeforeExit);
+    }, 0);
+  }
+  window.location.reload();
+}
+
+// A queued snapshot may be superseded by another edit. Only consume an incoming
+// link once the current state, including any such edit, has reached storage.
+export function isSnapshotDurable() {
+  return (
+    !memoryOnly &&
+    !pendingWrites.getState() &&
+    lastSnapshot === serialize(usePokemonStore.getState()) &&
+    !checkStorageConflict()
+  );
+}
+
+export function onWritesSettled(listener: () => void) {
+  return pendingWrites.subscribe((count) => {
+    if (!count) listener();
+  });
+}
+
+// The check and mutation must run synchronously under the same origin-wide lock.
+// Never fall back to an unlocked write, even for migrations and clearStorage().
+async function withStorageLock(
+  commit: () => boolean,
+  recovery: Recovery | null = null
+): Promise<boolean> {
+  if (memoryOnly || useStorageRecovery.getState() !== recovery) return false;
+  const generation = hydration;
+  pendingWrites.setState((count) => count + 1);
+  try {
+    if (!navigator.locks?.request) {
+      useStorageUnavailable.setState(true);
+      return false;
+    }
+    return await navigator.locks.request(STORAGE_KEY, () => {
+      if (generation !== hydration || useStorageRecovery.getState() !== recovery || hasConflict())
+        return false;
+      return commit();
+    });
+  } catch (error) {
+    useStorageUnavailable.setState(true);
+    logger.warn('Unable to persist Pokédex data', error);
+    return false;
+  } finally {
+    pendingWrites.setState((count) => count - 1);
+  }
+}
+
+// Called only while holding STORAGE_KEY. Reuse a verified backup on retry
+// if the replacement failed (for example, because the quota ran out).
+function preserveOriginal() {
+  if (baseline === null) return;
+  if (!backupKey || localStorage.getItem(backupKey) !== baseline) {
+    backupKey = undefined;
+    const prefix = `${STORAGE_KEY}:recovery:`;
+    // A previous tab or reload may have saved the copy before a quota error.
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(prefix) && localStorage.getItem(key) === baseline) {
+        backupKey = key;
+        break;
+      }
+    }
+    if (!backupKey) {
+      const key = `${prefix}${crypto.randomUUID()}`;
+      if (localStorage.getItem(key) !== null) throw new Error('Recovery key already exists');
+      localStorage.setItem(key, baseline);
+      if (localStorage.getItem(key) !== baseline) throw new Error('Could not verify original data');
+      backupKey = key;
+    }
+  }
+  if (hasConflict()) throw new Error('Storage changed during backup');
+}
+
+export function recoverStorage(recovery: Recovery, action: 'repair' | 'reset') {
+  return withStorageLock(() => {
+    const replacement = action === 'repair' ? recovery.repaired : serialize(initialState);
+    if (!replacement || recovery.original !== baseline) return false;
+    preserveOriginal();
+    // Keep writes paused until reload hydrates the replacement.
+    localStorage.setItem(STORAGE_KEY, replacement);
+    return true;
+  }, recovery);
+}
+
+function writeSnapshot(value: string) {
+  if (preserveBaseline) preserveOriginal();
+  localStorage.setItem(STORAGE_KEY, value);
+  preserveBaseline = false;
+  baseline = lastSnapshot = value;
+  updateExitWarning(false);
+  useStorageUnavailable.setState(false);
+  // Update legacy mirrors only after the authoritative record succeeds.
+  try {
+    const { favorites, theme, accent } = JSON.parse(value).state;
+    saveFavorites(new Set<number>(favorites));
+    localStorage.setItem('theme', theme);
+    localStorage.setItem('accent', accent);
+  } catch {
+    // The complete snapshot is already durable.
+  }
+  return true;
+}
 
 const isTheme = (value: unknown): value is 'dark' | 'light' =>
   value === 'dark' || value === 'light';
@@ -200,7 +473,7 @@ function normalizeTeam(value: unknown, fallback: number[]): number[] {
       }
       return undefined;
     })
-    .filter((id): id is number => id !== undefined);
+    .filter((id): id is number => id !== undefined && Number.isSafeInteger(id) && id > 0);
 }
 
 function normalizeTeamCustomizations(
@@ -213,8 +486,21 @@ function normalizeTeamCustomizations(
   const allowed = new Set(teamIds);
 
   const ingest = (id: number, raw: unknown) => {
-    if (!allowed.has(id)) return;
-    const customization = extractTeamCustomization(raw);
+    if (!allowed.has(id) || !hasSupportedCollections(raw)) return;
+    if (raw && typeof raw === 'object' && 'formId' in raw) {
+      const form = regionalForm(id, raw.formId);
+      // Validate the edits independently of a corrupt identity. Never trust stored artwork.
+      const member = validateTeamMember({
+        ...raw,
+        id,
+        name: form?.[2] ?? 'Unknown form',
+        formId: form?.[1],
+        imageUrl: '',
+      });
+      if (!member) return;
+      raw = { ...member, formId: form?.[1] ?? 0 };
+    }
+    const customization = extractTeamCustomization(raw, id);
     if (customization) result[id] = customization;
   };
 
@@ -288,120 +574,75 @@ function normalizeSavedTeams(value: unknown, fallback: SavedTeamEntry[]): SavedT
     .filter((t): t is SavedTeamEntry => t !== null);
 }
 
-/**
- * Legacy storage migration — only runs if no Zustand-persisted data exists.
- * Gated behind a version flag so we can remove it safely in a future release.
- * Set LEGACY_MIGRATION_ENABLED to false once all users have migrated.
- */
-const LEGACY_MIGRATION_ENABLED = true;
-
-function readLegacyStorage(): Partial<
-  Pick<
-    PokemonState,
-    'team' | 'favorites' | 'theme' | 'accent' | 'achievements' | 'gameStats' | 'savedTeams'
-  >
-> {
-  if (!LEGACY_MIGRATION_ENABLED) return {};
-
+// Hydration is read-only. Keep the originals for recovery, including malformed
+// records, even if the first consolidated write fails or never happens.
+function readLegacyValue(key: string, json = true): unknown {
   try {
-    const legacy: Partial<
-      Pick<
-        PokemonState,
-        'team' | 'favorites' | 'theme' | 'accent' | 'achievements' | 'gameStats' | 'savedTeams'
-      >
-    > = {};
-
-    const legacyTeam = localStorage.getItem('pokedex_team');
-    if (legacyTeam) {
-      const parsed = JSON.parse(legacyTeam);
-      if (Array.isArray(parsed)) {
-        // Legacy storage may contain full objects; extract IDs.
-        legacy.team = parsed
-          .slice(0, TEAM_CAPACITY)
-          .map((item: any) => (typeof item === 'number' ? item : item?.id))
-          .filter((id: any): id is number => typeof id === 'number');
-      }
-    }
-
-    const legacyFavs = localStorage.getItem('pokedex_favorites');
-    if (legacyFavs) {
-      const parsed = JSON.parse(legacyFavs);
-      if (Array.isArray(parsed)) legacy.favorites = new Set(parsed);
-    }
-
-    const legacyTheme = localStorage.getItem('theme');
-    if (isTheme(legacyTheme)) legacy.theme = legacyTheme;
-
-    const legacyAccent = localStorage.getItem('accent');
-    if (legacyAccent) legacy.accent = normalizeAccent(legacyAccent, initialState.accent);
-
-    // Migrate achievements from standalone localStorage key
-    const legacyAchievements = localStorage.getItem('pokedex_achievements');
-    if (legacyAchievements) {
-      try {
-        const parsed = JSON.parse(legacyAchievements);
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          legacy.achievements = normalizeAchievements(parsed, {});
-        }
-      } catch {
-        /* non-critical */
-      }
-    }
-
-    // Migrate game stats from standalone localStorage key
-    const legacyGameStats = localStorage.getItem('pokedex_game_stats');
-    if (legacyGameStats) {
-      try {
-        const parsed = JSON.parse(legacyGameStats);
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          legacy.gameStats = normalizeGameStats(parsed, {});
-        }
-      } catch {
-        /* non-critical */
-      }
-    }
-
-    // Migrate saved teams from standalone localStorage key
-    const legacySavedTeams = localStorage.getItem('pokedex_saved_teams');
-    if (legacySavedTeams) {
-      try {
-        const parsed = JSON.parse(legacySavedTeams);
-        if (Array.isArray(parsed)) {
-          legacy.savedTeams = normalizeSavedTeams(parsed, []);
-        }
-      } catch {
-        /* non-critical */
-      }
-    }
-
-    // Clean up legacy keys after successful migration
-    if (Object.keys(legacy).length > 0) {
-      logger.debug('Migrated legacy storage keys');
-      try {
-        localStorage.removeItem('pokedex_team');
-        localStorage.removeItem('pokedex_favorites');
-        localStorage.removeItem('pokedex_achievements');
-        localStorage.removeItem('pokedex_game_stats');
-        localStorage.removeItem('pokedex_saved_teams');
-      } catch {
-        /* non-critical */
-      }
-    }
-
-    return legacy;
+    const raw = localStorage.getItem(key);
+    return raw && json ? JSON.parse(raw) : raw;
   } catch (e) {
-    logger.error('Legacy storage migration failed', e);
-    return {};
+    logger.warn(`Could not read ${key}`, e);
+    return undefined;
   }
+}
+
+function readLegacyStorage() {
+  return {
+    team: readLegacyValue('pokedex_team'),
+    favorites: readLegacyValue('pokedex_favorites'),
+    theme: readLegacyValue('theme', false),
+    accent: readLegacyValue('accent', false),
+    achievements: readLegacyValue('pokedex_achievements'),
+    gameStats: readLegacyValue('pokedex_game_stats'),
+    savedTeams: readLegacyValue('pokedex_saved_teams'),
+  };
 }
 
 export const usePokemonStore = create<PokemonState & PokemonActions>()(
   devtools(
     persist(
       (set, get) => {
+        // Persist explicit saves before publishing them so a failed write never
+        // creates a temporary entry or evicts a team from a full collection.
+        const commitSave = (changes: Partial<PokemonState>) => {
+          writeSnapshot(serialize({ ...get(), ...changes }));
+          set(changes);
+          return true;
+        };
+
         const dispatchAction = (action: Action) => {
-          // Name actions in Zustand devtools for debuggability.
-          set((state) => reducePokemonStore(state, action, reducerContext), false, action.type);
+          if (
+            (action.type === 'ADD_TO_TEAM' && !hasSupportedCollections(action.payload)) ||
+            (action.type === 'UPDATE_TEAM_MEMBER' &&
+              !hasSupportedCollections(action.payload.updates)) ||
+            (action.type === 'SET_TEAM' && !action.payload.every(hasSupportedCollections)) ||
+            (action.type === 'SET_SAVED_TEAMS' &&
+              action.payload.some((entry) => !entry.team.every(hasSupportedCollections)))
+          )
+            return false;
+          const current = get();
+          const changes = reducePokemonStore(current, action, reducerContext);
+          if (
+            useStorageRecovery.getState() &&
+            (changes.team || changes.savedTeams || changes.favorites || changes.teamCustomizations)
+          )
+            return false;
+          if (changes === current) {
+            const unchangedSave =
+              action.type === 'SET_TEAM' ||
+              (action.type === 'UPDATE_TEAM_MEMBER' && current.team.includes(action.payload.id));
+            return unchangedSave && !checkStorageConflict();
+          }
+          if (
+            changes.team ||
+            changes.teamCustomizations ||
+            changes.favorites ||
+            changes.savedTeams
+          ) {
+            if (checkStorageConflict()) return false;
+          }
+          set(changes, false, action.type);
+          return !useStorageConflict.getState();
         };
 
         return {
@@ -442,15 +683,9 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
           clearTeam: () => dispatchAction({ type: 'CLEAR_TEAM' }),
           setTeam: (team) => dispatchAction({ type: 'SET_TEAM', payload: team }),
 
-          setFavorites: (favorites) => {
-            dispatchAction({ type: 'SET_FAVORITES', payload: favorites });
-            // Keep legacy key in sync so empty Zustand favorites are not re-seeded from stale storage.
-            saveFavorites(get().favorites);
-          },
-          toggleFavorite: (id) => {
-            dispatchAction({ type: 'TOGGLE_FAVORITE', payload: id });
-            saveFavorites(get().favorites);
-          },
+          setFavorites: (favorites) =>
+            dispatchAction({ type: 'SET_FAVORITES', payload: favorites }),
+          toggleFavorite: (id) => dispatchAction({ type: 'TOGGLE_FAVORITE', payload: id }),
 
           addToComparison: (pokemon) =>
             dispatchAction({ type: 'ADD_TO_COMPARISON', payload: pokemon }),
@@ -478,16 +713,124 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
           unlockAchievement: (id) => dispatchAction({ type: 'UNLOCK_ACHIEVEMENT', payload: id }),
           recordGameResult: (gameId, win) =>
             dispatchAction({ type: 'RECORD_GAME_RESULT', payload: { gameId, win } }),
-          saveTeamEntry: (entry) => dispatchAction({ type: 'SAVE_TEAM_ENTRY', payload: entry }),
+          saveTeamEntry: (entry) =>
+            withStorageLock(() => {
+              if (!entry.team.every(hasSupportedCollections)) return false;
+              const current = get();
+              const changes = reducePokemonStore(
+                current,
+                { type: 'SAVE_TEAM_ENTRY', payload: entry },
+                reducerContext
+              );
+              return changes !== current && commitSave(changes);
+            }),
           deleteSavedTeam: (id) => dispatchAction({ type: 'DELETE_SAVED_TEAM', payload: id }),
           setSavedTeams: (teams) => dispatchAction({ type: 'SET_SAVED_TEAMS', payload: teams }),
+          restoreBackup: (backup) => {
+            const requested = get();
+            return withStorageLock(() => {
+              const current = get();
+              // Never replace local edits made while waiting for another tab.
+              if (
+                backup.savedTeams.length > UI_CONSTANTS.MAX_SAVED_TEAMS ||
+                !backup.team.every(hasSupportedCollections) ||
+                backup.savedTeams.some((entry) => !entry.team.every(hasSupportedCollections)) ||
+                current.team !== requested.team ||
+                current.teamCustomizations !== requested.teamCustomizations ||
+                current.favorites !== requested.favorites ||
+                current.savedTeams !== requested.savedTeams ||
+                current.theme !== requested.theme
+              )
+                return false;
+              const next = {
+                ...current,
+                ...reducePokemonStore(
+                  current,
+                  { type: 'SET_TEAM', payload: backup.team },
+                  reducerContext
+                ),
+                favorites: new Set(backup.favorites),
+                savedTeams: backup.savedTeams,
+                theme: backup.theme,
+                history: [],
+                future: [],
+              };
+              return commitSave(next);
+            });
+          },
         };
       },
       {
-        name: 'pokedex-storage',
+        name: STORAGE_KEY,
+        onRehydrateStorage: (before) => {
+          const previous = lastSnapshot ?? serialize(before);
+          const hadUnsavedEdits = unsavedEdits;
+          return (_state, error) => {
+            if (_state && !error && hadUnsavedEdits && baseline === null) {
+              // Reading an empty slot retained the in-memory roster. Only a
+              // successful write can make those edits safe to discard.
+              lastSnapshot = previous;
+              updateExitWarning(serialize(_state) !== previous);
+              return;
+            }
+            if (error !== undefined || !_state) {
+              if (baseline === null) {
+                // No original could be read. Allow browsing and local edits,
+                // but never treat a failed read as an empty storage slot.
+                memoryOnly = true;
+                // Compare edits against the pre-read state without claiming durability.
+                lastSnapshot = previous;
+                updateExitWarning(serialize(before) !== previous);
+                useStorageRecovery.setState(null, true);
+                useStorageConflict.setState(false);
+                useStorageUnavailable.setState(true);
+                return;
+              }
+              memoryOnly = false;
+              useStorageRecovery.setState(
+                {
+                  original: baseline,
+                  repaired: repairTrailingCharacter(baseline),
+                },
+                true
+              );
+            }
+          };
+        },
+        storage: {
+          getItem: (key) => {
+            hydration++;
+            updateExitWarning(false);
+            preserveBaseline = false;
+            baseline = null;
+            lastSnapshot = undefined;
+            baseline = localStorage.getItem(key);
+            const record = baseline === null ? null : validateSnapshot(baseline);
+            migrating = record?.version === 0;
+            useStorageConflict.setState(false);
+            return record;
+          },
+          removeItem: (key) =>
+            withStorageLock(() => {
+              if (preserveBaseline) preserveOriginal();
+              localStorage.removeItem(key);
+              preserveBaseline = false;
+              baseline = null;
+              lastSnapshot = undefined;
+              return true;
+            }),
+          setItem: (_key, record) => {
+            const value = JSON.stringify(record);
+            // A newer edit, revert or explicit commit supersedes queued snapshots.
+            const pending = ++revision;
+            if (!useStorageRecovery.getState()) updateExitWarning(value !== lastSnapshot);
+            if (value === lastSnapshot) return;
+            return withStorageLock(() => pending === revision && writeSnapshot(value));
+          },
+        },
         // v1: validate `selectedPokedex` so unsupported/legacy values are
         // corrected in storage on the next load instead of being replayed.
-        version: 1,
+        version: STORAGE_VERSION,
         migrate: (persistedState) => {
           const persisted = (persistedState ?? {}) as PersistedPokemonState;
           return {
@@ -497,18 +840,20 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
               : DEFAULT_POKEDEX,
           };
         },
-        partialize: partializePokemonStore,
+        partialize: (state: PokemonState & PokemonActions) => partializePokemonStore(state),
         merge: (persistedState: unknown, currentState) => {
           const persisted = (persistedState ?? {}) as PersistedPokemonStorage;
           const hasNewStorage = Boolean(persisted && (persisted.team || persisted.favorites));
-          const legacy = hasNewStorage ? {} : readLegacyStorage();
+          const legacy: Partial<ReturnType<typeof readLegacyStorage>> = hasNewStorage
+            ? {}
+            : readLegacyStorage();
 
           const rawTeamSource = hasNewStorage ? persisted.team : legacy.team;
           const team = normalizeTeam(rawTeamSource, currentState.team);
           const teamCustomizations = normalizeTeamCustomizations(
             hasNewStorage ? persisted.teamCustomizations : undefined,
             team,
-            currentState.teamCustomizations,
+            Array.isArray(rawTeamSource) ? {} : currentState.teamCustomizations,
             rawTeamSource
           );
           const favorites = normalizeFavorites(
@@ -541,21 +886,8 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
             currentState.savedTeams
           );
 
-          // If we pulled achievements/gameStats/savedTeams from legacy keys,
-          // clean them up now that they will be persisted in the Zustand store.
-          if (!hasNewStorage && (legacy.achievements || legacy.gameStats || legacy.savedTeams)) {
-            try {
-              localStorage.removeItem('pokedex_achievements');
-              localStorage.removeItem('pokedex_game_stats');
-              localStorage.removeItem('pokedex_saved_teams');
-            } catch {
-              /* non-critical */
-            }
-          }
-
-          return {
+          const hydrated: PokemonState & PokemonActions = {
             ...currentState,
-            ...persisted,
             team,
             teamCustomizations,
             favorites,
@@ -567,6 +899,18 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
             gameStats,
             savedTeams,
           };
+          // Avoid re-persisting normalized records on a search or data fetch.
+          // Zustand still needs to commit an actual version migration.
+          lastSnapshot = migrating ? undefined : serialize(hydrated);
+          preserveBaseline =
+            baseline !== null &&
+            !retainsFields(JSON.parse(baseline).state, partializePokemonStore(hydrated));
+          if (memoryOnly) {
+            memoryOnly = false;
+            useStorageUnavailable.setState(!navigator.locks?.request);
+          }
+          useStorageRecovery.setState(null, true);
+          return hydrated;
         },
       }
     )

@@ -4,13 +4,13 @@ import { useToast } from '../context/ToastContext';
 import type { PokemonListItem, TeamMember } from '../types';
 import { env } from '../config/env';
 
-export const useTeamController = () => {
+export const useTeamController = (visiblePokemon?: PokemonListItem[]) => {
   const { addToast } = useToast();
   const TEAM_CAPACITY = env.teamCapacity;
 
   // team is now number[] (ID array)
   const team = usePokemonStore((s) => s.team);
-  const filteredPokemon = usePokemonStore((s) => s.filteredPokemon);
+  const filteredPokemon = usePokemonStore((s) => visiblePokemon ?? s.filteredPokemon);
 
   // Refs for stable callbacks that shouldn't re-bind on every list mutation.
   const teamRef = useRef(team);
@@ -39,7 +39,7 @@ export const useTeamController = () => {
         addToast(`${pokemon.name} is already in the team.`, 'warning');
         return;
       }
-      usePokemonStore.getState().addToTeam(pokemon);
+      if (!usePokemonStore.getState().addToTeam(pokemon)) return;
       addToast(`Added ${pokemon.name} to team!`, 'success');
     },
     [TEAM_CAPACITY, addToast]
@@ -47,23 +47,23 @@ export const useTeamController = () => {
 
   const handleRemoveFromTeam = useCallback(
     (id: number) => {
-      usePokemonStore.getState().removeFromTeam(id);
+      if (!usePokemonStore.getState().removeFromTeam(id)) return;
       addToast('Removed from team', 'info');
     },
     [addToast]
   );
 
   const handleClearTeam = useCallback(() => {
-    usePokemonStore.getState().clearTeam();
+    if (!usePokemonStore.getState().clearTeam()) return;
     addToast('Team cleared', 'info');
   }, [addToast]);
 
   const handleUpdateTeamMember = useCallback((id: number, updates: Partial<TeamMember>) => {
-    usePokemonStore.getState().updateTeamMember(id, updates);
+    return usePokemonStore.getState().updateTeamMember(id, updates);
   }, []);
 
   const handleLoadTeam = useCallback((loadedTeam: TeamMember[]) => {
-    usePokemonStore.getState().setTeam(loadedTeam);
+    return usePokemonStore.getState().setTeam(loadedTeam);
   }, []);
 
   const handleRandomizeTeam = useCallback(() => {
@@ -75,8 +75,12 @@ export const useTeamController = () => {
     const available = currentFiltered.filter((p) => !teamSet.has(p.id));
     if (available.length === 0) return;
 
-    const shuffled = [...available].sort(() => 0.5 - Math.random());
-    const selected = shuffled.slice(0, emptySlots);
+    // A partial Fisher–Yates shuffle samples without replacement.
+    for (let i = 0; i < Math.min(emptySlots, available.length); i++) {
+      const j = i + Math.floor(Math.random() * (available.length - i));
+      [available[i], available[j]] = [available[j], available[i]];
+    }
+    const selected = available.slice(0, emptySlots);
     selected.forEach((pokemon) => {
       usePokemonStore.getState().addToTeam(pokemon);
     });

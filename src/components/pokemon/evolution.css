@@ -1,0 +1,109 @@
+.evolution {
+  color: var(--guide-ink);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.evolution ul {
+  list-style: none;
+  padding: 0;
+}
+.evolution ul ul {
+  margin-left: 12px;
+}
+.evolution ul ul > li {
+  position: relative;
+  padding: 8px 0 0 12px;
+}
+.evolution ul ul > li::before,
+.evolution ul ul > li::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background-color: var(--guide-line);
+}
+.evolution ul ul > li:last-child::before {
+  height: 35px;
+}
+.evolution ul ul > li::after {
+  top: 34px;
+  height: 2px;
+  width: 12px;
+}
+.evolution-step {
+  background: var(--guide-soft);
+  border-radius: 10px;
+}
+.evolution-name {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 6px;
+  width: 100%;
+  padding: 2px 10px 2px 0;
+  font: 700 16px/1.2 var(--guide-display);
+  text-transform: capitalize;
+  border-radius: 10px;
+}
+.evolution-name img {
+  flex: none;
+  image-rendering: pixelated;
+}
+.evolution-name small {
+  color: var(--guide-accent);
+  font:
+    600 12px/1.4 Inter,
+    sans-serif;
+  margin-left: auto;
+}
+.evolution-name[aria-current] {
+  cursor: default;
+  background: var(--guide-active);
+  opacity: 1;
+}
+.evolution-name:enabled:hover,
+.evolution summary:hover {
+  color: var(--guide-accent);
+  text-decoration: underline;
+}
+.evolution-method {
+  padding: 6px 12px 10px;
+  border-top: 1px solid var(--guide-line);
+}
+.evolution-method > span + span::before {
+  content: ' · ';
+  color: var(--guide-muted);
+}
+.evolution-method button,
+.evolution-item {
+  text-transform: capitalize;
+  font-weight: 650;
+}
+.evolution-method button {
+  min-height: 28px;
+  color: var(--guide-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.evolution summary {
+  padding: 8px 12px;
+  cursor: pointer;
+  color: var(--guide-accent);
+  font-weight: 600;
+}
+.evolution :is(summary, button):focus-visible {
+  outline: 2px solid var(--guide-accent);
+  outline-offset: 1px;
+}
+.evolution-method small,
+.evolution > p {
+  display: block;
+  font-size: 12px;
+  color: var(--guide-muted);
+}
+.evolution > p {
+  margin-top: 12px;
+}

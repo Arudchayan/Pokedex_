@@ -22,6 +22,27 @@ describe('isShinyCharmAvailable', () => {
 });
 
 describe('calculateShinyOdds with the Shiny Charm', () => {
+  it.each([false, true])(
+    'keeps the USUM maximum separate from normal rolls (Charm: %s)',
+    (charm) => {
+      expect(calculateShinyOdds('gen7', 'wormhole', charm)).toEqual({ odds: 0.36, text: '36%' });
+      expect(calculateShinyOdds('gen7', 'random', charm).odds).toBeCloseTo(
+        charm ? 0.000732243 : 1 / 4096,
+        9
+      );
+    }
+  );
+
+  it.each([
+    ['gen8', 'random', 1, 3],
+    ['gen8', 'battle_count', 7, 9],
+    ['gen7', 'sos', 13, 15],
+    ['gen6', 'friend_safari', 5, 7],
+    ['gen6', 'chain_fishing', 41, 43],
+  ] as const)('uses the right rolls for %s %s', (gen, id, base, boosted) => {
+    expect(calculateShinyOdds(gen, id, false).odds).toBeCloseTo(1 - (4095 / 4096) ** base, 12);
+    expect(calculateShinyOdds(gen, id, true).odds).toBeCloseTo(1 - (4095 / 4096) ** boosted, 12);
+  });
   it('ignores the Shiny Charm in generations where it does not exist', () => {
     for (const gen of UNSUPPORTED_GENERATIONS) {
       for (const method of SHINY_METHODS[gen]) {
@@ -49,19 +70,19 @@ describe('calculateShinyOdds with the Shiny Charm', () => {
 
   it('applies the existing Charm bonus from Generation 5 onwards', () => {
     expect(calculateShinyOdds('gen5', 'random', true)).toEqual({
-      odds: 1 / 2730,
-      text: '1 in 2730',
+      odds: 3 / 8192,
+      text: '1 in 2731',
     });
     expect(calculateShinyOdds('gen5', 'masuda', true)).toEqual({
       odds: 8 / 8192,
       text: '1 in 1024',
     });
     expect(calculateShinyOdds('gen6', 'random', true)).toEqual({
-      odds: 3 / 4096,
-      text: '1 in 1365',
+      odds: 1 - (4095 / 4096) ** 3,
+      text: '1 in 1366',
     });
     expect(calculateShinyOdds('gen6', 'masuda', true)).toEqual({
-      odds: 1 / 512,
+      odds: 1 - (4095 / 4096) ** 8,
       text: '1 in 512',
     });
     expect(calculateShinyOdds('gen8', 'dynamax_adventures', true)).toEqual({
@@ -69,16 +90,16 @@ describe('calculateShinyOdds with the Shiny Charm', () => {
       text: '1 in 100',
     });
     expect(calculateShinyOdds('gen9', 'random', true)).toEqual({
-      odds: 3 / 4096,
-      text: '1 in 1365',
+      odds: 1 - (4095 / 4096) ** 3,
+      text: '1 in 1366',
     });
     expect(calculateShinyOdds('gen9', 'masuda', true)).toEqual({
-      odds: 8 / 4096,
+      odds: 1 - (4095 / 4096) ** 8,
       text: '1 in 512',
     });
     expect(calculateShinyOdds('gen9', 'outbreak', true)).toEqual({
-      odds: 5 / 4096,
-      text: '1 in 819',
+      odds: 1 - (4095 / 4096) ** 5,
+      text: '1 in 820',
     });
   });
 });
@@ -89,50 +110,24 @@ describe('Sparkling Power (Gen 9)', () => {
     expect(SHINY_METHODS.gen9.some((method) => /sparkling power/i.test(method.name))).toBe(false);
   });
 
-  it('adds one shiny roll per level to random encounters', () => {
-    const expected = [
-      { level: 0, odds: 1 / 4096, text: '1 in 4096' },
-      { level: 1, odds: 2 / 4096, text: '1 in 2048' },
-      { level: 2, odds: 3 / 4096, text: '1 in 1365' },
-      { level: 3, odds: 4 / 4096, text: '1 in 1024' },
-    ] as const;
-
-    for (const { level, odds, text } of expected) {
-      expect(calculateShinyOdds('gen9', 'random', false, level)).toEqual({ odds, text });
+  it.each([
+    ['random', false, [1, 2, 3, 4]],
+    ['random', true, [3, 4, 5, 6]],
+    ['outbreak', false, [3, 4, 5, 6]],
+    ['outbreak', true, [5, 6, 7, 8]],
+    ['masuda', false, [6, 6, 6, 6]],
+    ['masuda', true, [8, 8, 8, 8]],
+  ] as const)('uses independent rolls at every level for %s (Charm: %s)', (id, charm, rolls) => {
+    const denominators = [4096, 2048, 1366, 1024, 820, 683, 586, 512];
+    for (const level of SPARKLING_POWER_LEVELS) {
+      const count = rolls[level];
+      const odds = 1 - (4095 / 4096) ** count;
+      expect(calculateShinyOdds('gen9', id, charm, level)).toEqual({
+        odds,
+        text: `1 in ${denominators[count - 1]}`,
+      });
+      if (!charm && level === 0) expect(resolveShinyMethod('gen9', id)?.odds).toBe(odds);
     }
-  });
-
-  it('stacks with the Shiny Charm and Mass Outbreaks up to eight rolls', () => {
-    expect(calculateShinyOdds('gen9', 'random', true, 1)).toEqual({
-      odds: 4 / 4096,
-      text: '1 in 1024',
-    });
-    expect(calculateShinyOdds('gen9', 'random', true, 2)).toEqual({
-      odds: 5 / 4096,
-      text: '1 in 819',
-    });
-    expect(calculateShinyOdds('gen9', 'random', true, 3)).toEqual({
-      odds: 6 / 4096,
-      text: '1 in 683',
-    });
-    expect(calculateShinyOdds('gen9', 'outbreak', false, 3)).toEqual({
-      odds: 6 / 4096,
-      text: '1 in 683',
-    });
-    expect(calculateShinyOdds('gen9', 'outbreak', true, 3)).toEqual({
-      odds: 8 / 4096,
-      text: '1 in 512',
-    });
-  });
-
-  it('does not apply to Masuda Method eggs', () => {
-    expect(calculateShinyOdds('gen9', 'masuda', false, 3)).toEqual(
-      calculateShinyOdds('gen9', 'masuda', false, 0)
-    );
-    expect(calculateShinyOdds('gen9', 'masuda', true, 3)).toEqual({
-      odds: 8 / 4096,
-      text: '1 in 512',
-    });
   });
 
   it('does not affect generations without sandwiches', () => {
