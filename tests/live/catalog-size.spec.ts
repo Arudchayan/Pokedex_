@@ -61,13 +61,15 @@ for (const [width, height, minimumCards] of [
       expect(images.length).toBeLessThanOrEqual(width === 390 ? 10 : 16);
       expect([...transfers.values()].every((size) => size > 0)).toBe(true);
       for (const url of images) expect(url.includes('/official-artwork/')).toBe(!saveData);
-      await expect(cards.first().locator('img')).toHaveJSProperty('complete', true);
-      expect(
-        await cards
-          .first()
-          .locator('img')
-          .evaluate((image) => image.naturalWidth)
-      ).toBeGreaterThan(0);
+      const decoded = await cards.locator('.dex-art img').evaluateAll(async (images) => {
+        const visible = images.filter((image) => {
+          const { top, bottom } = image.getBoundingClientRect();
+          return bottom > 0 && top < innerHeight;
+        });
+        await Promise.all(visible.map((image) => (image as HTMLImageElement).decode()));
+        return visible.length;
+      });
+      expect(decoded).toBeGreaterThanOrEqual(layout.fullCards);
     });
   }
 }
