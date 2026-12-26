@@ -88,6 +88,10 @@ const slug = (name = '') =>
 // PokéAPI uses power 1 for attacks like Ruination and Comeuppance.
 export const hasListedPower = (power: number | null) => (power ?? 0) > 1;
 
+// Modern modifiers use 4096 as 1x. Exact halves round down when applied to a value.
+const applyModifier = (value: number, modifier: number) =>
+  Math.floor((value * modifier + 2047) / 4096);
+
 export const calculateDamage = (ctx: BattleContext): DamageResult => {
   const { attacker, defender, move } = ctx;
   const attackAbility = slug(attacker.ability);
@@ -120,17 +124,9 @@ export const calculateDamage = (ctx: BattleContext): DamageResult => {
     attacker.nature
   );
 
-  // Apply Attacker Item Modifiers to Stat (Choice Band/Specs)
-  if (item === 'choice-band' && attackStatName === 'attack') A = Math.floor(A * 1.5);
-  if (item === 'choice-specs' && attackStatName === 'special-attack') A = Math.floor(A * 1.5);
-
-  // Apply Ability Modifiers to Stat
-  if (
-    (attackAbility === 'huge-power' || attackAbility === 'pure-power') &&
-    attackStatName === 'attack'
-  ) {
-    A = Math.floor(A * 2);
-  }
+  // Double before the Choice boost so an odd Attack is rounded only once.
+  if (!isSpecial && (attackAbility === 'huge-power' || attackAbility === 'pure-power')) A *= 2;
+  if (item === (isSpecial ? 'choice-specs' : 'choice-band')) A = Math.floor(A * 1.5);
 
   // Calculate Defender's Defense Stat
   const baseDefense = defender.stats.find((s) => s.name === defenseStatName)?.value || 0;
@@ -146,33 +142,19 @@ export const calculateDamage = (ctx: BattleContext): DamageResult => {
   // Apply Defender Item Modifiers to Stat (Eviolite - not implemented yet but placeholder logic)
   // if (defender.item === 'Eviolite' && ...) D = Math.floor(D * 1.5);
 
-  // Apply Technician (Base Power Modifier)
-  let movePower = move.power;
-  if (attackAbility === 'technician' && movePower <= 60) {
-    movePower = Math.floor(movePower * 1.5);
-  }
+  const powerItem = item === (isSpecial ? 'wise-glasses' : 'muscle-band');
+  const technician = attackAbility === 'technician' && move.power <= 60;
+  // Chaining modifiers rounds halves up; applying the combined modifier rounds halves down.
+  const powerMod = Math.round((powerItem ? 4505 : 4096) * (technician ? 1.5 : 1));
+  const movePower = applyModifier(move.power, powerMod);
 
   // Calculate Base Damage
   // Damage = ((((2 * Level / 5 + 2) * Power * A / D) / 50) + 2) * Modifier
-  let damage =
+  const baseDamage =
     Math.floor(Math.floor((Math.floor((2 * attacker.level) / 5 + 2) * movePower * A) / D) / 50) + 2;
 
-  // Apply Modifiers
-
-  // 1. Weather (skipped for now, defaults to 1)
-
-  // 2. Critical (skipped, defaults to 1)
-
-  // 3. Random (0.85 to 1.00) - We apply this at the end to get range
-
-  // 4. STAB
   const isStab = attacker.types.includes(move.type);
-  if (isStab) {
-    // Adaptability? Defaults to 1.5
-    damage = Math.floor(damage * 1.5);
-  }
 
-  // 5. Type Effectiveness
   let typeMult = 1;
   defender.types.forEach((defType) => {
     const mult = TYPE_RELATIONS[move.type]?.[defType];
@@ -192,28 +174,19 @@ export const calculateDamage = (ctx: BattleContext): DamageResult => {
   if (defenseAbility === 'sap-sipper' && move.type === 'grass') typeMult = 0;
   if (defenseAbility === 'wonder-guard' && typeMult <= 1) typeMult = 0;
 
-  // Tinted Lens
-  if (attackAbility === 'tinted-lens' && typeMult < 1 && typeMult > 0) {
-    typeMult *= 2;
-  }
-
-  damage = Math.floor(damage * typeMult);
-
-  // 6. Burn (if physical and not Guts) -> 0.5 (Skipped)
-
-  // 7. Other (Life Orb, Expert Belt, etc.)
-  let otherMult = 1;
-  if (item === 'life-orb') otherMult *= 1.3;
-  if (item === 'expert-belt' && typeMult > 1) otherMult *= 1.2;
-  if (item === 'muscle-band' && !isSpecial) otherMult *= 1.1;
-  if (item === 'wise-glasses' && isSpecial) otherMult *= 1.1;
-
-  damage = Math.floor(damage * otherMult);
+  // Tinted Lens doubles the already rounded resisted hit, alongside final item modifiers.
+  const lens = attackAbility === 'tinted-lens' && typeMult > 0 && typeMult < 1 ? 2 : 1;
+  const lifeOrb = item === 'life-orb';
+  const expertBelt = item === 'expert-belt' && typeMult > 1;
+  const finalMod = lens * (lifeOrb ? 5324 : expertBelt ? 4915 : 4096);
 
   // Calculate Range (0.85, 0.86, ..., 1.00) -> 16 rolls
   const rolls: number[] = [];
   for (let i = 85; i <= 100; i++) {
-    rolls.push(typeMult === 0 ? 0 : Math.max(1, Math.floor((damage * i) / 100)));
+    const randomDamage = Math.floor((baseDamage * i) / 100);
+    const stabDamage = isStab ? Math.floor(randomDamage * 1.5) : randomDamage;
+    const typedDamage = Math.floor(stabDamage * typeMult);
+    rolls.push(typeMult === 0 ? 0 : Math.max(1, applyModifier(typedDamage, finalMod)));
   }
 
   const minDamage = rolls[0];
@@ -237,10 +210,10 @@ export const calculateDamage = (ctx: BattleContext): DamageResult => {
     minPercent: Number(((minDamage / defenderHP) * 100).toFixed(1)),
     maxPercent: Number(((maxDamage / defenderHP) * 100).toFixed(1)),
     modifiers: {
-      typeEffectiveness: typeMult,
+      typeEffectiveness: typeMult * lens,
       stab: isStab,
       crit: false,
-      item: otherMult,
+      item: lifeOrb ? 1.3 : expertBelt ? 1.2 : powerItem ? 1.1 : 1,
       weather: 1,
     },
   };
