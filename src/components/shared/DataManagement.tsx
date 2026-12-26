@@ -1,6 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { usePokemon } from '../../context/PokemonContext';
-import { usePokemonStore } from '../../store/usePokemonStore';
+import {
+  usePokemonStore,
+  useStorageConflict,
+  STORAGE_CONFLICT_MESSAGE,
+} from '../../store/usePokemonStore';
 import { useToast } from '../../context/ToastContext';
 import { useAchievements } from '../../context/AchievementContext';
 import {
@@ -12,7 +16,7 @@ import {
 import { SavedTeam } from '../../utils/teamStorage';
 import { importFromShowdown } from '../../utils/teamExport';
 import { MAX_INPUT_LENGTH } from '../../utils/securityUtils';
-import { compressTeam } from '../../utils/urlCompression';
+import { teamShareUrl } from '../../utils/urlCompression';
 import Modal from '../base/Modal';
 
 interface DataManagementProps {
@@ -149,11 +153,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
         addToast('Team is empty. Add Pokemon to share.', 'error');
         return;
       }
-      const compressed = compressTeam(team);
-      const url = new URL(window.location.href);
-      url.searchParams.set('team_data', compressed);
-      url.searchParams.delete('team'); // clean up simple id list
-      const finalUrl = url.toString();
+      const finalUrl = teamShareUrl(team);
       setShareLink(finalUrl);
 
       try {
@@ -218,7 +218,9 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
     if (!usePokemonStore.getState().restoreBackup(parsedBackup)) {
       setIsConfirmingRestore(false);
       setBackupError(
-        'Could not save the backup. Check available browser storage and try again. Your data is unchanged.'
+        useStorageConflict.getState()
+          ? STORAGE_CONFLICT_MESSAGE
+          : 'Could not save the backup. Check available browser storage and try again. Your data is unchanged.'
       );
       return;
     }
@@ -267,7 +269,12 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
 
       // Save into Zustand-persisted savedTeams (single source of truth)
       if (!usePokemonStore.getState().saveTeamEntry(newSavedTeam)) {
-        addToast('Could not save the team. Check browser storage and try again.', 'error');
+        addToast(
+          useStorageConflict.getState()
+            ? STORAGE_CONFLICT_MESSAGE
+            : 'Could not save the team. Check browser storage and try again.',
+          'error'
+        );
         return;
       }
 

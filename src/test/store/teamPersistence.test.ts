@@ -1,7 +1,7 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePokemonStoreEffects } from '../../hooks/usePokemonStoreEffects';
-import { usePokemonStore as store } from '../../store/usePokemonStore';
+import { usePokemonStore as store, useStorageConflict } from '../../store/usePokemonStore';
 import { compressTeam } from '../../utils/urlCompression';
 
 const list = [1, 25].map((id) => ({
@@ -22,15 +22,139 @@ const edits = {
 };
 
 describe('team link hydration and migration', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     store.setState({ ...store.getInitialState(), team: [], teamCustomizations: {} });
     localStorage.clear();
+    await store.persist.rehydrate();
     vi.spyOn(window, 'confirm').mockReturnValue(false);
   });
   afterEach(() => {
     vi.restoreAllMocks();
     history.replaceState(null, '', '/');
   });
+
+  it('accepts unchanged edits only for a present member with current storage', () => {
+    const tab = store.getState();
+    tab.setTeam(list);
+    expect(tab.updateTeamMember(25, edits)).toBe(true);
+    const saved = store.getState();
+    expect(tab.updateTeamMember(25, edits)).toBe(true);
+    expect(tab.updateTeamMember(4, edits)).toBe(false);
+    expect(store.getState()).toBe(saved);
+    const remote = JSON.stringify({ version: 1, state: { team: [4] } });
+    localStorage.setItem('pokedex-storage', remote);
+    expect(tab.updateTeamMember(25, edits)).toBe(false);
+    expect(useStorageConflict.getState()).toBe(true);
+    expect(localStorage.getItem('pokedex-storage')).toBe(remote);
+    expect(store.getState()).toBe(saved);
+  });
+
+  it('does not resurrect a removed shared record even before a storage event', () => {
+    store.setState({ team: [25], teamCustomizations: { 25: edits }, favorites: new Set([25]) });
+    expect(localStorage.getItem('pokedex-storage')).toBeTruthy();
+    localStorage.removeItem('pokedex-storage');
+    const tab = store.getState();
+    tab.setSearchTerm('test');
+    tab.setAccent('rose');
+    tab.toggleFavorite(1);
+    expect(tab.setTeam(list)).toBe(false);
+    expect(tab.saveTeamEntry({ id: 'a', name: 'Stale', team: list, updatedAt: 1 })).toBe(false);
+    expect(useStorageConflict.getState()).toBe(true);
+    expect(localStorage.getItem('pokedex-storage')).toBeNull();
+    expect(localStorage.getItem('pokedex_favorites')).toBeNull();
+  });
+
+  it.each([true, false])(
+    'preserves a share when storage changes during confirmation (accepted: %s)',
+    async (accepted) => {
+      store.setState({ team: [1] });
+      const encoded = compressTeam([{ ...list[1], ...edits }]);
+      history.replaceState(null, '', `/?team_data=${encodeURIComponent(encoded)}&other=x#section`);
+      const original = location.href;
+      const remote = JSON.stringify({
+        version: 1,
+        state: { team: [1], teamCustomizations: { 1: { selectedItem: 'Berry' } } },
+      });
+      vi.mocked(window.confirm).mockImplementationOnce(() => {
+        localStorage.setItem('pokedex-storage', remote);
+        return accepted;
+      });
+      const { unmount } = renderHook(usePokemonStoreEffects);
+      act(() => store.getState().setMasterPokemonList(list));
+      expect(window.confirm).toHaveBeenCalledOnce();
+      await waitFor(() => expect(useStorageConflict.getState()).toBe(true));
+      expect(location.href).toBe(original);
+      expect(store.getState().team).toEqual([1]);
+      expect(localStorage.getItem('pokedex-storage')).toBe(remote);
+      unmount();
+      await store.persist.rehydrate();
+      vi.mocked(window.confirm).mockReturnValue(true);
+      renderHook(usePokemonStoreEffects);
+      expect(window.confirm).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(store.getState().team).toEqual([25]));
+      expect(location.search).not.toContain('team_data');
+    }
+  );
+
+  it('blocks stale writes before a storage event and resumes after rehydration', async () => {
+    const saved = { id: 'old', name: 'Old', team: list, updatedAt: 1 };
+    store.setState({ team: [1], favorites: new Set([1]), savedTeams: [saved] });
+    const remote = JSON.stringify({
+      version: 1,
+      state: {
+        team: [25],
+        teamCustomizations: { 25: edits },
+        favorites: [25],
+        savedTeams: [{ ...saved, id: 'new' }],
+      },
+    });
+    localStorage.setItem('pokedex-storage', remote);
+    localStorage.setItem('pokedex_favorites', '[25]');
+    const tab = store.getState();
+    tab.setSearchTerm('pikachu');
+    tab.setTheme('light');
+    tab.toggleFavorite(1);
+    tab.updateTeamMember(1, { selectedItem: 'Berry' });
+    tab.deleteSavedTeam('old');
+    expect(tab.saveTeamEntry({ ...saved, id: 'other' })).toBe(false);
+    expect(
+      tab.restoreBackup({ team: [], favorites: [], savedTeams: [], theme: 'dark', timestamp: '' })
+    ).toBe(false);
+    expect(useStorageConflict.getState()).toBe(true);
+    expect(store.getState()).toMatchObject({
+      searchTerm: 'pikachu',
+      favorites: new Set([1]),
+      savedTeams: [saved],
+      teamCustomizations: {},
+    });
+    expect(localStorage.getItem('pokedex-storage')).toBe(remote);
+    expect(localStorage.getItem('pokedex_favorites')).toBe('[25]');
+    await store.persist.rehydrate();
+    expect(useStorageConflict.getState()).toBe(false);
+    store.getState().toggleFavorite(1);
+    expect(JSON.parse(localStorage.getItem('pokedex-storage')!).state).toMatchObject({
+      team: [25],
+      teamCustomizations: { 25: edits },
+      favorites: [25, 1],
+      savedTeams: [{ id: 'new' }],
+    });
+  });
+
+  it.each(['team', 'team_data'])(
+    'rejects over-capacity %s without confirmation or URL changes',
+    (key) => {
+      const members = Array.from({ length: 7 }, (_, i) => ({ ...list[0], id: i + 1 }));
+      const value = key === 'team' ? '1,2,3,4,5,6,7' : compressTeam(members);
+      store.setState({ team: [25], teamCustomizations: { 25: edits } });
+      history.replaceState(null, '', `/?${key}=${encodeURIComponent(value)}&other=x#dex`);
+      const original = location.href;
+      renderHook(usePokemonStoreEffects);
+      act(() => store.getState().setMasterPokemonList([...members, list[1]]));
+      expect(window.confirm).not.toHaveBeenCalled();
+      expect(store.getState()).toMatchObject({ team: [25], teamCustomizations: { 25: edits } });
+      expect(location.href).toBe(original);
+    }
+  );
 
   it('restores matching automatic IDs without losing persisted edits or order', async () => {
     store.setState({ team: [25, 1], teamCustomizations: { 25: edits } });
@@ -54,20 +178,20 @@ describe('team link hydration and migration', () => {
     expect(window.confirm).not.toHaveBeenCalled();
   });
 
-  it('keeps edits on retained members when accepting a reordered ID link', () => {
+  it('keeps edits on retained members when accepting a reordered ID link', async () => {
     store.setState({ team: [1, 25], teamCustomizations: { 25: edits } });
     vi.mocked(window.confirm).mockReturnValue(true);
     history.replaceState(null, '', '/?team=25,1');
     renderHook(usePokemonStoreEffects);
     act(() => store.getState().setMasterPokemonList(list));
-    expect(store.getState().team).toEqual([25, 1]);
+    await waitFor(() => expect(store.getState().team).toEqual([25, 1]));
     expect(store.getState().teamCustomizations[25]).toMatchObject(edits);
   });
 
   it.each([
     'team=1',
     `team_data=${encodeURIComponent(compressTeam([{ ...list[1], selectedItem: 'Berry' }]))}`,
-  ])('protects edits when declining %s', (param) => {
+  ])('protects edits when declining %s', async (param) => {
     store.setState({ team: [25], teamCustomizations: { 25: edits } });
     history.replaceState({ page: 2 }, '', `/?other=x&${param}#dex`);
     renderHook(usePokemonStoreEffects);
@@ -75,12 +199,12 @@ describe('team link hydration and migration', () => {
     expect(window.confirm).toHaveBeenCalledTimes(1);
     expect(store.getState().team).toEqual([25]);
     expect(store.getState().teamCustomizations[25]).toEqual(edits);
-    expect(location.search).toBe('?other=x&team=25');
+    await waitFor(() => expect(location.search).toBe('?other=x&team=25'));
     expect(location.hash).toBe('#dex');
     expect(history.state).toEqual({ page: 2 });
   });
 
-  it('keeps an incomplete compressed link intact until a reload can resolve every member', () => {
+  it('keeps an incomplete compressed link intact until a reload can resolve every member', async () => {
     store.setState({ team: [25], teamCustomizations: { 25: edits } });
     vi.mocked(window.confirm).mockReturnValue(true);
     const encoded = compressTeam([list[0], list[1]]);
@@ -96,11 +220,11 @@ describe('team link hydration and migration', () => {
     store.getState().setMasterPokemonList(list);
     renderHook(usePokemonStoreEffects);
     expect(window.confirm).toHaveBeenCalledTimes(1);
-    expect(store.getState().team).toEqual([1, 25]);
+    await waitFor(() => expect(store.getState().team).toEqual([1, 25]));
     expect(location.search).not.toContain('team_data');
   });
 
-  it('imports explicit customizations after consent and consumes the share parameter', () => {
+  it('imports explicit customizations after consent and consumes the share parameter', async () => {
     store.setState({ team: [1] });
     vi.mocked(window.confirm).mockReturnValue(true);
     const encoded = compressTeam([{ ...list[1], ...edits }, list[0]]);
@@ -108,7 +232,7 @@ describe('team link hydration and migration', () => {
     renderHook(usePokemonStoreEffects);
     act(() => store.getState().setMasterPokemonList(list));
     expect(window.confirm).toHaveBeenCalledTimes(1);
-    expect(store.getState().team).toEqual([25, 1]);
+    await waitFor(() => expect(store.getState().team).toEqual([25, 1]));
     expect(store.getState().teamCustomizations[25]).toMatchObject(edits);
     expect(new URLSearchParams(location.search).get('team')).toBe('25,1');
     expect(location.search).not.toContain('team_data');

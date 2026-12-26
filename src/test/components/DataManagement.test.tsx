@@ -75,9 +75,10 @@ const getDataManagementDialog = () => screen.getByRole('dialog', { name: 'Data M
 const getImportError = () => within(getDataManagementDialog()).getByRole('alert');
 
 describe('DataManagement', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
     localStorage.clear();
+    await usePokemonStore.persist.rehydrate();
     usePokemonStore.setState({
       savedTeams: [],
       team: [],
@@ -90,6 +91,19 @@ describe('DataManagement', () => {
       future: [],
       theme: 'dark',
     });
+  });
+
+  it('shares only team_data on the app path', async () => {
+    seedCurrentData();
+    openImport();
+    history.replaceState(null, '', '/dex/?search=private&team=1&extra=secret#fragment');
+    fireEvent.click(screen.getByText('Generate Link'));
+    history.replaceState(null, '', '/');
+    const link = await screen.findByDisplayValue(/team_data=/);
+    const url = new URL((link as HTMLInputElement).value);
+    expect(url.pathname).toBe('/dex/');
+    expect([...url.searchParams.keys()]).toEqual(['team_data']);
+    expect(url.hash).toBe('');
   });
 
   it('renders correctly', () => {

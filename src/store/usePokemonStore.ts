@@ -64,12 +64,12 @@ export interface PokemonActions {
   clearFilters: () => void;
   setFlavorTextSearch: (value: string) => void;
 
-  addToTeam: (pokemon: PokemonListItem) => void;
-  removeFromTeam: (id: number) => void;
-  updateTeamMember: (id: number, updates: Partial<TeamMember>) => void;
+  addToTeam: (pokemon: PokemonListItem) => boolean;
+  removeFromTeam: (id: number) => boolean;
+  updateTeamMember: (id: number, updates: Partial<TeamMember>) => boolean;
   reorderTeam: (fromIndex: number, toIndex: number) => void;
-  clearTeam: () => void;
-  setTeam: (team: PokemonListItem[]) => void;
+  clearTeam: () => boolean;
+  setTeam: (team: PokemonListItem[]) => boolean;
 
   setFavorites: (favorites: Set<number>) => void;
   toggleFavorite: (id: number) => void;
@@ -175,6 +175,54 @@ const partializePokemonStore = (state: PokemonState & PokemonActions) => ({
 type PersistedPokemonState = ReturnType<typeof partializePokemonStore>;
 const STORAGE_KEY = 'pokedex-storage';
 const STORAGE_VERSION = 1;
+
+// Track the exact record this tab hydrated or committed. Storage events are
+// asynchronous, so check again at write time even when no event has arrived.
+let baseline: string | null = null;
+let lastSnapshot: string | undefined;
+export const useStorageConflict = create<boolean>(() => false);
+export const STORAGE_CONFLICT_MESSAGE =
+  'Another tab changed your data. Saving is paused. Reload before editing.';
+
+function hasConflict() {
+  const current = localStorage.getItem(STORAGE_KEY);
+  const conflict = current !== baseline;
+  useStorageConflict.setState(conflict);
+  return conflict;
+}
+
+export function checkStorageConflict() {
+  try {
+    return hasConflict();
+  } catch {
+    // Keep in-memory editing available when storage is disabled.
+    return useStorageConflict.getState();
+  }
+}
+
+export function watchStorage() {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === STORAGE_KEY || event.key === null) checkStorageConflict();
+  };
+  window.addEventListener('storage', onStorage);
+  window.addEventListener('pageshow', checkStorageConflict);
+  checkStorageConflict();
+  return () => {
+    window.removeEventListener('storage', onStorage);
+    window.removeEventListener('pageshow', checkStorageConflict);
+  };
+}
+
+function serialize(state: PokemonState & PokemonActions) {
+  return JSON.stringify({ state: partializePokemonStore(state), version: STORAGE_VERSION });
+}
+
+function writeSnapshot(value: string) {
+  if (hasConflict()) return false;
+  localStorage.setItem(STORAGE_KEY, value);
+  baseline = lastSnapshot = value;
+  return true;
+}
 
 const isTheme = (value: unknown): value is 'dark' | 'light' =>
   value === 'dark' || value === 'light';
@@ -324,13 +372,7 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
         // creates a temporary entry or evicts a team from a full collection.
         const commitSave = (changes: Partial<PokemonState>) => {
           try {
-            localStorage.setItem(
-              STORAGE_KEY,
-              JSON.stringify({
-                state: partializePokemonStore({ ...get(), ...changes }),
-                version: STORAGE_VERSION,
-              })
-            );
+            if (!writeSnapshot(serialize({ ...get(), ...changes }))) return false;
           } catch {
             return false;
           }
@@ -339,8 +381,24 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
         };
 
         const dispatchAction = (action: Action) => {
-          // Name actions in Zustand devtools for debuggability.
-          set((state) => reducePokemonStore(state, action, reducerContext), false, action.type);
+          const current = get();
+          const changes = reducePokemonStore(current, action, reducerContext);
+          if (changes === current) {
+            const unchangedSave =
+              action.type === 'SET_TEAM' ||
+              (action.type === 'UPDATE_TEAM_MEMBER' && current.team.includes(action.payload.id));
+            return unchangedSave && !checkStorageConflict();
+          }
+          if (
+            changes.team ||
+            changes.teamCustomizations ||
+            changes.favorites ||
+            changes.savedTeams
+          ) {
+            if (checkStorageConflict()) return false;
+          }
+          set(changes, false, action.type);
+          return !useStorageConflict.getState();
         };
 
         return {
@@ -382,12 +440,12 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
           setTeam: (team) => dispatchAction({ type: 'SET_TEAM', payload: team }),
 
           setFavorites: (favorites) => {
-            dispatchAction({ type: 'SET_FAVORITES', payload: favorites });
+            if (!dispatchAction({ type: 'SET_FAVORITES', payload: favorites })) return;
             // Keep legacy key in sync so empty Zustand favorites are not re-seeded from stale storage.
             saveFavorites(get().favorites);
           },
           toggleFavorite: (id) => {
-            dispatchAction({ type: 'TOGGLE_FAVORITE', payload: id });
+            if (!dispatchAction({ type: 'TOGGLE_FAVORITE', payload: id })) return;
             saveFavorites(get().favorites);
           },
 
@@ -452,11 +510,17 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
       {
         name: STORAGE_KEY,
         storage: createJSONStorage<PersistedPokemonState>(() => ({
-          getItem: (key) => localStorage.getItem(key),
+          getItem: (key) => {
+            baseline = localStorage.getItem(key);
+            useStorageConflict.setState(false);
+            lastSnapshot = undefined;
+            return baseline;
+          },
           removeItem: (key) => localStorage.removeItem(key),
-          setItem: (key, value) => {
+          setItem: (_key, value) => {
+            if (value === lastSnapshot) return;
             try {
-              localStorage.setItem(key, value);
+              writeSnapshot(value);
             } catch (error) {
               logger.warn('Unable to persist Pokédex data', error);
             }
@@ -520,7 +584,7 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
             currentState.savedTeams
           );
 
-          return {
+          const hydrated: PokemonState & PokemonActions = {
             ...currentState,
             ...persisted,
             team,
@@ -534,6 +598,12 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
             gameStats,
             savedTeams,
           };
+          // Avoid re-persisting normalized records on a search or data fetch.
+          // Zustand still needs to commit an actual version migration.
+          if (!baseline || JSON.parse(baseline)?.version === STORAGE_VERSION) {
+            lastSnapshot = serialize(hydrated);
+          }
+          return hydrated;
         },
       }
     )

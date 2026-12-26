@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { renderWithProvider, setPokeapiServiceMock } from '../../test/utils';
 import TeamMemberEditor from './TeamMemberEditor';
+import { usePokemonStore } from '../../store/usePokemonStore';
 import { TeamMember } from '../../types';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import userEvent from '@testing-library/user-event';
@@ -28,6 +29,50 @@ describe('TeamMemberEditor', () => {
 
   const onClose = vi.fn();
   const onSave = vi.fn();
+
+  it('closes on saving a reopened member unchanged without adding history', async () => {
+    setPokeapiServiceMock();
+    const close = vi.fn();
+    const store = usePokemonStore.getState();
+    store.setTeam([mockMember]);
+    const open = () =>
+      renderWithProvider(
+        <TeamMemberEditor
+          member={{ ...mockMember, ...usePokemonStore.getState().teamCustomizations[1] }}
+          onSave={(updates) => store.updateTeamMember(1, updates)}
+          onClose={close}
+          theme="dark"
+        />
+      );
+    const first = open();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Shiny' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(close).toHaveBeenCalledOnce();
+    first.unmount();
+    const history = usePokemonStore.getState().history;
+    const second = open();
+    expect(await screen.findByRole('checkbox', { name: 'Shiny' })).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(usePokemonStore.getState().history).toBe(history);
+    second.unmount();
+    usePokemonStore.setState({ team: [], teamCustomizations: {}, history: [], future: [] });
+  });
+
+  it('keeps the editor and its draft open when saving is rejected', async () => {
+    setPokeapiServiceMock();
+    const close = vi.fn();
+    const reject = vi.fn(() => false);
+    renderWithProvider(
+      <TeamMemberEditor member={mockMember} onClose={close} onSave={reject} theme="dark" />
+    );
+    const shiny = await screen.findByRole('checkbox', { name: 'Shiny' });
+    fireEvent.click(shiny);
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(reject).toHaveBeenCalledOnce();
+    expect(close).not.toHaveBeenCalled();
+    expect(shiny).toBeChecked();
+  });
 
   const items = ['choice-band', 'choice-scarf'].map((name, id) => ({
     id,

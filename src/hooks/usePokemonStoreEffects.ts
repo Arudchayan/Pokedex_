@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { usePokemonStore, isCyberpunkAccent, resolveTeamIds } from '../store/usePokemonStore';
-import { ACCENT_COLORS, AccentColor, UI_CONSTANTS } from '../constants';
+import {
+  checkStorageConflict,
+  usePokemonStore,
+  isCyberpunkAccent,
+  resolveTeamIds,
+} from '../store/usePokemonStore';
+import { ACCENT_COLORS, AccentColor } from '../constants';
+import { env } from '../config/env';
 import { fetchRegionalDexMap } from '../services/pokeapiService';
 import { applyFilters, applySort } from '../domain/pokemonList';
 import { decompressTeam } from '../utils/urlCompression';
@@ -12,7 +18,11 @@ function syncTeamUrl(ids: number[]) {
   if (ids.length) url.searchParams.set('team', ids.join(','));
   else url.searchParams.delete('team');
   url.searchParams.delete('team_data');
-  window.history.replaceState(window.history.state, '', url);
+  const state = window.history.state?.pendingTeamConsent
+    ? { ...window.history.state }
+    : window.history.state;
+  if (state?.pendingTeamConsent) delete state.pendingTeamConsent;
+  window.history.replaceState(state, '', url);
 }
 
 export const usePokemonStoreEffects = () => {
@@ -78,6 +88,7 @@ export const usePokemonStoreEffects = () => {
 
   // 2. Hydrate Team from URL when Master List Loads
   useEffect(() => {
+    let timer: number | undefined;
     const hydrate = () => {
       const { masterPokemonList, team, teamCustomizations, setTeam } = store.getState();
       const params = new URLSearchParams(window.location.search);
@@ -89,8 +100,9 @@ export const usePokemonStoreEffects = () => {
         incoming = decompressTeam(encoded, masterPokemonList);
       } else {
         if (!simple || simple.length > 120 || !/^\d+(,\d+)*$/.test(simple)) return;
-        const ids = [...new Set(simple.split(',').map(Number))];
-        if (ids.length > UI_CONSTANTS.MAX_TEAM_SIZE) return;
+        const slots = simple.split(',');
+        if (slots.length > env.teamCapacity) return;
+        const ids = [...new Set(slots.map(Number))];
         // The automatic URL only records membership. Never replay it over slot edits.
         if (ids.length === team.length && ids.every((id, i) => team[i] === id)) return;
         incoming = resolveTeamIds(ids, masterPokemonList).map((member) => ({
@@ -99,26 +111,39 @@ export const usePokemonStoreEffects = () => {
         }));
         if (incoming.length !== ids.length) return;
       }
-      if (!incoming.length) return;
-      if (
-        !team.length ||
-        window.confirm('Replace your current team and its edits with the linked team?')
-      ) {
-        setTeam(incoming);
+      if (!incoming.length || checkStorageConflict()) return;
+      const finish = (accepted: boolean) => {
+        const latest = store.getState();
+        if (latest.team !== team || latest.teamCustomizations !== teamCustomizations) return;
+        if (accepted ? !setTeam(incoming) : checkStorageConflict()) return;
+        syncTeamUrl(store.getState().team);
+      };
+      if (!team.length && !window.history.state?.pendingTeamConsent) {
+        finish(true);
+        return;
       }
-      // Consume explicit links even when declined or loaded before URL sync subscribes.
-      syncTeamUrl(store.getState().team);
+      const accepted = window.confirm(
+        team.length
+          ? 'Replace your current team and its edits with the linked team?'
+          : 'Load the linked team into your empty roster?'
+      );
+      // A native dialog blocks Chromium's storage updates. Recheck on a new
+      // task, after the renderer can receive changes queued during the prompt.
+      timer = window.setTimeout(() => finish(accepted), 0);
     };
     if (store.getState().masterPokemonList.length) {
       hydrate();
-      return;
+      return () => window.clearTimeout(timer);
     }
     const unsub = store.subscribe((state) => {
       if (!state.masterPokemonList.length) return;
       unsub();
       hydrate();
     });
-    return unsub;
+    return () => {
+      unsub();
+      window.clearTimeout(timer);
+    };
   }, []);
 
   // 3. Sync Theme/Accent to DOM

@@ -16,7 +16,7 @@ import { indexLearnset, learnsetWarnings, moveKey } from './learnset';
 interface TeamMemberEditorProps {
   member: TeamMember;
   onClose: () => void;
-  onSave: (updates: Partial<TeamMember>) => void;
+  onSave: (updates: Partial<TeamMember>) => boolean | void;
   theme: 'dark' | 'light';
 }
 
@@ -188,7 +188,7 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
       // But in most cases details will be loaded.
     }
 
-    onSave({
+    const saved = onSave({
       selectedMoves: selected,
       selectedAbility: ability,
       selectedNature: nature,
@@ -198,7 +198,7 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
       isShiny,
       imageUrl: finalImageUrl,
     });
-    onClose();
+    if (saved !== false) onClose();
   };
 
   const updateMove = (index: number, moveName: string) => {
