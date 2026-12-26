@@ -281,6 +281,9 @@ body,
 .guide-views button {
   color: var(--guide-muted);
   padding: 7px 9px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 20px;
 }
 .guide-views button[aria-pressed='true'],
 .guide-sort-options button[aria-pressed='true'] {
@@ -496,23 +499,30 @@ body,
     margin-bottom: 8px;
   }
 }
-@media (max-width: 390px) {
+@media (max-width: 440px) {
+  .guide-summary {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: start;
+    gap: 0 5px;
+  }
   .guide-summary h2 {
     font-size: 1.18rem;
   }
-  .guide-summary {
-    column-gap: 5px;
-    flex-wrap: wrap;
-  }
   .guide-favorites {
+    grid-column: 2;
+    grid-row: 1/3;
     padding: 0;
   }
   .guide-views button {
-    padding: 5px;
+    font-size: 0.75rem;
+    padding: 4px;
   }
   .guide-views [role='group'] {
     padding: 2px;
   }
+}
+@media (max-width: 390px) {
   .guide-dex label {
     font-size: 0.75rem;
   }
@@ -531,11 +541,6 @@ body,
   }
 }
 @media (max-width: 359px) {
-  .guide-summary {
-    display: grid;
-    grid-template-columns: auto minmax(36px, 1fr);
-    row-gap: 0;
-  }
   .guide-summary h2 {
     font-size: 1rem;
   }
@@ -543,8 +548,8 @@ body,
     font-size: 0.75rem;
   }
   .guide-favorites {
-    grid-column: 2;
-    grid-row: 1/3;
+    flex-direction: column;
+    gap: 0;
   }
 }
 @media (min-width: 768px) {
