@@ -6,6 +6,7 @@ const FOCUSABLE_SELECTOR = [
   'input:not([disabled]):not([type="hidden"])',
   'select:not([disabled])',
   'textarea:not([disabled])',
+  'summary',
   'iframe',
   '[contenteditable="true"]',
   '[tabindex]:not([tabindex="-1"])',
@@ -81,6 +82,8 @@ function hasDocumentLayout(): boolean {
 function isVisible(element: HTMLElement, hasLayout: boolean): boolean {
   if (!element.isConnected) return false;
   if (element.closest('[hidden], [aria-hidden="true"], [inert]')) return false;
+  // Chromium can report layout rects for controls inside a collapsed disclosure.
+  if (element.closest('details:not([open]) > :not(summary:first-of-type)')) return false;
 
   const view = element.ownerDocument.defaultView;
   if (view) {
@@ -97,7 +100,14 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
   const hasLayout = hasDocumentLayout();
 
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (element) => element.tabIndex >= 0 && isVisible(element, hasLayout)
+    (element) => {
+      if (element.tabIndex < 0) return false;
+      // Keeping the combinator out of querySelectorAll preserves DOM order in jsdom.
+      if (element.localName === 'summary' && !element.hasAttribute('tabindex')) {
+        if (!element.matches('details > summary:first-of-type')) return false;
+      }
+      return isVisible(element, hasLayout);
+    }
   );
 }
 

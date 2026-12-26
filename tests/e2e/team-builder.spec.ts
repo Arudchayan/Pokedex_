@@ -1,6 +1,57 @@
 import { test, expect } from './fixtures';
 import { skipWalkthroughOnboarding } from './helpers';
 
+for (const roster of ['empty', 'populated']) {
+  test(`mobile Team tools follows keyboard order (${roster} roster)`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await skipWalkthroughOnboarding(page);
+    await page.goto('/');
+    const populated = roster === 'populated';
+    if (populated) {
+      await page
+        .locator('[data-poke-id="1"]')
+        .getByRole('button', { name: /add to team/i })
+        .click();
+    }
+    await page.getByRole('button', { name: populated ? /Team: 1\/6/ : /Team: 0\/6/ }).click();
+    await page.getByRole('button', { name: 'Edit team' }).click();
+    const builder = page.getByRole('dialog', { name: 'Team Builder' });
+    const tools = builder.locator('summary').filter({ hasText: 'Team tools' });
+    const analysis = builder.getByRole('button', { name: 'Team analysis', exact: true });
+    const previous = builder.getByRole('button', {
+      name: populated ? 'Clear team' : 'Export team',
+    });
+    await expect(tools).toBeVisible();
+    for (let i = 0; i < 30 && !(await tools.evaluate((el) => el.matches(':focus'))); i++) {
+      await page.keyboard.press('Tab');
+    }
+    await expect(tools).toBeFocused();
+    if (!populated) await page.keyboard.press('Enter');
+    await expect(analysis).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(analysis).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(tools).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(previous).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(tools).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(analysis).toBeHidden();
+    await page.keyboard.press('Tab');
+    await expect(
+      builder.getByRole('button', {
+        name: populated ? 'Show Details' : 'Done, close full team builder',
+      })
+    ).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(tools).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(builder).toBeHidden();
+  });
+}
+
 test('a short desktop sidebar can reach the saved library without losing the roster', async ({
   page,
 }) => {

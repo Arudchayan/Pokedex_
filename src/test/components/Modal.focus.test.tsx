@@ -42,6 +42,30 @@ function TriggeredModal() {
 }
 
 describe('Modal focus management', () => {
+  it('wraps to the final button after a nested select in DOM order', async () => {
+    const user = userEvent.setup();
+    render(
+      <Modal isOpen onClose={() => {}} title="Edit team">
+        <div>
+          <label>
+            Move
+            <select>
+              <option>Tackle</option>
+            </select>
+          </label>
+        </div>
+        <button type="button">Save Changes</button>
+      </Modal>
+    );
+
+    const close = screen.getByRole('button', { name: 'Close' });
+    expect(close).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(screen.getByRole('button', { name: 'Save Changes' })).toHaveFocus();
+    await user.tab();
+    expect(close).toHaveFocus();
+  });
+
   it('keeps nested dialogs independently trapped and restores focus between them', async () => {
     const user = userEvent.setup();
     render(<NestedModals />);
