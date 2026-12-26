@@ -4,7 +4,7 @@ import { usePokemonUI } from '../../context/PokemonContext';
 
 interface ToastProps {
   toast: ToastType;
-  onRemove: (id: string) => void;
+  onRemove: (id: string, restoreFocus: boolean) => void;
 }
 
 const Toast: React.FC<ToastProps> = ({ toast, onRemove }) => {
@@ -85,21 +85,19 @@ const Toast: React.FC<ToastProps> = ({ toast, onRemove }) => {
   return (
     <div
       className={`flex items-center gap-2 pl-3 pr-1 py-1 rounded-xl border cursor-pointer focus-visible:outline-offset-[-3px] ${getStyles()}`}
-      onClick={() => onRemove(toast.id)}
-      onKeyDown={(e) => e.key === 'Enter' && onRemove(toast.id)}
+      onMouseDown={(event) => {
+        if (event.button === 0) event.preventDefault();
+      }}
+      onClick={(event) => onRemove(toast.id, event.detail === 0)}
       role="alert"
       aria-live={ariaLive}
-      tabIndex={0}
     >
       <div className="flex-shrink-0">{getIcon()}</div>
       <p className="text-sm font-semibold flex-1 min-w-0 [overflow-wrap:anywhere]">
         {toast.message}
       </p>
       <button
-        onClick={(e) => {
-          e.stopPropagation();
-          onRemove(toast.id);
-        }}
+        type="button"
         className="flex-shrink-0 p-3 rounded-lg hover:bg-black/10"
         aria-label="Dismiss notification"
       >

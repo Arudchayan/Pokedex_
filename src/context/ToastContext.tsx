@@ -21,6 +21,7 @@ interface ToastContextType {
   toasts: Toast[];
   addToast: (message: string, type?: ToastType, duration?: number) => void;
   removeToast: (id: string) => void;
+  setToastFocused: (toast: Toast, focused: boolean) => void;
 }
 
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
@@ -29,15 +30,27 @@ function isRoutine(toast: Toast) {
   return (toast.duration ?? 0) > 0 && toast.type !== 'error' && toast.type !== 'warning';
 }
 
+// Routine actions share one notification and its focus, but each gets a new deadline.
+export function toastSlot(toast: Toast) {
+  return isRoutine(toast) ? 'routine-action' : toast.id;
+}
+
+interface Expiry {
+  remaining: number;
+  started: number;
+  timer?: ReturnType<typeof setTimeout>;
+}
+
 export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const timeoutsRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const timeoutsRef = useRef(new Map<string, Expiry>());
+  const focusedSlot = useRef<string | null>(null);
 
   useEffect(() => {
     const timers = timeoutsRef.current;
     return () => {
-      for (const timeoutId of timers.values()) {
-        clearTimeout(timeoutId);
+      for (const expiry of timers.values()) {
+        clearTimeout(expiry.timer);
       }
       timers.clear();
     };
@@ -47,25 +60,52 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     setToasts((prev) => prev.filter((toast) => toast.id !== id));
   }, []);
 
+  const start = useCallback(
+    (id: string, expiry: Expiry) => {
+      expiry.started = performance.now();
+      expiry.timer = setTimeout(() => removeToast(id), expiry.remaining);
+    },
+    [removeToast]
+  );
+
+  const setToastFocused = useCallback(
+    (toast: Toast, focused: boolean) => {
+      focusedSlot.current = focused ? toastSlot(toast) : null;
+      const expiry = timeoutsRef.current.get(toast.id);
+      if (!expiry) return;
+      if (focused && expiry.timer !== undefined) {
+        clearTimeout(expiry.timer);
+        expiry.timer = undefined;
+        expiry.remaining -= performance.now() - expiry.started;
+      } else if (!focused && expiry.timer === undefined) {
+        start(toast.id, expiry);
+      }
+    },
+    [start]
+  );
+
   // Start timers only for committed messages, preserving other alerts' deadlines.
   useEffect(() => {
     const timers = timeoutsRef.current;
     const active = new Set(toasts.map((toast) => toast.id));
-    for (const [id, timer] of timers) {
+    for (const [id, expiry] of timers) {
       if (!active.has(id)) {
-        clearTimeout(timer);
+        clearTimeout(expiry.timer);
         timers.delete(id);
       }
     }
-    for (const { id, duration } of toasts) {
+    if (!toasts.some((toast) => toastSlot(toast) === focusedSlot.current)) {
+      focusedSlot.current = null;
+    }
+    for (const toast of toasts) {
+      const { id, duration } = toast;
       if (duration && duration > 0 && !timers.has(id)) {
-        timers.set(
-          id,
-          setTimeout(() => removeToast(id), duration)
-        );
+        const expiry = { remaining: duration, started: 0 };
+        timers.set(id, expiry);
+        if (toastSlot(toast) !== focusedSlot.current) start(id, expiry);
       }
     }
-  }, [toasts, removeToast]);
+  }, [toasts, start]);
 
   const addToast = useCallback(
     (message: string, type: ToastType = 'info', duration: number = 3000) => {
@@ -83,7 +123,7 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   );
 
   return (
-    <ToastContext.Provider value={{ toasts, addToast, removeToast }}>
+    <ToastContext.Provider value={{ toasts, addToast, removeToast, setToastFocused }}>
       {children}
     </ToastContext.Provider>
   );
