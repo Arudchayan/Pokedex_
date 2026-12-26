@@ -263,7 +263,10 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
       };
 
       // Save into Zustand-persisted savedTeams (single source of truth)
-      usePokemonStore.getState().saveTeamEntry(newSavedTeam);
+      if (!usePokemonStore.getState().saveTeamEntry(newSavedTeam)) {
+        addToast('Could not save the team. Check browser storage and try again.', 'error');
+        return;
+      }
 
       unlockAchievement('data_hoarder');
       addToast(`Successfully saved "${newSavedTeam.name}" to My Teams!`, 'success');

@@ -108,12 +108,10 @@ export const decompressTeam = (compressed: string, masterList: PokemonListItem[]
 
     const team: TeamMember[] = [];
 
-    // SECURITY: Limit the number of team members to prevent DoS
-    const safeTeam = simplifiedTeam.slice(0, UI_CONSTANTS.MAX_TEAM_SIZE);
-
-    safeTeam.forEach((data) => {
+    for (const data of simplifiedTeam) {
       const original = masterList.find((p) => p.id === data.id);
-      if (!original) return;
+      // Never offer a partial roster when the species list is incomplete.
+      if (!original) return [];
 
       // Clone basic Pokemon data
       // SECURITY: Sanitize all string inputs to prevent XSS
@@ -153,7 +151,7 @@ export const decompressTeam = (compressed: string, masterList: PokemonListItem[]
       }
 
       team.push(member);
-    });
+    }
 
     return team;
   } catch (e) {
