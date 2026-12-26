@@ -106,7 +106,7 @@ export const AchievementProvider: React.FC<{ children: ReactNode }> = ({ childre
       storeUnlock(id);
 
       playUISound('success');
-      addToast(`Achievement Unlocked: ${achievement.title}!`, 'success');
+      addToast(`Achievement Unlocked: ${achievement.title}!`, 'achievement');
     },
     [unlocked, storeUnlock, addToast]
   );
