@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { TeamMember } from '../../types';
 import { exportTeamToClipboard } from '../../utils/teamExport';
-import { teamShareUrl } from '../../utils/urlCompression';
+import { TeamLinkSizeError, teamShareUrl } from '../../utils/urlCompression';
 import { TIMEOUT_DELAYS } from '../../constants';
 
 interface TeamBuilderActionsProps {
@@ -59,18 +59,21 @@ export default function TeamBuilderActions(props: TeamBuilderActionsProps) {
   useEffect(() => () => clearTimeout(timer.current), []);
 
   async function copy(link: boolean) {
+    let duration: number = TIMEOUT_DELAYS.STATUS_MESSAGE;
     try {
       if (link) {
-        await navigator.clipboard.writeText(teamShareUrl(props.team));
+        const url = teamShareUrl(props.team);
+        await navigator.clipboard.writeText(url);
         setMessage('Link copied');
       } else {
         setMessage((await exportTeamToClipboard(props.team)) ? 'Team copied' : 'Copy failed');
       }
-    } catch {
-      setMessage('Copy failed');
+    } catch (error) {
+      if (error instanceof TeamLinkSizeError) duration = 8000;
+      setMessage(error instanceof TeamLinkSizeError ? error.message : 'Copy failed');
     }
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setMessage(''), TIMEOUT_DELAYS.STATUS_MESSAGE);
+    timer.current = setTimeout(() => setMessage(''), duration);
   }
 
   return (

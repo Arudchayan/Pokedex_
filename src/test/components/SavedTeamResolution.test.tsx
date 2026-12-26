@@ -185,6 +185,23 @@ describe('saved team resolution', () => {
     expect(restored.map((member) => member.id)).toEqual([SAVED_ID]);
   }, 15000);
 
+  it('keeps a team with a large compressed payload intact without copying a link', async () => {
+    setPokeapiServiceMock();
+    const selectedItem = Array.from({ length: 1000 }, (_, i) => String.fromCharCode(256 + i)).join(
+      ''
+    );
+    usePokemonStore.setState({ team: [1], teamCustomizations: { 1: { selectedItem } } });
+    const writeText = mockClipboard();
+    renderWithProvider(<TeamBuilderHarness />);
+    const share = await screen.findByRole('button', { name: 'Share team link' });
+    const before = location.href;
+    fireEvent.click(share);
+    expect(await screen.findByText(/too large for a link.*export a backup/i)).toBeVisible();
+    expect(writeText).not.toHaveBeenCalled();
+    expect(location.href).toBe(before);
+    expect(usePokemonStore.getState().teamCustomizations[1].selectedItem).toBe(selectedItem);
+  });
+
   it('resolves available species while keeping unresolved IDs as placeholders', async () => {
     setPokeapiServiceMock();
     usePokemonStore.setState({ team: [1, SAVED_ID] });

@@ -16,7 +16,7 @@ import {
 import { SavedTeam } from '../../utils/teamStorage';
 import { importFromShowdown } from '../../utils/teamExport';
 import { MAX_INPUT_LENGTH } from '../../utils/securityUtils';
-import { teamShareUrl } from '../../utils/urlCompression';
+import { TeamLinkSizeError, teamShareUrl } from '../../utils/urlCompression';
 import Modal from '../base/Modal';
 import { SAVED_TEAMS_FULL_MESSAGE, UI_CONSTANTS } from '../../constants';
 import { useShowdownDraft } from '../../store/teamDrafts';
@@ -163,8 +163,12 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
       } catch {
         addToast('Link generated. Copy it manually from the box below.', 'info');
       }
-    } catch (_e) {
-      addToast('Failed to generate link.', 'error');
+    } catch (error) {
+      setShareLink('');
+      addToast(
+        error instanceof TeamLinkSizeError ? error.message : 'Failed to generate link.',
+        'error'
+      );
     }
   };
 
