@@ -7,6 +7,7 @@ interface MovesSectionProps {
   moves: PokemonMove[];
   isExpanded: boolean;
   isLoading?: boolean;
+  isPaused?: boolean;
   onToggle: () => void;
   onOpenMoveDex?: (search?: string) => void;
 }
@@ -16,6 +17,7 @@ const MovesSection: React.FC<MovesSectionProps> = ({
   moves,
   isExpanded,
   isLoading = false,
+  isPaused = false,
   onToggle,
   onOpenMoveDex,
 }) => {
@@ -67,7 +69,9 @@ const MovesSection: React.FC<MovesSectionProps> = ({
       </button>
       {isExpanded && (
         <div id="moves-list" className="mt-4 space-y-3">
-          {isLoading ? (
+          {isPaused ? (
+            <p role="status">You’re offline. Moves will load when you reconnect.</p>
+          ) : isLoading ? (
             <p className={`text-sm ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
               Loading moves…
             </p>
