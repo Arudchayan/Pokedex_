@@ -27,6 +27,7 @@ import {
 } from '@dnd-kit/sortable';
 
 import './team-builder.css';
+import './analysis.css';
 
 // Lazy loaded components
 const TeamExportModal = React.lazy(() => import('./TeamExportModal'));
@@ -477,128 +478,115 @@ const TeamBuilder: React.FC<TeamBuilderProps> = ({
                   {/* Speed Tier Analysis */}
                   <SpeedTierAnalysis team={analyzableTeam} theme={theme} />
 
-                  {/* Team Stats Radar Chart */}
-                  {teamStats && (
-                    <div
-                      className={`py-4 border-b ${theme === 'dark' ? 'border-white/10' : 'border-slate-200'}`}
-                    >
-                      <p
-                        className={`text-xs font-semibold mb-2 text-center ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}
+                  <div className="analysis-summary">
+                    {teamStats && (
+                      <div
+                        className={`py-4 border-b ${theme === 'dark' ? 'border-white/10' : 'border-slate-200'}`}
                       >
-                        Average Base Stats
-                      </p>
-                      <div className="flex justify-center -ml-4">
-                        <RadarChart
-                          datasets={[{ label: 'Team Average', color: '#6366f1', stats: teamStats }]}
-                          width={220}
-                          height={220}
-                          theme={theme}
-                          maxValue={150} // 150 is a reasonable max for base stats average
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Major Threats */}
-                  {majorThreats.length > 0 && (
-                    <div className="py-2">
-                      <p className="text-xs font-black text-red-500 uppercase tracking-widest mb-2 animate-pulse">
-                        Major Threats
-                      </p>
-                      <p
-                        className={`text-[10px] mb-2 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}
-                      >
-                        3+ teammates are weak to these types:
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        {majorThreats.map(([type, count]) => (
-                          <div key={type} className="relative">
-                            <TypeBadge type={type} />
-                            <span className="absolute -top-1 -right-1 bg-red-600 text-white text-[10px] font-bold w-4 h-4 flex items-center justify-center rounded-full border border-white/20">
-                              {count}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  <div>
-                    <p
-                      className={`text-xs font-semibold mb-2 mt-4 ${theme === 'dark' ? 'text-red-400' : 'text-red-600'}`}
-                    >
-                      All Weaknesses ({Object.keys(teamWeaknesses).length})
-                    </p>
-                    {Object.keys(teamWeaknesses).length > 0 ? (
-                      <div className="flex flex-wrap gap-1.5">
-                        {(Object.entries(teamWeaknesses) as Array<[string, number]>)
-                          .sort(([, a], [, b]) => b - a)
-                          .slice(0, 5)
-                          .map(([type, _count]) => (
-                            <TypeBadge key={type} type={type} />
-                          ))}
-                      </div>
-                    ) : (
-                      <p className="text-xs text-slate-500">No common weaknesses!</p>
-                    )}
-                  </div>
-
-                  <div>
-                    <p
-                      className={`text-xs font-semibold mb-2 ${theme === 'dark' ? 'text-green-400' : 'text-green-600'}`}
-                    >
-                      All Resistances ({Object.keys(teamResistances).length})
-                    </p>
-                    {Object.keys(teamResistances).length > 0 ? (
-                      <div className="flex flex-wrap gap-1.5">
-                        {(Object.entries(teamResistances) as Array<[string, number]>)
-                          .sort(([, a], [, b]) => b - a)
-                          .slice(0, 5)
-                          .map(([type, _count]) => (
-                            <TypeBadge key={type} type={type} />
-                          ))}
-                      </div>
-                    ) : (
-                      <p className="text-xs text-slate-500">No common resistances.</p>
-                    )}
-                  </div>
-
-                  <div>
-                    <p
-                      className={`text-xs font-semibold mb-2 ${theme === 'dark' ? 'text-blue-400' : 'text-blue-600'}`}
-                    >
-                      Offensive Coverage (Types Hit SE)
-                    </p>
-                    {Object.keys(offensiveCoverage).length > 0 ? (
-                      <div className="flex flex-wrap gap-1.5">
-                        {(Object.entries(offensiveCoverage) as Array<[string, number]>)
-                          .sort(([, a], [, b]) => b - a)
-                          .map(([type, count]) => (
-                            <div key={type} className="relative group/tooltip">
-                              <TypeBadge type={type} />
-                              {/* Tooltip */}
-                              <div
-                                className={`absolute bottom-full mb-1 left-1/2 -translate-x-1/2 px-2 py-1 text-[10px] rounded opacity-0 group-hover/tooltip:opacity-100 transition pointer-events-none whitespace-nowrap z-10 ${theme === 'dark' ? 'bg-black text-white' : 'bg-slate-800 text-white'}`}
-                              >
-                                Hit by {count} types
-                              </div>
+                        <p
+                          className={`text-xs font-semibold mb-2 text-center ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}
+                        >
+                          Average Base Stats
+                        </p>
+                        <div className="flex justify-center">
+                          <RadarChart
+                            datasets={[
+                              {
+                                label: 'Team Average',
+                                color: theme === 'dark' ? '#76ead2' : '#006b5b',
+                                stats: teamStats,
+                              },
+                            ]}
+                            width={220}
+                            height={220}
+                            theme={theme}
+                            maxValue={Math.max(150, ...teamStats.map((stat) => stat.value))}
+                          />
+                        </div>
+                        <dl>
+                          {teamStats.map((stat) => (
+                            <div key={stat.name}>
+                              <dt>{stat.name}</dt>
+                              <dd>{stat.value}</dd>
                             </div>
                           ))}
+                        </dl>
                       </div>
-                    ) : (
-                      <p className="text-xs text-slate-500">No super effective coverage.</p>
                     )}
-                  </div>
 
-                  <div
-                    className={`pt-2 border-t mt-2 ${theme === 'dark' ? 'border-white/10' : 'border-slate-200'}`}
-                  >
-                    <p
-                      className={`text-xs ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}
-                    >
-                      <span className="font-semibold">Tip:</span> Diversify types to cover more
-                      weaknesses!
-                    </p>
+                    {/* Major Threats */}
+                    {majorThreats.length > 0 && (
+                      <div className="py-2">
+                        <p className="text-sm font-bold mb-2 analysis-warning">Major Threats</p>
+                        <p className="text-xs mb-2 text-[var(--guide-muted)]">
+                          3+ teammates are weak to these types:
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          {majorThreats.map(([type, count]) => (
+                            <div key={type} className="flex items-center gap-1">
+                              <TypeBadge type={type} />
+                              <span className="analysis-warning text-xs font-bold">{count}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div>
+                      <p className="text-sm font-semibold mb-2 analysis-warning">
+                        All Weaknesses ({Object.keys(teamWeaknesses).length})
+                      </p>
+                      {Object.keys(teamWeaknesses).length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {(Object.entries(teamWeaknesses) as Array<[string, number]>)
+                            .sort(([, a], [, b]) => b - a)
+                            .map(([type, _count]) => (
+                              <TypeBadge key={type} type={type} />
+                            ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-slate-500">No common weaknesses!</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <p className="text-sm font-semibold mb-2 text-[var(--guide-accent)]">
+                        All Resistances ({Object.keys(teamResistances).length})
+                      </p>
+                      {Object.keys(teamResistances).length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {(Object.entries(teamResistances) as Array<[string, number]>)
+                            .sort(([, a], [, b]) => b - a)
+                            .map(([type, _count]) => (
+                              <TypeBadge key={type} type={type} />
+                            ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-slate-500">No common resistances.</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <p className="text-sm font-semibold mb-2">Potential same-type attacks</p>
+                      <p className="text-xs mb-2 text-[var(--guide-muted)]">
+                        How many of your team’s types can hit each target super effectively,
+                        regardless of selected moves.
+                      </p>
+                      {Object.keys(offensiveCoverage).length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {(Object.entries(offensiveCoverage) as Array<[string, number]>)
+                            .sort(([, a], [, b]) => b - a)
+                            .map(([type, count]) => (
+                              <div key={type} className="flex items-center gap-1">
+                                <TypeBadge type={type} />
+                                <span className="text-xs font-bold">×{count}</span>
+                              </div>
+                            ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-slate-500">No super effective coverage.</p>
+                      )}
+                    </div>
                   </div>
                 </Suspense>
               )}

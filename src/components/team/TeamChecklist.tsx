@@ -1,5 +1,6 @@
 import React, { useMemo, memo } from 'react';
 import { TeamMember } from '../../types';
+import { moveKey } from '../../utils/moveKey';
 
 interface TeamChecklistProps {
   team: TeamMember[];
@@ -124,7 +125,7 @@ const TeamChecklist: React.FC<TeamChecklistProps> = ({ team, theme }) => {
       team.forEach((member) => {
         if (member.selectedMoves) {
           const hasMove = member.selectedMoves.some(
-            (moveName) => moveName && category.moves.includes(moveName.toLowerCase())
+            (name) => name && category.moves.some((move) => moveKey(move) === moveKey(name))
           );
           if (hasMove) {
             count++;
@@ -146,9 +147,7 @@ const TeamChecklist: React.FC<TeamChecklistProps> = ({ team, theme }) => {
   if (team.length === 0) return null;
 
   return (
-    <div
-      className={`mt-4 rounded-xl border overflow-hidden ${theme === 'dark' ? 'bg-black/20 border-white/10' : 'bg-white border-slate-200'}`}
-    >
+    <div className="analysis-checklist analysis-block">
       <div
         className={`px-4 py-3 border-b ${theme === 'dark' ? 'border-white/10' : 'border-slate-100'}`}
       >
@@ -167,7 +166,7 @@ const TeamChecklist: React.FC<TeamChecklistProps> = ({ team, theme }) => {
         </h3>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-px bg-slate-200 dark:bg-white/5">
+      <div className="checklist-items">
         {Object.entries(CHECKLIST_CATEGORIES).map(([key, category]) => {
           const { present, count, carriers } = analysis[key];
 
@@ -180,15 +179,7 @@ const TeamChecklist: React.FC<TeamChecklistProps> = ({ team, theme }) => {
                   : 'bg-white hover:bg-slate-50'
               }`}
             >
-              <div
-                className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-sm shadow-sm ${
-                  present
-                    ? 'bg-green-500 text-white'
-                    : theme === 'dark'
-                      ? 'bg-slate-800 text-slate-600'
-                      : 'bg-slate-100 text-slate-300'
-                }`}
-              >
+              <div aria-hidden="true" className="checklist-mark" data-present={present}>
                 {present ? '✓' : '–'}
               </div>
 
@@ -212,18 +203,14 @@ const TeamChecklist: React.FC<TeamChecklistProps> = ({ team, theme }) => {
                   )}
                 </div>
 
-                <p
-                  className={`text-[10px] mb-1.5 truncate ${theme === 'dark' ? 'text-slate-500' : 'text-slate-400'}`}
-                >
-                  {category.description}
-                </p>
+                <p className="text-xs mb-1.5 text-[var(--guide-muted)]">{category.description}</p>
 
                 {present ? (
                   <div className="flex flex-wrap gap-1">
                     {carriers.map((name) => (
                       <span
                         key={name}
-                        className={`text-[10px] px-1.5 py-0.5 rounded border capitalize ${
+                        className={`text-xs px-1.5 py-0.5 rounded border capitalize ${
                           theme === 'dark'
                             ? 'border-green-500/30 bg-green-500/10 text-green-300'
                             : 'border-green-200 bg-green-50 text-green-700'
@@ -234,26 +221,16 @@ const TeamChecklist: React.FC<TeamChecklistProps> = ({ team, theme }) => {
                     ))}
                   </div>
                 ) : (
-                  <span
-                    className={`text-[10px] italic ${theme === 'dark' ? 'text-slate-600' : 'text-slate-400'}`}
-                  >
-                    Not detected
-                  </span>
+                  <span className="text-xs text-[var(--guide-muted)]">Not detected</span>
                 )}
               </div>
             </div>
           );
         })}
       </div>
-      <div
-        className={`px-3 py-2 text-[10px] text-center border-t ${
-          theme === 'dark'
-            ? 'bg-white/5 border-white/10 text-slate-500'
-            : 'bg-slate-50 border-slate-100 text-slate-400'
-        }`}
-      >
-        Based on standard competitive move lists.
-      </div>
+      <p className="analysis-note">
+        Checks selected moves against a list of common competitive moves.
+      </p>
     </div>
   );
 };
