@@ -108,6 +108,7 @@ export default function AppModals({ controller }: Props) {
             <PokemonDetailView
               pokemonId={selectedPokemonId}
               onClose={handleCloseDetail}
+              navigationLabel={controller.navigationLabel}
               onNext={handleNext}
               onPrevious={handlePrevious}
               onSelect={handleSelectPokemon}
