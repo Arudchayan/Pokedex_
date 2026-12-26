@@ -222,6 +222,24 @@ describe('team link hydration and migration', () => {
     expect(store.getState().savedTeams).toHaveLength(50);
   });
 
+  it('keeps edits protected when a blocked read retries against empty storage', async () => {
+    vi.spyOn(localStorage, 'getItem').mockImplementationOnce(() => {
+      throw new DOMException('Blocked', 'SecurityError');
+    });
+    await store.persist.rehydrate();
+    const tab = store.getState();
+    tab.setTeam(list);
+    await store.persist.rehydrate();
+    expect(store.getState().team).toEqual([1, 25]);
+    expect(localStorage.getItem('pokedex-storage')).toBeNull();
+    expect(isSnapshotDurable()).toBe(false);
+    expect(canExit()).toBe(false);
+    expect(await tab.saveTeamEntry({ id: 'a', name: 'A', team: list, updatedAt: 1 })).toBe(true);
+    expect(JSON.parse(localStorage.getItem('pokedex-storage')!).state.team).toEqual([1, 25]);
+    expect(isSnapshotDurable()).toBe(true);
+    expect(canExit()).toBe(true);
+  });
+
   it('salvages valid legacy members while retaining the separate source', async () => {
     const raw = JSON.stringify([{ id: 'a', name: 'A', team: [list[0], { id: 25 }] }]);
     localStorage.setItem('pokedex_saved_teams', raw);

@@ -733,7 +733,15 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
         name: STORAGE_KEY,
         onRehydrateStorage: (before) => {
           const previous = lastSnapshot ?? serialize(before);
+          const hadUnsavedEdits = unsavedEdits;
           return (_state, error) => {
+            if (_state && !error && hadUnsavedEdits && baseline === null) {
+              // Reading an empty slot retained the in-memory roster. Only a
+              // successful write can make those edits safe to discard.
+              lastSnapshot = previous;
+              updateExitWarning(serialize(_state) !== previous);
+              return;
+            }
             if (error !== undefined || !_state) {
               if (baseline === null) {
                 // No original could be read. Allow browsing and local edits,
