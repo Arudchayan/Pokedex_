@@ -51,6 +51,17 @@ describe('teamExport', () => {
   ];
 
   describe('importFromShowdown', () => {
+    it('rejects the entire import with an explanation if a member has a fifth move', () => {
+      const input = 'Bulbasaur\n- Tackle\n\nPikachu\n- Thunder\n- Surf\n- Volt Switch\n- Growl';
+      expect(importFromShowdown(input, mockMasterList)[1].selectedMoves).toHaveLength(4);
+      const errors: string[] = [];
+      expect(
+        importFromShowdown(`${input}\n- Quick Attack`, mockMasterList, (message) =>
+          errors.push(message)
+        )
+      ).toEqual([]);
+      expect(errors).toEqual([expect.stringMatching(/pikachu has more than four moves/i)]);
+    });
     it('imports basic pokemon names', () => {
       const input = 'Pikachu\n\nBulbasaur';
       const result = importFromShowdown(input, mockMasterList);

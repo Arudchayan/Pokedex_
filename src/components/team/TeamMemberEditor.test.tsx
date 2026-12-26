@@ -4,6 +4,8 @@ import { screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { renderWithProvider, setPokeapiServiceMock } from '../../test/utils';
 import TeamMemberEditor from './TeamMemberEditor';
 import { TeamMember } from '../../types';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
+import userEvent from '@testing-library/user-event';
 
 describe('TeamMemberEditor', () => {
   const mockMember: TeamMember = {
@@ -25,6 +27,75 @@ describe('TeamMemberEditor', () => {
 
   const onClose = vi.fn();
   const onSave = vi.fn();
+
+  it('traps focus above the mobile builder and restores the edit trigger on Escape', async () => {
+    setPokeapiServiceMock();
+    const user = userEvent.setup();
+    const closeBuilder = vi.fn();
+    function MobileBuilder() {
+      const ref = React.useRef<HTMLDivElement>(null);
+      const [open, setOpen] = React.useState(false);
+      useFocusTrap({ active: true, containerRef: ref, onEscape: closeBuilder });
+      return (
+        <div role="dialog" aria-label="Team builder" ref={ref}>
+          <button onClick={() => setOpen(true)}>Edit member</button>
+          {open && (
+            <TeamMemberEditor
+              member={mockMember}
+              theme="dark"
+              onSave={onSave}
+              onClose={() => setOpen(false)}
+            />
+          )}
+        </div>
+      );
+    }
+    renderWithProvider(<MobileBuilder />);
+    const trigger = screen.getByRole('button', { name: 'Edit member' });
+    await user.click(trigger);
+    const editor = screen.getByRole('dialog', { name: 'Edit bulbasaur' });
+    expect(editor).toHaveAttribute('aria-modal', 'true');
+    expect(editor).toHaveFocus();
+    const save = await within(editor).findByRole('button', { name: 'Save Changes' });
+    await user.tab({ shift: true });
+    expect(save).toHaveFocus();
+    await user.tab();
+    expect(within(editor).getByRole('checkbox', { name: 'Shiny' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(editor).not.toBeInTheDocument();
+    expect(closeBuilder).not.toHaveBeenCalled();
+    expect(trigger).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(closeBuilder).toHaveBeenCalledOnce();
+  });
+
+  it('exposes all legacy moves and requires explicit correction before saving', async () => {
+    setPokeapiServiceMock();
+    const save = vi.fn();
+    const selectedMoves = ['a', 'b', 'c', 'd', 'e', 'f'];
+    renderWithProvider(
+      <TeamMemberEditor
+        member={{ ...mockMember, selectedMoves }}
+        onClose={onClose}
+        onSave={save}
+        theme="dark"
+      />
+    );
+    const button = await screen.findByRole('button', { name: 'Save Changes' });
+    expect(button).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent('6 moves');
+    expect(screen.getAllByRole('button', { name: /Remove move/ })).toHaveLength(6);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove move 1: a' }));
+    expect(button).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove move 2: c' }));
+    expect(screen.getByLabelText('Move 4')).toHaveValue('f');
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ selectedMoves: ['b', 'd', 'e', 'f'] })
+    );
+    expect(selectedMoves).toHaveLength(6);
+  });
 
   const move = (name: string, versionGroup: string, learnsetGeneration: number) => ({
     name,
