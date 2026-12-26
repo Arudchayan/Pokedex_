@@ -5,6 +5,8 @@ import {
   usePokemonStore as store,
   useStorageConflict,
   useStorageUnavailable,
+  useStorageRecovery,
+  recoverStorage,
 } from '../../store/usePokemonStore';
 import { compressTeam, decompressTeam } from '../../utils/urlCompression';
 
@@ -36,6 +38,117 @@ describe('team link hydration and migration', () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     history.replaceState(null, '', '/');
+  });
+
+  const collection = JSON.stringify({
+    version: 1,
+    state: {
+      team: [1],
+      setReload: null,
+      saveTeamEntry: false,
+      savedTeams: Array.from({ length: 50 }, (_, i) => ({
+        id: String(i),
+        name: `Team ${i}`,
+        team: list,
+        updatedAt: 1,
+      })),
+    },
+  });
+
+  it.each([
+    collection + '!',
+    'null',
+    '{}',
+    '{"version":1,"state":[]}',
+    '{"version":1,"state":null}',
+    '{"version":1,"state":{"savedTeams":{}}}',
+    '{"state":{"team":[]}}',
+    '{"version":"1","state":{"team":[]}}',
+    '{"version":2,"state":{"team":[1]}}',
+  ])('blocks startup, edit, explicit save and clear on unreadable snapshot %#', async (raw) => {
+    localStorage.setItem('pokedex-storage', raw);
+    const write = vi.spyOn(localStorage, 'setItem');
+    await store.persist.rehydrate();
+    expect(store.persist.hasHydrated()).toBe(false);
+    expect(useStorageRecovery.getState()?.original).toBe(raw);
+    const tab = store.getState();
+    tab.setReload(async () => {});
+    tab.setTheme('light');
+    tab.toggleFavorite(1);
+    expect(tab.setTeam(list)).toBe(false);
+    expect(await tab.saveTeamEntry({ id: 'a', name: 'A', team: list, updatedAt: 1 })).toBe(false);
+    expect(
+      await tab.restoreBackup({
+        team: [],
+        favorites: [],
+        savedTeams: [],
+        theme: 'dark',
+        timestamp: '',
+      })
+    ).toBe(false);
+    await store.persist.clearStorage();
+    await store.persist.rehydrate();
+    expect(write).not.toHaveBeenCalled();
+    expect(localStorage.getItem('pokedex-storage')).toBe(raw);
+  });
+
+  it('repairs all 50 teams without hydrating persisted actions and resumes saving', async () => {
+    localStorage.setItem('pokedex-storage', collection + '!');
+    await store.persist.rehydrate();
+    expect(await recoverStorage(useStorageRecovery.getState()!, 'repair')).toBe(true);
+    expect(localStorage.getItem('pokedex-storage')).toBe(collection);
+    await store.persist.rehydrate();
+    expect(useStorageRecovery.getState()).toBeNull();
+    expect(store.getState().savedTeams).toHaveLength(50);
+    expect(store.getState().saveTeamEntry).toBeTypeOf('function');
+    store.getState().setReload(async () => {});
+    store.getState().toggleFavorite(25);
+    expect(JSON.parse(localStorage.getItem('pokedex-storage')!).state.favorites).toContain(25);
+  });
+
+  it('protects a readable snapshot if hydration fails during merge', async () => {
+    localStorage.setItem('pokedex-storage', collection);
+    const { merge } = store.persist.getOptions();
+    store.persist.setOptions({
+      merge: () => {
+        throw new Error('merge failed');
+      },
+    });
+    try {
+      await store.persist.rehydrate();
+      store.getState().setReload(async () => {});
+      store.getState().setTheme('light');
+      expect(useStorageRecovery.getState()?.original).toBe(collection);
+      expect(localStorage.getItem('pokedex-storage')).toBe(collection);
+    } finally {
+      store.persist.setOptions({ merge });
+    }
+  });
+
+  it('keeps the exact original on reset and waits for fresh hydration', async () => {
+    localStorage.setItem('pokedex-storage', '{');
+    await store.persist.rehydrate();
+    const write = vi.spyOn(localStorage, 'setItem');
+    expect(await recoverStorage(useStorageRecovery.getState()!, 'reset')).toBe(true);
+    const key = write.mock.calls[0][0];
+    expect(key).toMatch(/^pokedex-storage:recovery:/);
+    expect(localStorage.getItem(key)).toBe('{');
+    store.getState().setTheme('light');
+    await store.persist.rehydrate();
+    expect(useStorageRecovery.getState()).toBeNull();
+    expect(store.getState()).toMatchObject({ team: [], savedTeams: [], theme: 'dark' });
+  });
+
+  it('refuses reset on backup failure or a changed baseline', async () => {
+    localStorage.setItem('pokedex-storage', '{');
+    await store.persist.rehydrate();
+    const recovery = useStorageRecovery.getState()!;
+    vi.spyOn(localStorage, 'setItem').mockImplementationOnce(() => {});
+    expect(await recoverStorage(recovery, 'reset')).toBe(false);
+    expect(localStorage.getItem('pokedex-storage')).toBe('{');
+    localStorage.setItem('pokedex-storage', collection);
+    expect(await recoverStorage(recovery, 'reset')).toBe(false);
+    expect(localStorage.getItem('pokedex-storage')).toBe(collection);
   });
 
   it('keeps edits in memory and rejects explicit writes when Web Locks are unavailable', async () => {

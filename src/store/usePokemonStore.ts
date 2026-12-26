@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { create, createStore } from 'zustand';
-import { createJSONStorage, devtools, persist } from 'zustand/middleware';
+import { devtools, persist, type StorageValue } from 'zustand/middleware';
 import type { PokemonListItem, TeamMember } from '../types';
 import {
   ACCENT_COLORS,
@@ -160,7 +160,7 @@ type PersistedPokemonStorage = {
   [key: string]: unknown;
 };
 
-const partializePokemonStore = (state: PokemonState & PokemonActions) => ({
+const partializePokemonStore = (state: PokemonState) => ({
   team: state.team,
   teamCustomizations: state.teamCustomizations,
   favorites: Array.from(state.favorites),
@@ -176,9 +176,38 @@ type PersistedPokemonState = ReturnType<typeof partializePokemonStore>;
 const STORAGE_KEY = 'pokedex-storage';
 const STORAGE_VERSION = 1;
 
+function validateSnapshot(raw: string): StorageValue<PersistedPokemonState> {
+  const record = JSON.parse(raw);
+  const state = record?.state;
+  if (
+    (record?.version !== 0 && record?.version !== STORAGE_VERSION) ||
+    !state ||
+    typeof state !== 'object' ||
+    Array.isArray(state) ||
+    !Object.keys(partializePokemonStore(initialState)).some((key) => Object.hasOwn(state, key)) ||
+    ['team', 'favorites', 'savedTeams'].some((key) => key in state && !Array.isArray(state[key]))
+  )
+    throw new Error('Unsupported Pokédex snapshot');
+  return record;
+}
+
+function repairTrailingCharacter(raw: string) {
+  const candidate = raw.trimEnd().slice(0, -1);
+  try {
+    validateSnapshot(candidate);
+    return candidate;
+  } catch {
+    return null;
+  }
+}
+
+type Recovery = { original: string | null; repaired: string | null };
+export const useStorageRecovery = create<Recovery | null>(() => null);
+
 // Track the exact record this tab hydrated or committed. Storage events are
 // asynchronous, so check again at write time even when no event has arrived.
 let baseline: string | null = null;
+let migrating = false;
 let lastSnapshot: string | undefined;
 let hydration = 0;
 let revision = 0;
@@ -222,7 +251,7 @@ export function watchStorage() {
   };
 }
 
-function serialize(state: PokemonState & PokemonActions) {
+function serialize(state: PokemonState) {
   return JSON.stringify({ state: partializePokemonStore(state), version: STORAGE_VERSION });
 }
 
@@ -255,7 +284,11 @@ export function onWritesSettled(listener: () => void) {
 
 // The check and mutation must run synchronously under the same origin-wide lock.
 // Never fall back to an unlocked write, even for migrations and clearStorage().
-async function withStorageLock(commit: () => boolean): Promise<boolean> {
+async function withStorageLock(
+  commit: () => boolean,
+  recovery: Recovery | null = null
+): Promise<boolean> {
+  if (useStorageRecovery.getState() !== recovery) return false;
   const generation = hydration;
   pendingWrites.setState((count) => count + 1);
   try {
@@ -264,7 +297,8 @@ async function withStorageLock(commit: () => boolean): Promise<boolean> {
       return false;
     }
     return await navigator.locks.request(STORAGE_KEY, () => {
-      if (generation !== hydration || hasConflict()) return false;
+      if (generation !== hydration || useStorageRecovery.getState() !== recovery || hasConflict())
+        return false;
       return commit();
     });
   } catch (error) {
@@ -274,6 +308,20 @@ async function withStorageLock(commit: () => boolean): Promise<boolean> {
   } finally {
     pendingWrites.setState((count) => count - 1);
   }
+}
+
+export function recoverStorage(recovery: Recovery, action: 'repair' | 'reset') {
+  return withStorageLock(() => {
+    const replacement = action === 'repair' ? recovery.repaired : serialize(initialState);
+    if (!replacement || recovery.original === null || recovery.original !== baseline) return false;
+    const key = `${STORAGE_KEY}:recovery:${crypto.randomUUID()}`;
+    if (localStorage.getItem(key) !== null) return false;
+    localStorage.setItem(key, recovery.original);
+    if (localStorage.getItem(key) !== recovery.original || hasConflict()) return false;
+    // Keep writes paused until reload hydrates the replacement.
+    localStorage.setItem(STORAGE_KEY, replacement);
+    return true;
+  }, recovery);
 }
 
 function writeSnapshot(value: string) {
@@ -447,6 +495,11 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
         const dispatchAction = (action: Action) => {
           const current = get();
           const changes = reducePokemonStore(current, action, reducerContext);
+          if (
+            useStorageRecovery.getState() &&
+            (changes.team || changes.savedTeams || changes.favorites || changes.teamCustomizations)
+          )
+            return false;
           if (changes === current) {
             const unchangedSave =
               action.type === 'SET_TEAM' ||
@@ -578,13 +631,27 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
       },
       {
         name: STORAGE_KEY,
-        storage: createJSONStorage<PersistedPokemonState>(() => ({
+        onRehydrateStorage: () => (_state, error) => {
+          if (error !== undefined || !_state) {
+            useStorageRecovery.setState(
+              {
+                original: baseline,
+                repaired: baseline === null ? null : repairTrailingCharacter(baseline),
+              },
+              true
+            );
+          }
+        },
+        storage: {
           getItem: (key) => {
             hydration++;
-            baseline = localStorage.getItem(key);
-            useStorageConflict.setState(false);
+            baseline = null;
             lastSnapshot = undefined;
-            return baseline;
+            baseline = localStorage.getItem(key);
+            const record = baseline === null ? null : validateSnapshot(baseline);
+            migrating = record?.version === 0;
+            useStorageConflict.setState(false);
+            return record;
           },
           removeItem: (key) =>
             withStorageLock(() => {
@@ -593,13 +660,14 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
               lastSnapshot = undefined;
               return true;
             }),
-          setItem: (_key, value) => {
+          setItem: (_key, record) => {
+            const value = JSON.stringify(record);
             // A newer edit, revert or explicit commit supersedes queued snapshots.
             const pending = ++revision;
             if (value === lastSnapshot) return;
             return withStorageLock(() => pending === revision && writeSnapshot(value));
           },
-        })),
+        },
         // v1: validate `selectedPokedex` so unsupported/legacy values are
         // corrected in storage on the next load instead of being replayed.
         version: STORAGE_VERSION,
@@ -612,7 +680,7 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
               : DEFAULT_POKEDEX,
           };
         },
-        partialize: partializePokemonStore,
+        partialize: (state: PokemonState & PokemonActions) => partializePokemonStore(state),
         merge: (persistedState: unknown, currentState) => {
           const persisted = (persistedState ?? {}) as PersistedPokemonStorage;
           const hasNewStorage = Boolean(persisted && (persisted.team || persisted.favorites));
@@ -660,7 +728,6 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
 
           const hydrated: PokemonState & PokemonActions = {
             ...currentState,
-            ...persisted,
             team,
             teamCustomizations,
             favorites,
@@ -674,9 +741,8 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
           };
           // Avoid re-persisting normalized records on a search or data fetch.
           // Zustand still needs to commit an actual version migration.
-          if (!baseline || JSON.parse(baseline)?.version === STORAGE_VERSION) {
-            lastSnapshot = serialize(hydrated);
-          }
+          lastSnapshot = migrating ? undefined : serialize(hydrated);
+          useStorageRecovery.setState(null, true);
           return hydrated;
         },
       }
