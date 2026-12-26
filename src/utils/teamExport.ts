@@ -1,4 +1,5 @@
 import { PokemonListItem, TeamMember } from '../types';
+import { NATURES } from '../constants';
 import { sanitizeString, MAX_INPUT_LENGTH } from './securityUtils';
 
 // Mapping from API stat names to Showdown stat names
@@ -134,6 +135,66 @@ const createPokemonMap = (masterList: PokemonListItem[]): Map<string, PokemonLis
   });
   return map;
 };
+
+/** Check for details the permissive Showdown reader would drop during full-team replacement. */
+export function validateShowdownSet(block: string): string | undefined {
+  const seen = new Set<string>();
+  for (const [index, raw] of block.split('\n').entries()) {
+    const line = raw.trim();
+    const location = `line ${index + 1}: `;
+    if (sanitizeString(line) !== line) {
+      return location + 'Remove unsupported characters from this line.';
+    }
+    if (index === 0) {
+      const parts = line.split('@');
+      if (parts.length > 2 || (parts.length === 2 && !parts[1].trim())) {
+        return location + 'Use one item after @ or remove the @.';
+      }
+      continue;
+    }
+    if (line.startsWith('-')) {
+      if (!line.slice(1).trim()) return location + 'Enter a move after the dash.';
+      continue;
+    }
+    const field = line.includes(':') ? line.split(':', 1)[0] : 'Nature';
+    if (seen.has(field)) return location + `Use only one ${field} line.`;
+    seen.add(field);
+    if (line.startsWith('Ability:')) {
+      if (!line.slice(8).trim()) return location + 'Enter an ability name.';
+    } else if (line.startsWith('Shiny:')) {
+      if (!/^Shiny:\s*(yes|no)$/i.test(line)) return location + 'Use Shiny: Yes or Shiny: No.';
+    } else if (line.startsWith('EVs:') || line.startsWith('IVs:')) {
+      const max = field === 'EVs' ? 252 : 31;
+      const stats = new Set<string>();
+      let total = 0;
+      for (const part of line.slice(4).split('/')) {
+        const match = /^(\d+) ([A-Za-z]+)$/.exec(part.trim());
+        if (
+          !match ||
+          !Object.hasOwn(SHOWDOWN_STAT_MAP, match[2]) ||
+          Number(match[1]) > max ||
+          stats.has(match[2])
+        ) {
+          return (
+            location + `Invalid ${field}. Use 0–${max} per stat, each once (e.g. 4 HP / 0 Atk).`
+          );
+        }
+        stats.add(match[2]);
+        total += Number(match[1]);
+      }
+      if (field === 'EVs' && total > 510) return location + 'Reduce total EVs to 510 or less.';
+    } else if (line.endsWith(' Nature')) {
+      if (!Object.hasOwn(NATURES, line.slice(0, -7))) {
+        return location + 'Enter a valid nature, for example Timid Nature.';
+      }
+    } else {
+      return (
+        location +
+        `Unsupported line "${line.slice(0, 48)}". Remove it or separate Pokemon with a blank line.`
+      );
+    }
+  }
+}
 
 export const importFromShowdown = (
   text: string,
