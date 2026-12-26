@@ -96,6 +96,29 @@ describe('VirtualPokemonList Pagination', () => {
     expect(screen.queryByText(`pokemon-${POKEMON_PER_PAGE + 1}`)).not.toBeInTheDocument();
   });
 
+  it('keeps the current favorites page until the last member on it is removed', () => {
+    const page = (count: number) => {
+      const pokemonList = mockPokemonList.slice(0, count);
+      return (
+        <VirtualPokemonList
+          {...defaultProps}
+          pokemonList={pokemonList}
+          favorites={new Set(pokemonList.map((entry) => entry.id))}
+          isPaginationEnabled
+        />
+      );
+    };
+    const { rerender } = render(page(POKEMON_PER_PAGE + 2));
+    fireEvent.click(screen.getByLabelText('Next Page'));
+    rerender(page(POKEMON_PER_PAGE + 1));
+    expect(screen.getByText(`pokemon-${POKEMON_PER_PAGE + 1}`)).toBeVisible();
+    expect(screen.queryByText('pokemon-1')).toBeNull();
+    rerender(page(POKEMON_PER_PAGE));
+    expect(screen.getByText('pokemon-1')).toBeVisible();
+    rerender(page(POKEMON_PER_PAGE + 1));
+    expect(screen.getByLabelText('Previous Page')).toBeDisabled();
+  });
+
   it('does not show pagination controls when disabled', () => {
     render(<VirtualPokemonList {...defaultProps} isPaginationEnabled={false} />);
 

@@ -75,12 +75,14 @@ test('a first visit supports number lookup, favorites and recovery without a tou
   await page.goto('/');
   const search = page.locator('#main-search');
   const favorites = page.getByRole('button', { name: 'Show favorites only' });
+  await expect(favorites).toHaveAccessibleName(/^Favorites 0 /);
   const results = page.getByRole('region', { name: 'Pokemon results' });
   const details = results.getByRole('button', { name: /^View details for/i });
   await search.fill('#0004');
   await expect(details).toHaveCount(1);
   await expect(details).toHaveAccessibleName(/charmander/i);
   await results.getByRole('button', { name: /add charmander to favorites/i }).click();
+  await expect(favorites).toHaveAccessibleName(/^Favorites 1 /);
   await page.getByRole('button', { name: 'Clear search' }).click();
   await expect(details).toHaveCount(8);
   await favorites.click();

@@ -78,6 +78,25 @@ export default function AppMain({ controller }: Props) {
   const fullBuilderHeadingRef = useRef<HTMLHeadingElement>(null);
   const fullBuilderTitleId = useId();
   const mobileFiltersPanelId = `mobile-filters-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  // Reset a paged view for a new query, but keep the page when a star is removed.
+  const pageQuery = usePokemonStore((s) =>
+    isPaginationEnabled
+      ? JSON.stringify([
+          favoritesOnly,
+          s.searchTerm,
+          s.selectedGeneration,
+          s.selectedTypes,
+          s.flavorTextSearch,
+          s.minStats,
+          s.selectedAbility,
+          s.isMonoType,
+          s.minBST,
+          s.sortBy,
+          s.sortOrder,
+          s.selectedPokedex,
+        ])
+      : 'infinite'
+  );
   const advancedCount = usePokemonStore(
     (s) =>
       Object.keys(s.minStats).length +
@@ -276,7 +295,7 @@ export default function AppMain({ controller }: Props) {
               <button
                 type="button"
                 className="guide-favorites"
-                aria-label="Show favorites only"
+                aria-label={`Favorites ${favorites.size} — show favorites only`}
                 aria-pressed={Boolean(favoritesOnly)}
                 title="Show favorites only"
                 onClick={() => setFavoritesOnly(!favoritesOnly)}
@@ -296,16 +315,6 @@ export default function AppMain({ controller }: Props) {
                 <span>Favorites</span> {favorites.size}
               </button>
             </div>
-            <SortingControls
-              sortBy={sortBy}
-              sortOrder={sortOrder}
-              onSortChange={handleSortChange}
-              onOrderChange={handleOrderChange}
-              theme={theme}
-              selectedPokedex={selectedPokedex}
-              onPokedexChange={handlePokedexChange}
-            />
-
             <div className="guide-views flex gap-2" data-tour="view-toggle">
               <div
                 className={`flex rounded-lg border p-1 ${
@@ -437,6 +446,15 @@ export default function AppMain({ controller }: Props) {
                 </button>
               </div>
             </div>
+            <SortingControls
+              sortBy={sortBy}
+              sortOrder={sortOrder}
+              onSortChange={handleSortChange}
+              onOrderChange={handleOrderChange}
+              theme={theme}
+              selectedPokedex={selectedPokedex}
+              onPokedexChange={handlePokedexChange}
+            />
           </div>
 
           {/*
@@ -547,6 +565,7 @@ export default function AppMain({ controller }: Props) {
                   ) : error ? null : (
                     <>
                       <VirtualPokemonList
+                        key={pageQuery}
                         pokemonList={virtualList}
                         viewMode={viewMode}
                         onSelect={handleSelectPokemon}

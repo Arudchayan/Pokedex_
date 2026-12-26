@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { MAX_INPUT_LENGTH } from '../../utils/securityUtils';
 
+const editingSelector =
+  'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"]';
+
 interface SearchBarProps {
   value: string;
   onChange: (value: string) => void;
@@ -28,22 +31,20 @@ const SearchBar: React.FC<SearchBarProps> = ({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const activeElement = document.activeElement as HTMLElement;
-      const isInputActive =
-        activeElement &&
-        (activeElement.tagName === 'INPUT' ||
-          activeElement.tagName === 'TEXTAREA' ||
-          activeElement.tagName === 'SELECT' ||
-          activeElement.isContentEditable);
-
       if (
         e.key === '/' &&
-        !isInputActive &&
+        !e.shiftKey &&
+        !e.repeat &&
+        !e.isComposing &&
         !e.defaultPrevented &&
         !e.ctrlKey &&
         !e.metaKey &&
         !e.altKey &&
-        !document.querySelector('[aria-modal="true"]:not([aria-hidden="true"])')
+        !(e.target instanceof Element && e.target.closest(editingSelector)) &&
+        !document.activeElement?.closest(editingSelector) &&
+        !document.querySelector(
+          'dialog[open], :is([role="dialog"], [role="alertdialog"]):not([aria-hidden="true"], [hidden])'
+        )
       ) {
         e.preventDefault();
         inputRef.current?.focus();
