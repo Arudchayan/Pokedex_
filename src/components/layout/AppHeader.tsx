@@ -259,7 +259,7 @@ const AppHeader: React.FC<AppHeaderProps> = memo(({ onRandomPokemon, teamAnchorR
                 aria-label="Tools"
                 aria-expanded={showMenu}
                 aria-haspopup="menu"
-                aria-controls={menuId}
+                aria-controls={showMenu ? menuId : undefined}
                 data-tour="header-menu"
               >
                 <svg

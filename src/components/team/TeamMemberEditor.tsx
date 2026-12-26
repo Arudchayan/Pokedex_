@@ -817,13 +817,14 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
                     </div>
 
                     {/* Total */}
-                    <div
+                    <output
+                      aria-live="off"
                       className={`text-center font-mono font-bold ${isPlus ? 'text-green-800 dark:text-green-300' : isMinus ? 'text-red-700 dark:text-red-300' : ''}`}
                       title={`Total ${stat.replace('-', ' ')} (${isPlus ? 'Boosted' : isMinus ? 'Hindered' : 'Neutral'})`}
                       aria-label={`Total ${stat.replace('-', ' ')} (${isPlus ? 'Boosted' : isMinus ? 'Hindered' : 'Neutral'})`}
                     >
                       {total}
-                    </div>
+                    </output>
                   </div>
                 );
               })}

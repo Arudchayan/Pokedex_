@@ -343,7 +343,6 @@ describe('TeamMemberEditor', () => {
     // Wait for data to load
     await waitFor(() => expect(screen.queryByText('Loading Editor...')).not.toBeInTheDocument());
 
-    // Check for tab roles (this will fail before implementation)
     const statsTab = screen.getByRole('tab', { name: /Stats & EVs/i });
     expect(statsTab).toBeInTheDocument();
     expect(statsTab).toHaveAttribute('aria-selected', 'false');
@@ -352,15 +351,15 @@ describe('TeamMemberEditor', () => {
     expect(screen.getByLabelText('Level')).toHaveValue(100);
     expect(statsTab).toHaveAttribute('aria-selected', 'true');
 
-    // Check for accessible inputs (this will fail before implementation)
-    // Using loose matching for "HP IV", "Attack EV slider" etc.
     expect(screen.getByLabelText(/^HP IV$/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Attack EV slider$/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Attack EV value$/i)).toBeInTheDocument();
 
-    // Check nature tooltip/label on total
-    // Assuming neutral nature by default
-    const totalElements = screen.getAllByLabelText(/Total .* \(Neutral\)/i);
-    expect(totalElements.length).toBeGreaterThan(0);
+    const totals = screen.getAllByRole('status', { name: /^Total .* \(Neutral\)$/i });
+    expect(totals).toHaveLength(6);
+    for (const result of totals) {
+      expect(result).toHaveAttribute('aria-live', 'off');
+      expect(result).toHaveTextContent(/^\d+$/);
+    }
   });
 });
