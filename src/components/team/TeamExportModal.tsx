@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
+import { env } from '../../config/env';
 import { TeamMember } from '../../types';
 import { exportToShowdown, importFromShowdown } from '../../utils/teamExport';
 import { usePokemon } from '../../context/PokemonContext';
@@ -19,15 +20,8 @@ const TeamExportModal: React.FC<TeamExportModalProps> = ({ isOpen, onClose, team
   const [activeTab, setActiveTab] = useState<'export' | 'import'>('export');
   const [importText, setImportText] = useState('');
   const [importError, setImportError] = useState('');
-  const [exportText] = useState(exportToShowdown(team));
+  const exportText = exportToShowdown(team);
   const hasUnavailableMembers = team.some((member) => member.detailsUnavailable);
-  const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
-    };
-  }, []);
 
   const handleCopy = async () => {
     try {
@@ -45,28 +39,52 @@ const TeamExportModal: React.FC<TeamExportModalProps> = ({ isOpen, onClose, team
       return;
     }
 
-    const importedTeam = importFromShowdown(importText, masterPokemonList, setImportError);
+    // The parser stops at six recognized sets, so validate the full paste first.
+    const text = importText.trim().replace(/\r\n?/g, '\n');
+    const setCount = text.split(/\n\s*\n/).length;
+    const capacity = Math.min(6, env.teamCapacity);
+    if (setCount > capacity) {
+      setImportError(`This team has ${setCount} sets. Import at most ${capacity} Pokemon.`);
+      return;
+    }
+
+    const importedTeam = importFromShowdown(text, masterPokemonList, setImportError);
 
     if (importedTeam.length === 0) {
       setImportError((message) => message || 'No valid Pokemon found in the text.');
       return;
     }
 
-    // We need to replace the current team or merge?
-    // "Import" usually implies replacing or adding.
-    // Let's Replace for simplicity as "Load Team", or maybe append?
-    // Given the capacity limit (6), replacing is safer or we fill up to 6.
+    if (importedTeam.length !== setCount) {
+      setImportError('Some Pokemon were not recognized. Check each species name before importing.');
+      return;
+    }
+    if (new Set(importedTeam.map((member) => member.id)).size !== importedTeam.length) {
+      setImportError(
+        'Remove duplicate species before importing. Each species can appear only once.'
+      );
+      return;
+    }
 
-    // Let's try to fill up to 6.
-    // Actually, let's just dispatch SET_TEAM for the whole list (up to 6)
+    const current = usePokemonStore.getState();
+    if (
+      team.length === importedTeam.length &&
+      team.every((member, index) => member.id === importedTeam[index].id) &&
+      exportText === exportToShowdown(importedTeam)
+    ) {
+      addToast('This team is already loaded.', 'info');
+      return;
+    }
+    if (
+      (current.team.length || team.length) &&
+      !window.confirm('Replace your current team and its customizations with the imported team?')
+    ) {
+      return;
+    }
 
-    const finalTeam = importedTeam.slice(0, 6);
-    usePokemonStore.getState().setTeam(finalTeam);
-    addToast(`Successfully imported ${finalTeam.length} Pokemon!`, 'success');
-    if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
-    closeTimeoutRef.current = setTimeout(() => {
-      onClose();
-    }, 1500);
+    current.setTeam(importedTeam);
+    addToast(`Successfully imported ${importedTeam.length} Pokemon!`, 'success');
+    onClose();
   };
 
   return (
