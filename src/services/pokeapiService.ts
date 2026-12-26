@@ -1003,6 +1003,7 @@ const mapPokemonMoves = (
     learnMethod: m.movelearnmethod?.name?.replace(/-/g, ' ') || 'Unknown',
     level: m.level,
     versionGroup: m.versiongroup?.name?.replace(/-/g, ' ') || undefined,
+    learnsetGeneration: m.versiongroup?.generation_id ?? undefined,
   }));
 
 /** Lazy-loaded move list for a single pokemon form id (default form typically). */

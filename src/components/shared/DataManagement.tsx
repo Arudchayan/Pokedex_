@@ -60,12 +60,15 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
       return { status: 'empty' as const, team: null };
     }
 
-    const parsed = importFromShowdown(showdownImportText, masterPokemonList);
+    let error = '';
+    const parsed = importFromShowdown(showdownImportText, masterPokemonList, (message) => {
+      error = message;
+    });
     const importedTeam = Array.isArray(parsed) ? parsed : [];
 
     return importedTeam.length > 0
       ? { status: 'valid' as const, team: importedTeam }
-      : { status: 'invalid' as const, team: null };
+      : { status: 'invalid' as const, team: null, error };
   }, [showdownImportText, masterPokemonList]);
 
   useEffect(() => {
@@ -529,8 +532,8 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
                   role="status"
                   className="mt-2 text-sm font-medium text-red-600 dark:text-red-400"
                 >
-                  No valid Pokémon found. Paste a Showdown export such as &quot;Pikachu @ Light
-                  Ball&quot;.
+                  {showdownPreview.error ||
+                    'No valid Pokémon found. Paste a Showdown export such as "Pikachu @ Light Ball".'}
                 </p>
               )}
             </div>
