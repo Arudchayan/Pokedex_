@@ -46,8 +46,9 @@ import type {
 
 const FLAVOR_TEXT_SANITIZATION_REGEX = /[\n\f]/g;
 const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
-const CACHE_TIMESTAMP_KEY = 'pokedex_master_list_timestamp';
-const CACHE_KEY = 'pokedex_master_list_v2';
+const CACHE_KEY = 'pokedex_master_list_v3';
+const CACHE_TIMESTAMP_KEY = `${CACHE_KEY}_timestamp`;
+const LEGACY_CATALOG_KEY = 'pokedex_master_list_v2';
 const MOVES_CACHE_KEY = 'pokedex_moves';
 const MOVES_CACHE_TIMESTAMP_KEY = 'pokedex_moves_timestamp';
 // v2 invalidates pre-migration v1 caches that only held the 16 price-filtered items.
@@ -251,8 +252,11 @@ export const fetchAllPokemons = async (
 ): Promise<PokemonListItem[]> => {
   let stale: PokemonListItem[] | undefined;
   try {
-    const cached = await get(CACHE_KEY);
-    const cachedTimestamp = await get(CACHE_TIMESTAMP_KEY);
+    // v2 had no guaranteed ability order. Keep it available offline, but never
+    // let its timestamp postpone an upgrade or a reconnect refresh.
+    const current = await get(CACHE_KEY);
+    const cached = current ?? (await get(LEGACY_CATALOG_KEY));
+    const cachedTimestamp = current ? await get(CACHE_TIMESTAMP_KEY) : undefined;
     if (Array.isArray(cached) && cached.length) {
       // Older entries may include quotes or control characters in flavor text.
       const list = cached.map((p) => {
