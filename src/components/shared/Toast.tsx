@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback } from 'react';
+import React from 'react';
 import { Toast as ToastType } from '../../context/ToastContext';
 import { usePokemonUI } from '../../context/PokemonContext';
 
@@ -10,45 +10,32 @@ interface ToastProps {
 const Toast: React.FC<ToastProps> = ({ toast, onRemove }) => {
   const { theme } = usePokemonUI();
 
-  // Escape dismisses toast only when no modal dialog is open (modals own Escape)
-  const handleKeyDown = useCallback(
-    (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
-      onRemove(toast.id);
-    },
-    [onRemove, toast.id]
-  );
-
-  useEffect(() => {
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [handleKeyDown]);
-
   const getStyles = () => {
     switch (toast.type) {
+      case 'achievement':
       case 'success':
         return theme === 'dark'
-          ? 'bg-green-500/20 border-green-500/50 text-green-300'
+          ? 'bg-green-950 border-green-700 text-green-200'
           : 'bg-green-100 border-green-200 text-green-800';
       case 'error':
         return theme === 'dark'
-          ? 'bg-red-500/20 border-red-500/50 text-red-300'
+          ? 'bg-red-950 border-red-700 text-red-200'
           : 'bg-red-100 border-red-200 text-red-800';
       case 'warning':
         return theme === 'dark'
-          ? 'bg-yellow-500/20 border-yellow-500/50 text-yellow-300'
+          ? 'bg-yellow-950 border-yellow-700 text-yellow-200'
           : 'bg-yellow-100 border-yellow-200 text-yellow-800';
       case 'info':
       default:
         return theme === 'dark'
-          ? 'bg-blue-500/20 border-blue-500/50 text-blue-300'
+          ? 'bg-blue-950 border-blue-700 text-blue-200'
           : 'bg-blue-100 border-blue-200 text-blue-800';
     }
   };
 
   const getIcon = () => {
     switch (toast.type) {
+      case 'achievement':
       case 'success':
         return (
           <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -97,7 +84,7 @@ const Toast: React.FC<ToastProps> = ({ toast, onRemove }) => {
 
   return (
     <div
-      className={`flex items-center gap-3 px-4 py-3 max-w-md rounded-xl border shadow-lg backdrop-blur-md cursor-pointer transition-all duration-300 hover:scale-[1.02] animate-[slideInRight_0.3s_ease-out] ${getStyles()}`}
+      className={`flex items-center gap-2 pl-3 pr-1 py-1 rounded-xl border cursor-pointer focus-visible:outline-offset-[-3px] ${getStyles()}`}
       onClick={() => onRemove(toast.id)}
       onKeyDown={(e) => e.key === 'Enter' && onRemove(toast.id)}
       role="alert"
@@ -105,13 +92,15 @@ const Toast: React.FC<ToastProps> = ({ toast, onRemove }) => {
       tabIndex={0}
     >
       <div className="flex-shrink-0">{getIcon()}</div>
-      <p className="text-sm font-semibold flex-1">{toast.message}</p>
+      <p className="text-sm font-semibold flex-1 min-w-0 [overflow-wrap:anywhere]">
+        {toast.message}
+      </p>
       <button
         onClick={(e) => {
           e.stopPropagation();
           onRemove(toast.id);
         }}
-        className="flex-shrink-0 opacity-60 hover:opacity-100 transition-opacity"
+        className="flex-shrink-0 p-3 rounded-lg hover:bg-black/10"
         aria-label="Dismiss notification"
       >
         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">

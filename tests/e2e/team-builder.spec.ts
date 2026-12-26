@@ -1,6 +1,34 @@
 import { test, expect } from './fixtures';
 import { skipWalkthroughOnboarding } from './helpers';
 
+for (const width of [320, 1440]) {
+  test(`rapid team changes leave one usable notification at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 900 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await skipWalkthroughOnboarding(page);
+    await page.goto('/');
+    const notice = page.locator('[data-inert-exempt] [role="alert"]');
+    for (const id of [1, 4, 6]) {
+      const card = page.locator(`[data-poke-id="${id}"]`);
+      await card.getByRole('button', { name: /^Add .*to team$/i }).click();
+      await expect(notice).toHaveCount(1);
+      await expect(notice).toContainText(/Added .* to team!/i);
+    }
+    await expect(notice).toContainText(/Added charizard to team!/i);
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    await expect(notice).toHaveAttribute('aria-live', 'polite');
+    if (width === 320) {
+      await page.getByRole('button', { name: /Team: 3\/6/ }).click();
+    }
+    const planner =
+      width === 320 ? page.getByRole('dialog') : page.locator('aside[aria-label="Team builder"]');
+    await planner.getByRole('button', { name: /Remove charizard from team/i }).click();
+    await expect(notice).toHaveText('Removed from team');
+    await notice.getByRole('button', { name: 'Dismiss notification' }).click();
+    await expect(notice).toHaveCount(0);
+  });
+}
+
 test('Full Team Builder Flow: Search, Add, DnD, Undo, Export', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await skipWalkthroughOnboarding(page);

@@ -8,7 +8,7 @@ import React, {
   useRef,
 } from 'react';
 
-export type ToastType = 'success' | 'error' | 'info' | 'warning';
+export type ToastType = 'success' | 'error' | 'info' | 'warning' | 'achievement';
 
 export interface Toast {
   id: string;
@@ -25,43 +25,61 @@ interface ToastContextType {
 
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
 
+function isRoutine(toast: Toast) {
+  return (toast.duration ?? 0) > 0 && toast.type !== 'error' && toast.type !== 'warning';
+}
+
 export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const timeoutsRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   useEffect(() => {
+    const timers = timeoutsRef.current;
     return () => {
-      for (const timeoutId of timeoutsRef.current.values()) {
+      for (const timeoutId of timers.values()) {
         clearTimeout(timeoutId);
       }
-      timeoutsRef.current.clear();
+      timers.clear();
     };
   }, []);
 
   const removeToast = useCallback((id: string) => {
-    const timeoutId = timeoutsRef.current.get(id);
-    if (timeoutId) {
-      clearTimeout(timeoutId);
-      timeoutsRef.current.delete(id);
-    }
     setToasts((prev) => prev.filter((toast) => toast.id !== id));
   }, []);
+
+  // Start timers only for committed messages, preserving other alerts' deadlines.
+  useEffect(() => {
+    const timers = timeoutsRef.current;
+    const active = new Set(toasts.map((toast) => toast.id));
+    for (const [id, timer] of timers) {
+      if (!active.has(id)) {
+        clearTimeout(timer);
+        timers.delete(id);
+      }
+    }
+    for (const { id, duration } of toasts) {
+      if (duration && duration > 0 && !timers.has(id)) {
+        timers.set(
+          id,
+          setTimeout(() => removeToast(id), duration)
+        );
+      }
+    }
+  }, [toasts, removeToast]);
 
   const addToast = useCallback(
     (message: string, type: ToastType = 'info', duration: number = 3000) => {
       const id = Math.random().toString(36).substring(2, 9);
-      const newToast: Toast = { id, message, type, duration };
-
-      setToasts((prev) => [...prev, newToast]);
-
-      if (duration > 0) {
-        const timeoutId = setTimeout(() => {
-          removeToast(id);
-        }, duration);
-        timeoutsRef.current.set(id, timeoutId);
-      }
+      const next: Toast = { id, message, type, duration };
+      setToasts((prev) => {
+        if (!isRoutine(next)) return [...prev, next];
+        const current = prev.find(isRoutine);
+        // Unlocks are also recorded in Achievements. Keep direct action feedback visible.
+        if (type === 'achievement' && current && current.type !== 'achievement') return prev;
+        return [...prev.filter((toast) => toast !== current), next];
+      });
     },
-    [removeToast]
+    []
   );
 
   return (
