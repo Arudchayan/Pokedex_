@@ -19,6 +19,7 @@ import {
 import { loadWalkersSettings } from '../pets/walkersSettings';
 import { onWalkersSettingsChanged } from '../pets/walkersEvents';
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
+import { useReducedData } from '../hooks/useReducedData';
 
 const PokemonWalkersOverlay = lazy(() => import('../components/shared/PokemonWalkersOverlay'));
 
@@ -26,10 +27,11 @@ const PokemonWalkersOverlay = lazy(() => import('../components/shared/PokemonWal
 function WalkersHost() {
   const [settings, setSettings] = useState(loadWalkersSettings);
   const reducedMotion = usePrefersReducedMotion();
+  const reducedData = useReducedData();
 
   useEffect(() => onWalkersSettingsChanged(() => setSettings(loadWalkersSettings())), []);
 
-  if (!settings.enabled || !settings.count || reducedMotion) return null;
+  if (!settings.enabled || !settings.count || reducedMotion || reducedData) return null;
 
   return (
     <Suspense fallback={null}>

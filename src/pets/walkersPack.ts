@@ -35,5 +35,12 @@ export function spriteUrlFor(
   // - Flip horizontally via CSS when walking left.
   const safeAnim: WalkerAnimation = anim === 'idle' ? 'idle' : 'walk';
   const trimmed = baseUrl.replace(/\/+$/, '');
-  return `${trimmed}/media/${entry.generation}/${entry.species}/default_${safeAnim}_8fps.gif`;
+  // Upstream removed both Caterpie files. Keep the original URLs for every
+  // other species so installed clients can still use their cached walkers.
+  const source =
+    entry.species === 'caterpie' &&
+    trimmed === 'https://raw.githubusercontent.com/Arudchayan/vscode-pokemon/main'
+      ? 'https://raw.githubusercontent.com/Arudchayan/vscode-pokemon/f0dfeb2aa6e307b9bddcb03e330fdeeef9c3f412'
+      : trimmed;
+  return `${source}/media/${entry.generation}/${entry.species}/default_${safeAnim}_8fps.gif`;
 }

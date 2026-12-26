@@ -60,11 +60,20 @@ test('the production worker separates artwork and reuses current and legacy imag
   await page.reload();
   await decoded(0, `${thumb}1.webp`);
   await expect.poll(() => cached('catalog-thumbnails', `${thumb}1.webp`)).toEqual(['basic', 200]);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const animation = `${base}other/showdown/1.gif`;
+  await decoded(0, animation);
+  await expect.poll(() => cached('species-gifs', animation)).toEqual(['cors', 200]);
+  expect(await cached('pokeapi-sprites', animation)).toBeUndefined();
   // No compact sprite or full illustration has been requested for Bulbasaur.
   expect(await cached('pokeapi-sprites', `${base}1.png`)).toBeUndefined();
   expect(await cached('pokeapi-artwork', `${art}1.png`)).toBeUndefined();
   await session.send('Network.clearBrowserCache');
   await context.setOffline(true);
+  await page.reload();
+  await decoded(0, animation);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await decoded(0, `${thumb}1.webp`);
   await page.getByRole('button', { name: 'List View' }).click();
   await decoded(0, `${base}1.png`);
   await expect(images.first()).toHaveJSProperty('naturalWidth', 256);

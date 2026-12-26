@@ -20,6 +20,7 @@ const bounds = (entries: Locator) =>
 test('a saved list preference starts with compact sprites before any grid artwork', async ({
   page,
 }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await skipWalkthroughOnboarding(page);
   await page.route('https://raw.githubusercontent.com/**/sprites/pokemon/**', (route) =>
     route.fulfill({
@@ -50,6 +51,9 @@ for (const width of [1440, 390, 768, 1100]) {
   if (width === 390) modes.push('Save-Data grid', '3g grid', 'reduced-data grid');
   for (const mode of modes) {
     test(`${mode} loading at ${width}px`, async ({ page }) => {
+      // This suite verifies the static grid and its existing transfer limits.
+      // Animated cards have independent loading and visibility checks.
+      if (mode === 'grid') await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.setViewportSize({ width, height: 900 });
       await skipWalkthroughOnboarding(page);
       await page.addInitScript((profile) => {

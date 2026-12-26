@@ -84,6 +84,21 @@ export const pwaWorkbox = {
       },
     },
     {
+      // GIFs are larger than the static sprites and have a separate eviction limit.
+      urlPattern: ({ url }: { url: URL }) =>
+        url.origin === 'https://raw.githubusercontent.com' &&
+        /^\/PokeAPI\/sprites\/master\/sprites\/pokemon\/other\/showdown\/(shiny\/)?\d+\.gif$/.test(
+          url.pathname
+        ),
+      handler: 'CacheFirst',
+      options: {
+        cacheName: 'species-gifs',
+        fetchOptions: { mode: 'cors', credentials: 'omit' },
+        cacheableResponse: { statuses: [200] },
+        expiration: { maxEntries: 60, maxAgeSeconds: 60 * 60 * 24 * 30 },
+      },
+    },
+    {
       // Workbox uses the first matching route. Keep illustrations out of the sprite budget.
       urlPattern: ({ url }: { url: URL }) =>
         url.origin === 'https://raw.githubusercontent.com' &&
