@@ -4,7 +4,7 @@ import { species } from './pokeapi';
 
 const gif = /\/other\/showdown\/(?:shiny\/)?\d+\.gif$/;
 const pixel = Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64');
-const toggle = { name: 'Animated Pokémon sprites (GIF)', exact: true };
+const toggle = { name: 'GIF: Animated Pokémon sprites', exact: true };
 
 test.beforeEach(async ({ page }) => {
   await skipWalkthroughOnboarding(page);
