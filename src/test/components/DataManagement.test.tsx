@@ -75,9 +75,10 @@ const getDataManagementDialog = () => screen.getByRole('dialog', { name: 'Data M
 const getImportError = () => within(getDataManagementDialog()).getByRole('alert');
 
 describe('DataManagement', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
     localStorage.clear();
+    await usePokemonStore.persist.rehydrate();
     usePokemonStore.setState({
       savedTeams: [],
       team: [],

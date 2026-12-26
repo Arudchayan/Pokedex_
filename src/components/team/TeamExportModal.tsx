@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { TeamMember } from '../../types';
 import { exportToShowdown, importFromShowdown } from '../../utils/teamExport';
 import { usePokemon } from '../../context/PokemonContext';
-import { usePokemonStore } from '../../store/usePokemonStore';
+import { STORAGE_CONFLICT_MESSAGE, usePokemonStore } from '../../store/usePokemonStore';
 import { useToast } from '../../context/ToastContext';
 import { MAX_INPUT_LENGTH } from '../../utils/securityUtils';
 import Modal from '../base/Modal';
@@ -61,9 +61,12 @@ const TeamExportModal: React.FC<TeamExportModalProps> = ({ isOpen, onClose, team
     // Actually, let's just dispatch SET_TEAM for the whole list (up to 6)
 
     const finalTeam = importedTeam.slice(0, 6);
-    usePokemonStore.getState().setTeam(finalTeam);
-    addToast(`Successfully imported ${finalTeam.length} Pokemon!`, 'success');
     if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
+    if (!usePokemonStore.getState().setTeam(finalTeam)) {
+      setImportError(STORAGE_CONFLICT_MESSAGE);
+      return;
+    }
+    addToast(`Successfully imported ${finalTeam.length} Pokemon!`, 'success');
     closeTimeoutRef.current = setTimeout(() => {
       onClose();
     }, 1500);

@@ -1,4 +1,4 @@
-import React, { ReactNode, useMemo, useEffect, useCallback, useRef } from 'react';
+import React, { ReactNode, useMemo, useEffect, useCallback, useRef, useLayoutEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -128,17 +128,23 @@ export const PokemonProvider: React.FC<{ children: ReactNode }> = ({ children })
   usePokemonQuerySync();
   const retryRegional = usePokemonStoreEffects();
   const conflict = useStorageConflict();
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!conflict) return;
     const url = new URL(window.location.href);
     // Never replay this tab's automatic roster over the other tab's restore.
+    const simple = url.searchParams.get('team');
+    if (!simple && !url.searchParams.has('team_data')) return;
     if (
-      url.searchParams.has('team_data') ||
-      url.searchParams.get('team') !== usePokemonStore.getState().team.join(',')
-    )
-      return;
-    url.searchParams.delete('team');
-    window.history.replaceState(window.history.state, '', url);
+      !url.searchParams.has('team_data') &&
+      simple === usePokemonStore.getState().team.join(',')
+    ) {
+      url.searchParams.delete('team');
+      window.history.replaceState(window.history.state, '', url);
+    } else {
+      // Keep an incoming link intact and require fresh consent even if the
+      // other tab restored an empty roster. This flag survives a reload.
+      window.history.replaceState({ ...window.history.state, pendingTeamConsent: true }, '');
+    }
   }, [conflict]);
   return (
     <>

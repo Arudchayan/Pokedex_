@@ -16,7 +16,7 @@ interface SavedTeamsModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentTeam: TeamMember[];
-  onLoadTeam: (team: TeamMember[]) => void;
+  onLoadTeam: (team: TeamMember[]) => boolean | void;
   theme: 'dark' | 'light';
 }
 
@@ -113,7 +113,10 @@ const SavedTeamsModal: React.FC<SavedTeamsModalProps> = memo(
     };
 
     const handleLoad = (team: TeamMember[]) => {
-      onLoadTeam(team);
+      if (onLoadTeam(team) === false) {
+        setError(STORAGE_CONFLICT_MESSAGE);
+        return;
+      }
       onClose();
     };
 

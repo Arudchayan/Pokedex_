@@ -13,7 +13,7 @@ const member = (id: number, name: string, selectedItem: string) => ({
 const original = member(1, 'bulbasaur', 'Berry');
 const restored = member(2, 'ivysaur', 'Leftovers');
 
-async function restore(page: Page, pokemon: typeof original) {
+async function restore(page: Page, pokemon: typeof original | null) {
   await page.getByRole('button', { name: 'Tools', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Data Management' }).click();
   await page.getByPlaceholder('Paste JSON here...').fill(
@@ -21,9 +21,11 @@ async function restore(page: Page, pokemon: typeof original) {
       version: '1.0',
       timestamp: new Date().toISOString(),
       theme: 'dark',
-      team: [pokemon],
-      favorites: [pokemon.id],
-      savedTeams: [{ id: pokemon.name, name: pokemon.name, team: [pokemon], updatedAt: 123 }],
+      team: pokemon ? [pokemon] : [],
+      favorites: pokemon ? [pokemon.id] : [],
+      savedTeams: pokemon
+        ? [{ id: pokemon.name, name: pokemon.name, team: [pokemon], updatedAt: 123 }]
+        : [],
     })
   );
   await page.getByRole('button', { name: 'Restore Backup' }).click();
@@ -32,10 +34,7 @@ async function restore(page: Page, pokemon: typeof original) {
   await page.keyboard.press('Escape');
 }
 
-test('a second tab cannot undo a restore by searching or editing its previous roster', async ({
-  page,
-  context,
-}) => {
+test.beforeEach(async ({ page, context }) => {
   await skipWalkthroughOnboarding(page);
   await context.route('**/graphql.pokeapi.co/**', (route) =>
     route.fulfill({
@@ -55,6 +54,12 @@ test('a second tab cannot undo a restore by searching or editing its previous ro
   );
   await page.goto('/');
   await restore(page, original);
+});
+
+test('a second tab cannot undo a restore by searching or editing its previous roster', async ({
+  page,
+  context,
+}) => {
   const other = await context.newPage();
   await other.goto('/?team=1');
   const builder = other.getByLabel('Team builder', { exact: true });
@@ -83,3 +88,63 @@ test('a second tab cannot undo a restore by searching or editing its previous ro
   expect(new URL(other.url()).searchParams.has('team')).toBe(false);
   expect(await read()).toMatchObject(expected);
 });
+
+for (const action of ['clear storage', 'restore an empty team']) {
+  test(`reload drops the stale team URL after another tab chooses to ${action}`, async ({
+    page,
+    context,
+  }) => {
+    const other = await context.newPage();
+    await skipWalkthroughOnboarding(other);
+    await other.goto('/?team=1');
+    const builder = other.getByLabel('Team builder', { exact: true });
+    await expect(builder).toContainText(/bulbasaur/i);
+    if (action === 'clear storage') await page.evaluate(() => localStorage.clear());
+    else await restore(page, null);
+    const reload = other.getByRole('button', { name: 'Reload latest data' });
+    await expect(reload).toBeVisible();
+    await other.locator('#main-search').fill('ivysaur');
+    await other
+      .locator('[data-poke-id="2"]')
+      .getByRole('button', { name: 'Add to team', exact: true })
+      .click();
+    if (action === 'clear storage')
+      expect(await other.evaluate(() => localStorage.getItem('pokedex-storage'))).toBeNull();
+    expect(new URL(other.url()).searchParams.has('team')).toBe(false);
+    await reload.click();
+    await expect(other.locator('[data-poke-id="2"]')).toBeVisible();
+    await expect(builder).toContainText('0/6');
+    expect(
+      await other.evaluate(
+        () => JSON.parse(localStorage.getItem('pokedex-storage') ?? 'null')?.state.team ?? []
+      )
+    ).toEqual([]);
+  });
+}
+
+for (const choice of ['accept', 'dismiss'] as const) {
+  test(`a pending link survives a conflicting restore on ${choice} and asks again after reload`, async ({
+    page,
+    context,
+  }) => {
+    const other = await context.newPage();
+    const pending = other.waitForEvent('dialog');
+    const loaded = other.goto('/?team=2#pending');
+    const dialog = await pending;
+    await restore(page, null);
+    await dialog[choice]();
+    await loaded;
+    const reload = other.getByRole('button', { name: 'Reload latest data' });
+    await expect(reload).toBeVisible();
+    expect(new URL(other.url()).searchParams.get('team')).toBe('2');
+    expect(
+      await other.evaluate(() => JSON.parse(localStorage.getItem('pokedex-storage')!).state)
+    ).toMatchObject({ team: [], favorites: [], savedTeams: [] });
+    const next = other.waitForEvent('dialog');
+    const clicked = reload.click();
+    await (await next).dismiss();
+    await clicked;
+    await expect(other.getByLabel('Team builder', { exact: true })).toContainText('0/6');
+    await expect(other).not.toHaveURL(/[?&]team=/);
+  });
+}

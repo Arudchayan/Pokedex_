@@ -28,6 +28,21 @@ describe('TeamMemberEditor', () => {
   const onClose = vi.fn();
   const onSave = vi.fn();
 
+  it('keeps the editor and its draft open when saving is rejected', async () => {
+    setPokeapiServiceMock();
+    const close = vi.fn();
+    const reject = vi.fn(() => false);
+    renderWithProvider(
+      <TeamMemberEditor member={mockMember} onClose={close} onSave={reject} theme="dark" />
+    );
+    const shiny = await screen.findByRole('checkbox', { name: 'Shiny' });
+    fireEvent.click(shiny);
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(reject).toHaveBeenCalledOnce();
+    expect(close).not.toHaveBeenCalled();
+    expect(shiny).toBeChecked();
+  });
+
   it('traps focus above the mobile builder and restores the edit trigger on Escape', async () => {
     setPokeapiServiceMock();
     const user = userEvent.setup();

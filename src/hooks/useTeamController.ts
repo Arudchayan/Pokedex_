@@ -39,7 +39,7 @@ export const useTeamController = (visiblePokemon?: PokemonListItem[]) => {
         addToast(`${pokemon.name} is already in the team.`, 'warning');
         return;
       }
-      usePokemonStore.getState().addToTeam(pokemon);
+      if (!usePokemonStore.getState().addToTeam(pokemon)) return;
       addToast(`Added ${pokemon.name} to team!`, 'success');
     },
     [TEAM_CAPACITY, addToast]
@@ -47,23 +47,23 @@ export const useTeamController = (visiblePokemon?: PokemonListItem[]) => {
 
   const handleRemoveFromTeam = useCallback(
     (id: number) => {
-      usePokemonStore.getState().removeFromTeam(id);
+      if (!usePokemonStore.getState().removeFromTeam(id)) return;
       addToast('Removed from team', 'info');
     },
     [addToast]
   );
 
   const handleClearTeam = useCallback(() => {
-    usePokemonStore.getState().clearTeam();
+    if (!usePokemonStore.getState().clearTeam()) return;
     addToast('Team cleared', 'info');
   }, [addToast]);
 
   const handleUpdateTeamMember = useCallback((id: number, updates: Partial<TeamMember>) => {
-    usePokemonStore.getState().updateTeamMember(id, updates);
+    return usePokemonStore.getState().updateTeamMember(id, updates);
   }, []);
 
   const handleLoadTeam = useCallback((loadedTeam: TeamMember[]) => {
-    usePokemonStore.getState().setTeam(loadedTeam);
+    return usePokemonStore.getState().setTeam(loadedTeam);
   }, []);
 
   const handleRandomizeTeam = useCallback(() => {

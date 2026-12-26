@@ -102,8 +102,9 @@ const mockClipboard = () => {
 };
 
 describe('saved team resolution', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     localStorage.clear();
+    await usePokemonStore.persist.rehydrate();
     usePokemonStore.setState({
       team: [],
       teamCustomizations: {},

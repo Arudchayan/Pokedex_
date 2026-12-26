@@ -64,12 +64,12 @@ export interface PokemonActions {
   clearFilters: () => void;
   setFlavorTextSearch: (value: string) => void;
 
-  addToTeam: (pokemon: PokemonListItem) => void;
-  removeFromTeam: (id: number) => void;
-  updateTeamMember: (id: number, updates: Partial<TeamMember>) => void;
+  addToTeam: (pokemon: PokemonListItem) => boolean;
+  removeFromTeam: (id: number) => boolean;
+  updateTeamMember: (id: number, updates: Partial<TeamMember>) => boolean;
   reorderTeam: (fromIndex: number, toIndex: number) => void;
-  clearTeam: () => void;
-  setTeam: (team: PokemonListItem[]) => void;
+  clearTeam: () => boolean;
+  setTeam: (team: PokemonListItem[]) => boolean;
 
   setFavorites: (favorites: Set<number>) => void;
   toggleFavorite: (id: number) => void;
@@ -186,28 +186,30 @@ export const STORAGE_CONFLICT_MESSAGE =
 
 function hasConflict() {
   const current = localStorage.getItem(STORAGE_KEY);
-  const conflict = current !== null && current !== baseline;
+  const conflict = current !== baseline;
   useStorageConflict.setState(conflict);
   return conflict;
 }
 
+export function checkStorageConflict() {
+  try {
+    return hasConflict();
+  } catch {
+    // Keep in-memory editing available when storage is disabled.
+    return useStorageConflict.getState();
+  }
+}
+
 export function watchStorage() {
-  const check = () => {
-    try {
-      hasConflict();
-    } catch {
-      // Browser storage may be disabled.
-    }
-  };
   const onStorage = (event: StorageEvent) => {
-    if (event.key === STORAGE_KEY || event.key === null) check();
+    if (event.key === STORAGE_KEY || event.key === null) checkStorageConflict();
   };
   window.addEventListener('storage', onStorage);
-  window.addEventListener('pageshow', check);
-  check();
+  window.addEventListener('pageshow', checkStorageConflict);
+  checkStorageConflict();
   return () => {
     window.removeEventListener('storage', onStorage);
-    window.removeEventListener('pageshow', check);
+    window.removeEventListener('pageshow', checkStorageConflict);
   };
 }
 
@@ -381,21 +383,17 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
         const dispatchAction = (action: Action) => {
           const current = get();
           const changes = reducePokemonStore(current, action, reducerContext);
-          if (changes === current) return false;
+          if (changes === current) return action.type === 'SET_TEAM' && !checkStorageConflict();
           if (
             changes.team ||
             changes.teamCustomizations ||
             changes.favorites ||
             changes.savedTeams
           ) {
-            try {
-              if (hasConflict()) return false;
-            } catch {
-              // Keep in-memory editing available when storage is disabled.
-            }
+            if (checkStorageConflict()) return false;
           }
           set(changes, false, action.type);
-          return true;
+          return !useStorageConflict.getState();
         };
 
         return {
