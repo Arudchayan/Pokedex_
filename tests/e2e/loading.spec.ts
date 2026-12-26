@@ -18,10 +18,25 @@ const bounds = (entries: Locator) =>
   );
 
 for (const width of [1440, 390, 768, 1100]) {
-  for (const mode of ['grid', 'list']) {
+  const modes = ['grid', 'list'];
+  if (width === 390) modes.push('Save-Data grid', '3g grid', 'reduced-data grid');
+  for (const mode of modes) {
     test(`${mode} loading at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await skipWalkthroughOnboarding(page);
+      await page.addInitScript((profile) => {
+        Object.defineProperty(navigator, 'connection', {
+          value: Object.assign(new EventTarget(), {
+            saveData: profile === 'Save-Data grid',
+            effectiveType: profile === '3g grid' ? '3g' : '4g',
+          }),
+        });
+        if (profile === 'reduced-data grid') {
+          const match = window.matchMedia.bind(window);
+          window.matchMedia = (query) =>
+            match(query === '(prefers-reduced-data: reduce)' ? 'all' : query);
+        }
+      }, mode);
       let release!: () => void;
       const pending = new Promise<void>((resolve) => {
         release = resolve;
@@ -73,14 +88,14 @@ for (const width of [1440, 390, 768, 1100]) {
         expect(Math.abs(y - top)).toBeLessThanOrEqual(1);
       });
       expect(images.length).toBeGreaterThan(0);
-      expect(images.length).toBeLessThanOrEqual(mode === 'grid' ? 16 : 10);
+      expect(images.length).toBeLessThanOrEqual(mode === 'list' ? 10 : 16);
       for (const url of images) {
         expect(url.includes('/official-artwork/')).toBe(mode === 'grid');
         expect(url).not.toContain('/shiny/');
       }
       const distant = results.locator('[data-poke-id="12"] .dex-art img');
       const target =
-        mode === 'grid' ? results.locator('[data-poke-id="16"] .dex-art img') : distant;
+        mode === 'list' ? distant : results.locator('[data-poke-id="16"] .dex-art img');
       await expect(target).not.toHaveAttribute('src', /.+/);
       await target.scrollIntoViewIfNeeded();
       await expect(target).toHaveJSProperty('naturalWidth', 96);

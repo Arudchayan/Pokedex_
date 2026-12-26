@@ -21,6 +21,7 @@ export interface PokemonCardProps {
   isShiny?: boolean;
   isCyberpunk?: boolean;
   row?: boolean;
+  reducedData?: boolean;
 }
 
 const statLabels: Record<string, string> = {
@@ -48,6 +49,7 @@ const PokemonCard: React.FC<PokemonCardProps> = ({
   isShiny,
   isCyberpunk,
   row = false,
+  reducedData = false,
 }) => {
   const { id, name, types } = pokemon;
   const [hovered, setHovered] = useState(false);
@@ -66,7 +68,8 @@ const PokemonCard: React.FC<PokemonCardProps> = ({
   const file = `${shiny ? 'shiny/' : ''}${id}.png`;
   const compact = base + file;
   const official = `${base}other/official-artwork/${file}`;
-  const artwork = !row && sprite === compact ? official : sprite;
+  const artwork =
+    sprite === compact || sprite === official ? (row || reducedData ? compact : official) : sprite;
   const fallback = artwork === compact ? official : compact;
   const src = artwork && artwork !== failedImage ? artwork : fallback;
   const teamLabel = isInTeam ? 'Remove from team' : teamIsFull ? 'Team full' : 'Add to team';

@@ -6,6 +6,7 @@ import PokemonListRow from './PokemonListRow';
 import PaginationControls from '../layout/PaginationControls';
 import { POKEMON_PER_PAGE } from '../../constants';
 import { useCatalogLayout } from '../../hooks/useCatalogLayout';
+import { useReducedData } from '../../hooks/useReducedData';
 
 interface VirtualPokemonListProps {
   pokemonList: PokemonListItem[];
@@ -55,6 +56,7 @@ const VirtualPokemonList: React.FC<VirtualPokemonListProps> = ({
   const totalPages = Math.max(1, Math.ceil((pokemonList?.length || 0) / POKEMON_PER_PAGE));
   const currentPage = Math.min(requestedPage, totalPages);
   const { columns, isMobile, style } = useCatalogLayout(viewMode, gridColumnsOverride);
+  const reducedData = useReducedData();
   const isVirtualized = !isPaginationEnabled;
 
   const itemsToRender = useMemo(() => {
@@ -194,6 +196,7 @@ const VirtualPokemonList: React.FC<VirtualPokemonListProps> = ({
               {viewMode === 'grid' ? (
                 <PokemonGridItem
                   {...props}
+                  reducedData={reducedData}
                   canAddToComparison={comparisonList.length < MAX_COMPARISON}
                 />
               ) : (
