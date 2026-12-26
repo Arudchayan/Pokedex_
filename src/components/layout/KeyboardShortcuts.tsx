@@ -8,32 +8,51 @@ const editingSelector =
 
 interface KeyboardShortcutsProps {
   onRandom: () => void;
+  isPaletteOpen: boolean;
+  onTogglePalette: () => void;
+  appModalOpen: boolean;
 }
 
-const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({ onRandom }) => {
+const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
+  onRandom,
+  isPaletteOpen,
+  onTogglePalette,
+  appModalOpen,
+}) => {
   const { theme } = usePokemon();
   const [showHelp, setShowHelp] = useState(false);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.repeat || e.isComposing || e.altKey) return;
+      const paletteKey = e.ctrlKey !== e.metaKey && !e.shiftKey && e.key.toLowerCase() === 'k';
+      if (!paletteKey && (e.ctrlKey || e.metaKey || (e.key !== '?' && !e.shiftKey))) return;
+
+      // Account for lazy app modals before mount and locally managed dialogs.
       if (
-        e.defaultPrevented ||
-        e.repeat ||
-        e.isComposing ||
-        e.ctrlKey ||
-        e.metaKey ||
-        e.altKey ||
-        (e.key !== '?' && !e.shiftKey) ||
-        (e.target instanceof Element && e.target.closest(editingSelector)) ||
-        document.activeElement?.closest(editingSelector) ||
+        appModalOpen ||
         document.querySelector(
           'dialog[open], :is([role="dialog"], [role="alertdialog"]):not([aria-hidden="true"], [hidden])'
         )
       ) {
+        // Keep the browser search shortcut from stealing dialog focus.
+        if (paletteKey) {
+          e.preventDefault();
+          if (isPaletteOpen && !appModalOpen) onTogglePalette();
+        }
+        return;
+      }
+      if (
+        (e.target instanceof Element && e.target.closest(editingSelector)) ||
+        document.activeElement?.closest(editingSelector)
+      ) {
         return;
       }
 
-      if (e.key === '?' || (e.shiftKey && e.key === '/')) {
+      if (paletteKey) {
+        e.preventDefault();
+        onTogglePalette();
+      } else if (e.key === '?' || (e.shiftKey && e.key === '/')) {
         e.preventDefault();
         setShowHelp(true);
       } else if (e.shiftKey) {
@@ -52,7 +71,7 @@ const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({ onRandom }) => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onRandom]);
+  }, [onRandom, isPaletteOpen, onTogglePalette, appModalOpen]);
 
   if (!showHelp) return null;
 
