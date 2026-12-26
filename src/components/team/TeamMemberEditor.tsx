@@ -8,6 +8,7 @@ import { fetchPokemonDetailsQuery } from '../../services/pokemonDetailsQuery';
 import { fetchPokemonMovesQuery } from '../../services/pokemonMovesQuery';
 import { NATURES, STAT_COLORS } from '../../constants';
 import { calculateStat } from '../../utils/damageFormula';
+import { abilityLabel, matchAbility } from '../../utils/teamAbility';
 import { MAX_INPUT_LENGTH } from '../../utils/securityUtils';
 import TypeBadge from '../charts/TypeBadge';
 import Loader from '../shared/Loader';
@@ -77,6 +78,9 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
     ({ move, games }) => !taken.has(moveKey(move.name)) && (!game || games.has(game))
   );
   const [ability, setAbility] = useState<string>('');
+  const abilityOptions = details?.abilities.map(({ name }) => name) ?? [];
+  const importedAbility = member.selectedAbility;
+  const matchedAbility = importedAbility && matchAbility(importedAbility, abilityOptions);
   const [nature, setNature] = useState<string>('Hardy');
   const [item, setItem] = useState<string>('');
   const [itemSearch, setItemSearch] = useState('');
@@ -440,13 +444,16 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
                 </label>
                 <select
                   id={`${formId}-ability`}
-                  value={ability}
+                  value={ability === importedAbility ? matchedAbility || ability : ability}
                   onChange={(e) => setAbility(e.target.value)}
                   className={`w-full p-3 rounded-lg border focus:outline-none focus:ring-2 focus:ring-primary-500 capitalize ${theme === 'dark' ? 'bg-black/20 border-white/10' : 'bg-slate-50 border-slate-200'}`}
                 >
-                  {details.abilities.map((a) => (
-                    <option key={a.name} value={a.name}>
-                      {a.name.replace('-', ' ')}
+                  {importedAbility && !matchedAbility && (
+                    <option value={importedAbility}>{importedAbility}</option>
+                  )}
+                  {abilityOptions.map((slug) => (
+                    <option key={slug} value={slug}>
+                      {abilityLabel(slug)}
                     </option>
                   ))}
                 </select>

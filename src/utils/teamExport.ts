@@ -3,6 +3,7 @@ import { NATURES } from '../constants';
 import { sanitizeString, MAX_INPUT_LENGTH } from './securityUtils';
 import { regionalData } from './regionalData';
 import { resolveRegionalMember } from './regionalForms';
+import { abilityLabel, matchAbility } from './teamAbility';
 
 // smogon/pokemon-showdown data/pokedex.ts omits the API's standard/breed suffixes.
 // Battle-only transformations (including Zen Mode) aren't selectable team forms.
@@ -60,7 +61,8 @@ export const exportToShowdown = (team: TeamMember[]): string => {
 
       // 2. Ability
       if (pokemon.selectedAbility) {
-        exportText += `\nAbility: ${pokemon.selectedAbility}`;
+        const slug = matchAbility(pokemon.selectedAbility, pokemon.abilities ?? []);
+        exportText += `\nAbility: ${slug ? abilityLabel(slug) : pokemon.selectedAbility}`;
       }
 
       // 3. Shiny
