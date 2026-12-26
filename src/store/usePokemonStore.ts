@@ -97,7 +97,7 @@ export interface PokemonActions {
   // Consolidated persistence actions
   unlockAchievement: (id: string) => void;
   recordGameResult: (gameId: string, win: boolean) => void;
-  saveTeamEntry: (entry: SavedTeamEntry) => void;
+  saveTeamEntry: (entry: SavedTeamEntry) => boolean;
   deleteSavedTeam: (id: string) => void;
   setSavedTeams: (teams: SavedTeamEntry[]) => void;
   restoreBackup: (backup: PersistenceRestorePayload) => boolean;
@@ -320,6 +320,24 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
   devtools(
     persist(
       (set, get) => {
+        // Persist explicit saves before publishing them so a failed write never
+        // creates a temporary entry or evicts a team from a full collection.
+        const commitSave = (changes: Partial<PokemonState>) => {
+          try {
+            localStorage.setItem(
+              STORAGE_KEY,
+              JSON.stringify({
+                state: partializePokemonStore({ ...get(), ...changes }),
+                version: STORAGE_VERSION,
+              })
+            );
+          } catch {
+            return false;
+          }
+          set(changes);
+          return true;
+        };
+
         const dispatchAction = (action: Action) => {
           // Name actions in Zustand devtools for debuggability.
           set((state) => reducePokemonStore(state, action, reducerContext), false, action.type);
@@ -399,7 +417,15 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
           unlockAchievement: (id) => dispatchAction({ type: 'UNLOCK_ACHIEVEMENT', payload: id }),
           recordGameResult: (gameId, win) =>
             dispatchAction({ type: 'RECORD_GAME_RESULT', payload: { gameId, win } }),
-          saveTeamEntry: (entry) => dispatchAction({ type: 'SAVE_TEAM_ENTRY', payload: entry }),
+          saveTeamEntry: (entry) => {
+            const current = get();
+            const changes = reducePokemonStore(
+              current,
+              { type: 'SAVE_TEAM_ENTRY', payload: entry },
+              reducerContext
+            );
+            return changes !== current && commitSave(changes);
+          },
           deleteSavedTeam: (id) => dispatchAction({ type: 'DELETE_SAVED_TEAM', payload: id }),
           setSavedTeams: (teams) => dispatchAction({ type: 'SET_SAVED_TEAMS', payload: teams }),
           restoreBackup: (backup) => {
@@ -417,19 +443,7 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
               history: [],
               future: [],
             };
-            // Commit the entire replacement before publishing any destructive change.
-            try {
-              localStorage.setItem(
-                STORAGE_KEY,
-                JSON.stringify({
-                  state: partializePokemonStore(next),
-                  version: STORAGE_VERSION,
-                })
-              );
-            } catch {
-              return false;
-            }
-            set(next);
+            if (!commitSave(next)) return false;
             saveFavorites(next.favorites);
             return true;
           },

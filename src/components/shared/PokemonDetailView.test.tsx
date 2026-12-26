@@ -1,4 +1,5 @@
 import { screen, fireEvent } from '@testing-library/react';
+import { useState } from 'react';
 import userEvent from '@testing-library/user-event';
 import { it, expect, vi } from 'vitest';
 import { renderWithProvider } from '../../test/utils';
@@ -12,6 +13,29 @@ vi.mock('../pokemon-detail/DetailHeader', () => ({
   ),
 }));
 vi.mock('../pokemon-detail/EncountersTab', () => ({ default: () => null }));
+
+it('returns to the top when navigating back to a cached species', async () => {
+  function Details() {
+    const [id, setId] = useState(1);
+    return (
+      <PokemonDetailView
+        pokemonId={id}
+        onPrevious={() => setId(1)}
+        onNext={() => setId(2)}
+        onClose={vi.fn()}
+      />
+    );
+  }
+  renderWithProvider(<Details />);
+  await screen.findByLabelText('Sprite Style');
+  fireEvent.click(screen.getByLabelText('Next Pokemon'));
+  await screen.findByLabelText('Sprite Style');
+  const panel = screen.getByRole('dialog').firstElementChild!;
+  panel.scrollTop = 600;
+  fireEvent.click(screen.getByLabelText('Previous Pokemon'));
+  expect(screen.getByLabelText('Sprite Style')).toBeInTheDocument();
+  expect(panel.scrollTop).toBe(0);
+});
 
 it('supports touch navigation and keeps sprite selector arrows native', async () => {
   const user = userEvent.setup();

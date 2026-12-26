@@ -332,6 +332,38 @@ describe('DataManagement', () => {
     expect(within(modal).queryByText(/no valid pokémon found/i)).not.toBeInTheDocument();
   });
 
+  it('keeps Showdown inputs and avoids a ghost save when storage is full', () => {
+    vi.mocked(teamExport.importFromShowdown).mockReturnValue([
+      { ...makeBackup().team[0], stats: [], abilities: [] },
+    ]);
+    openImport();
+    const name = screen.getByLabelText('Team Name');
+    const text = screen.getByLabelText('Paste Showdown Text');
+    const save = screen.getByRole('button', { name: 'Save to My Teams' });
+    fireEvent.change(name, { target: { value: 'Storm' } });
+    fireEvent.change(text, { target: { value: 'Pikachu @ Light Ball' } });
+    const previous = localStorage.getItem('pokedex-storage');
+    const spy = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('Full', 'QuotaExceededError');
+    });
+    try {
+      fireEvent.click(save);
+      expect(screen.getByText(/could not save the team/i)).toBeInTheDocument();
+      expect(screen.queryByText(/successfully saved/i)).not.toBeInTheDocument();
+      expect(name).toHaveValue('Storm');
+      expect(text).toHaveValue('Pikachu @ Light Ball');
+      expect(save).toBeEnabled();
+      expect(usePokemonStore.getState().savedTeams).toHaveLength(0);
+      expect(usePokemonStore.getState().achievements.data_hoarder).toBeUndefined();
+      expect(localStorage.getItem('pokedex-storage')).toBe(previous);
+    } finally {
+      spy.mockRestore();
+    }
+    fireEvent.click(save);
+    expect(usePokemonStore.getState().savedTeams).toHaveLength(1);
+    expect(text).toHaveValue('');
+  });
+
   it('imports Showdown team to saved teams', async () => {
     const mockTeam = [{ id: 25, name: 'Pikachu', types: ['electric'], imageUrl: 'url' }];
     vi.mocked(teamExport.importFromShowdown).mockReturnValue(mockTeam as any);

@@ -25,6 +25,28 @@ describe('PokemonCard', () => {
   const onAddToTeam = vi.fn();
   const onToggleFavorite = vi.fn();
 
+  it('only previews shiny artwork for a hovering pointer, including on hybrid devices', () => {
+    renderWithProvider(<PokemonCard pokemon={mockPokemon} onSelect={onSelect} theme="light" />);
+    const image = screen.getByAltText('pikachu');
+    const media = vi.fn();
+    vi.stubGlobal('matchMedia', media);
+    try {
+      media.mockReturnValue({ matches: false } as MediaQueryList);
+      fireEvent.pointerEnter(image, { pointerType: 'mouse' });
+      expect(image).toHaveAttribute('src', 'pikachu.png');
+      media.mockReturnValue({ matches: true } as MediaQueryList);
+      fireEvent.pointerEnter(image, { pointerType: 'touch' });
+      fireEvent.mouseEnter(image);
+      expect(image).toHaveAttribute('src', 'pikachu.png');
+      fireEvent.pointerEnter(image, { pointerType: 'mouse' });
+      expect(image).toHaveAttribute('src', 'pikachu-shiny.png');
+      fireEvent.pointerLeave(image, { pointerType: 'mouse' });
+      expect(image).toHaveAttribute('src', 'pikachu.png');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('renders pokemon info correctly', () => {
     renderWithProvider(
       <PokemonCard

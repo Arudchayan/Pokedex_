@@ -71,12 +71,21 @@ const PokemonCard: React.FC<PokemonCardProps> = ({
     <div
       className="dex-entry"
       data-theme={theme}
-      onMouseEnter={() => {
+      onPointerEnter={({ pointerType, buttons }) => {
+        if (
+          (pointerType !== 'mouse' && pointerType !== 'pen') ||
+          buttons !== 0 ||
+          !window.matchMedia('(any-hover: hover)').matches
+        )
+          return;
         if (!row) setHovered(true);
         clearTimeout(cry.current);
-        if (row || isAudioEnabled()) cry.current = setTimeout(() => playPokemonCry(id), 200);
+        if (isAudioEnabled())
+          cry.current = setTimeout(() => {
+            if (isAudioEnabled()) playPokemonCry(id);
+          }, 200);
       }}
-      onMouseLeave={() => {
+      onPointerLeave={() => {
         setHovered(false);
         clearTimeout(cry.current);
       }}
@@ -143,6 +152,7 @@ const PokemonCard: React.FC<PokemonCardProps> = ({
         )}
         <div
           draggable
+          role="img"
           className="dex-grip"
           title="Drag to team"
           aria-label={`Drag ${name} to team`}

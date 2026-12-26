@@ -21,7 +21,7 @@ test('Full Team Builder Flow: Search, Add, DnD, Undo, Export', async ({ page }) 
   // Wait for data to load (wait for a specific pokemon like Bulbasaur)
   // This ensures the initial fetch is done and we aren't just seeing placeholders
   await page
-    .locator('div[role="button"]')
+    .locator('[data-poke-id]')
     .filter({ hasText: 'Bulbasaur' })
     .first()
     .waitFor({ state: 'visible', timeout: 30000 });
@@ -36,13 +36,14 @@ test('Full Team Builder Flow: Search, Add, DnD, Undo, Export', async ({ page }) 
     await searchInput.fill('');
     await page.keyboard.type(name);
 
-    const pokemonCard = page.getByLabel(new RegExp(`View details for ${name}`, 'i')).first();
+    const pokemonCard = page.locator('[data-poke-id]').filter({
+      has: page.getByRole('button', { name: new RegExp(`^View details for ${name}$`, 'i') }),
+    });
     await expect(pokemonCard).toBeVisible();
 
-    const addButton = pokemonCard.locator('button', { hasText: /Add to team/i });
+    const addButton = pokemonCard.getByRole('button', { name: 'Add to team', exact: true });
     await expect(addButton).toBeEnabled();
-    // Avoid draggable parent interference in headless browsers by dispatching click directly.
-    await addButton.dispatchEvent('click');
+    await addButton.click();
 
     await expect(teamBuilder).toContainText(new RegExp(name, 'i'));
   };

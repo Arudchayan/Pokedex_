@@ -80,6 +80,26 @@ describe('team link hydration and migration', () => {
     expect(history.state).toEqual({ page: 2 });
   });
 
+  it('keeps an incomplete compressed link intact until a reload can resolve every member', () => {
+    store.setState({ team: [25], teamCustomizations: { 25: edits } });
+    vi.mocked(window.confirm).mockReturnValue(true);
+    const encoded = compressTeam([list[0], list[1]]);
+    history.replaceState(null, '', `/?team_data=${encodeURIComponent(encoded)}&team=1#dex`);
+    const original = location.href;
+    const { unmount } = renderHook(usePokemonStoreEffects);
+    act(() => store.getState().setMasterPokemonList([list[0]]));
+    expect(window.confirm).not.toHaveBeenCalled();
+    expect(store.getState().team).toEqual([25]);
+    expect(store.getState().teamCustomizations[25]).toEqual(edits);
+    expect(location.href).toBe(original);
+    unmount();
+    store.getState().setMasterPokemonList(list);
+    renderHook(usePokemonStoreEffects);
+    expect(window.confirm).toHaveBeenCalledTimes(1);
+    expect(store.getState().team).toEqual([1, 25]);
+    expect(location.search).not.toContain('team_data');
+  });
+
   it('imports explicit customizations after consent and consumes the share parameter', () => {
     store.setState({ team: [1] });
     vi.mocked(window.confirm).mockReturnValue(true);
