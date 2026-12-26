@@ -1,15 +1,38 @@
 import { expect, test } from './fixtures';
 import { skipWalkthroughOnboarding } from './helpers';
+import { species } from './pokeapi';
 
 test('a first visit can browse a dated backup and return to live data without losing favorites', async ({
   page,
 }) => {
   await skipWalkthroughOnboarding(page);
-  let offline = true;
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'pokedex-storage',
+      JSON.stringify({
+        state: {
+          team: [25],
+          favorites: [4],
+          teamCustomizations: { 25: { selectedItem: 'Leftovers' } },
+        },
+        version: 1,
+      })
+    );
+  });
+  let mode: 'outage' | 'partial' | 'complete' = 'outage';
   let snapshotRequests = 0;
-  await page.route('**/graphql.pokeapi.co/**', (route) =>
-    offline ? route.abort() : route.fallback()
-  );
+  await page.route('**/graphql.pokeapi.co/**', (route) => {
+    if (!route.request().postData()?.includes('fetchAllPokemon')) return route.fallback();
+    if (mode === 'outage') return route.abort();
+    if (mode === 'partial') return route.fallback();
+    const pokemon = Array.from({ length: 1025 }, (_, i) =>
+      species(i + 1, `fixture-${i + 1}`, 'overgrow', 'grass')
+    );
+    pokemon[0] = species(1, 'bulbasaur', 'overgrow', 'grass', 'poison');
+    pokemon[3] = species(4, 'charmander', 'blaze', 'fire');
+    pokemon[24] = species(25, 'pikachu', 'static', 'electric');
+    return route.fulfill({ json: { data: { pokemon } } });
+  });
   await page.route('**/catalog/*.ndjson', (route) => {
     snapshotRequests++;
     return snapshotRequests === 1
@@ -22,21 +45,44 @@ test('a first visit can browse a dated backup and return to live data without lo
   expect(snapshotRequests).toBe(0);
   await backup.press('Enter');
   await expect(page.getByText(/Could not load the backup/).last()).toBeVisible();
+  await expect(backup).toBeFocused();
   await expect(page.getByRole('button', { name: 'Retry', exact: true })).toBeEnabled();
   await backup.press('Space');
   await expect(page.getByText(/Backup catalog from/)).toBeVisible();
   await expect(page.locator('.guide-total')).toContainText('1,025');
   await expect(page.getByRole('region', { name: 'Pokemon results' })).toBeFocused();
+  const team = page.getByRole('complementary', { name: 'Team builder' });
+  await expect(team).toContainText(/pikachu/i);
+  await expect(
+    page.getByRole('button', { name: /Remove charmander from favorites/i })
+  ).toBeVisible();
   const search = page.locator('#main-search');
   await search.fill('#1025');
   await expect(page.getByRole('gridcell').first()).toContainText(/pecharunt/i);
   await search.fill('bulbasaur');
   await page.getByRole('button', { name: /Add bulbasaur to favorites/i }).click();
   await search.clear();
-  offline = false;
-  await page.getByRole('button', { name: 'Refresh live catalog' }).click();
+  mode = 'partial';
+  const refresh = page.getByRole('button', { name: 'Refresh live catalog' });
+  await refresh.press('Enter');
+  await expect(page.getByText(/Live catalog unavailable/)).toBeVisible();
+  await expect(refresh).toBeFocused();
+  await expect(page.locator('.guide-total')).toContainText('1,025');
+  await expect(team).toContainText(/pikachu/i);
+  mode = 'complete';
+  await refresh.press('Enter');
   await expect(page.getByText(/Backup catalog from/)).toHaveCount(0);
-  await expect(page.locator('.guide-total')).toContainText(/Showing\s+5 Pokémon/);
+  await expect(page.getByText(/Live catalog unavailable/)).toHaveCount(0);
+  await expect(page.locator('.guide-total')).toContainText('1,025');
+  await expect(page.locator('[data-poke-id="2"]')).toContainText(/fixture/i);
+  await expect(team).toContainText(/pikachu/i);
+  expect(
+    await page.evaluate(() => JSON.parse(localStorage.getItem('pokedex-storage')!).state)
+  ).toMatchObject({
+    team: [25],
+    teamCustomizations: { 25: { selectedItem: 'Leftovers' } },
+    favorites: expect.arrayContaining([1, 4]),
+  });
   await expect(
     page.getByRole('button', { name: /Remove bulbasaur from favorites/i })
   ).toBeVisible();

@@ -45,11 +45,15 @@ const usePokemonQuerySync = () => {
     queryKey: ['pokemonList'],
     networkMode: 'always', // IndexedDB is available even when the browser is offline.
     queryFn: ({ signal, client, queryKey }) =>
-      fetchAllPokemons(signal, (cached) => {
-        if (!client.getQueryData(queryKey)) {
-          client.setQueryData(queryKey, cached, { updatedAt: 1 });
-        }
-      }),
+      fetchAllPokemons(
+        signal,
+        (cached) => {
+          if (!client.getQueryData(queryKey)) {
+            client.setQueryData(queryKey, cached, { updatedAt: 1 });
+          }
+        },
+        Boolean(backup.data)
+      ),
     staleTime: 24 * 60 * 60 * 1000,
     // fetchAllPokemons already performs the bounded 3-attempt cycle with backoff.
     // React Query must not add another retry chain on top of it, and a terminal

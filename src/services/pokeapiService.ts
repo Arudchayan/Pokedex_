@@ -1,5 +1,11 @@
 import { get, set, del } from 'idb-keyval';
-import { CATALOG_SNAPSHOT_DATE, MAX_POKEMON_ID, POKEDEX_OPTIONS } from '../constants';
+import {
+  CATALOG_SNAPSHOT_DATE,
+  MAX_POKEMON_ID,
+  MAX_STAT_VALUE,
+  POKEDEX_OPTIONS,
+  TYPE_RELATIONS,
+} from '../constants';
 import {
   PokemonListItem,
   PokemonDetails,
@@ -248,7 +254,8 @@ const isFresh = (timestamp: unknown) => {
 
 export const fetchAllPokemons = async (
   signal?: AbortSignal,
-  onStale?: (list: PokemonListItem[]) => void
+  onStale?: (list: PokemonListItem[]) => void,
+  requireComplete = false
 ): Promise<PokemonListItem[]> => {
   let stale: PokemonListItem[] | undefined;
   try {
@@ -266,7 +273,8 @@ export const fetchAllPokemons = async (
       });
       if (
         list.every(isPokemonListItemValid) &&
-        new Set(list.map((p) => p.id)).size === list.length
+        new Set(list.map((p) => p.id)).size === list.length &&
+        (!requireComplete || isCompleteCatalog(list))
       ) {
         if (isFresh(cachedTimestamp)) return list;
         stale = list;
@@ -279,7 +287,7 @@ export const fetchAllPokemons = async (
   signal?.throwIfAborted();
   if (stale) onStale?.(stale);
   try {
-    return await refreshCatalog(signal, stale);
+    return await refreshCatalog(signal, stale, requireComplete);
   } catch (error) {
     // React Query retains published data on refresh failure and retries on reconnect.
     if (stale && !onStale && !signal?.aborted) return stale;
@@ -287,7 +295,11 @@ export const fetchAllPokemons = async (
   }
 };
 
-const refreshCatalog = async (signal?: AbortSignal, stale?: PokemonListItem[]) => {
+const refreshCatalog = async (
+  signal?: AbortSignal,
+  stale?: PokemonListItem[],
+  requireComplete = false
+) => {
   const data = await retryApiCall(
     () =>
       queryPokeAPI<FetchAllPokemonQuery>(
@@ -301,6 +313,9 @@ const refreshCatalog = async (signal?: AbortSignal, stale?: PokemonListItem[]) =
   );
 
   const processed = processCatalog(data.pokemon, stale);
+  if (requireComplete && !isCompleteCatalog(processed)) {
+    throw new Error('Incomplete live catalog');
+  }
   signal?.throwIfAborted();
   scheduleIdleTask(async () => {
     try {
@@ -313,13 +328,40 @@ const refreshCatalog = async (signal?: AbortSignal, stale?: PokemonListItem[]) =
   return processed;
 };
 
+// A partial refresh must not displace the complete snapshot or enter the live cache.
+function isCompleteCatalog(list: PokemonListItem[]) {
+  const stats = new Set(['hp', 'attack', 'defense', 'special-attack', 'special-defense', 'speed']);
+  return (
+    list.length === MAX_POKEMON_ID &&
+    new Set(list.map(({ name }) => name)).size === MAX_POKEMON_ID &&
+    list.every(
+      (entry, index) =>
+        entry.id === index + 1 &&
+        entry.stats.length === stats.size &&
+        new Set(entry.stats.map(({ name }) => name)).size === stats.size &&
+        entry.stats.every(
+          ({ name, value }) =>
+            stats.has(name) && Number.isInteger(value) && value > 0 && value <= MAX_STAT_VALUE
+        ) &&
+        entry.abilities.length > 0 &&
+        entry.abilities.every((ability) => ability !== 'unknown' && /^[a-z0-9-]+$/.test(ability)) &&
+        entry.types.length > 0 &&
+        entry.types.length <= 2 &&
+        entry.types.every((type) => Object.hasOwn(TYPE_RELATIONS, type))
+    )
+  );
+}
+
 /** The optional snapshot must never refresh the live catalog's IndexedDB timestamp. */
 export async function fetchCatalogSnapshot(signal: AbortSignal) {
   const timeout = AbortSignal.timeout(15000);
   const response = await fetch(`/catalog/${CATALOG_SNAPSHOT_DATE}.ndjson`, {
     signal: AbortSignal.any?.([signal, timeout]) ?? timeout,
-    credentials: 'omit',
+    // Same-site deployments may require a preview session. Never follow an asset redirect.
+    credentials: 'same-origin',
     mode: 'same-origin',
+    redirect: 'error',
+    referrerPolicy: 'no-referrer',
   });
   if (!response.ok) throw new Error('Catalog snapshot unavailable');
   const lines = (await response.text()).trim().split('\n');
@@ -327,17 +369,7 @@ export async function fetchCatalogSnapshot(signal: AbortSignal) {
   if (lines.length !== MAX_POKEMON_ID) throw new Error('Incomplete catalog snapshot');
   const rows: FetchAllPokemonQuery['pokemon'] = lines.map((line) => JSON.parse(line));
   const catalog = processCatalog(rows);
-  if (
-    catalog.some(
-      (entry, index) =>
-        entry.id !== index + 1 ||
-        entry.stats.length !== 6 ||
-        !entry.abilities.length ||
-        !entry.types.length
-    )
-  ) {
-    throw new Error('Invalid catalog snapshot');
-  }
+  if (!isCompleteCatalog(catalog)) throw new Error('Invalid catalog snapshot');
   return catalog;
 }
 
