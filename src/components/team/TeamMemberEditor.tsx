@@ -32,6 +32,19 @@ const STAT_LABELS: Record<string, string> = {
 
 const STAT_ORDER = ['hp', 'attack', 'defense', 'special-attack', 'special-defense', 'speed'];
 
+// Keep legacy keys and explicit defaults, but don't spend backup slots on UI defaults.
+function statsForSave(
+  original: Record<string, number> | undefined,
+  draft: Record<string, number>,
+  fallback: number
+) {
+  const result = { ...original };
+  for (const stat of STAT_ORDER) {
+    if (draft[stat] !== fallback || stat in result) result[stat] = draft[stat];
+  }
+  return result;
+}
+
 const TeamMemberEditor: React.FC<TeamMemberEditorProps> = (props) => {
   const dialog = React.useRef<HTMLDivElement>(null);
   useFocusTrap({
@@ -86,6 +99,7 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
   const [itemSearch, setItemSearch] = useState('');
   const pendingItem = itemSearch !== item;
   const saveBlocked = overLimit || pendingItem;
+  const [saveFailed, setSaveFailed] = useState(false);
   const [showItemDropdown, setShowItemDropdown] = useState(false);
   const [activeItem, setActiveItem] = useState(-1);
   const formId = React.useId();
@@ -203,12 +217,13 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
       selectedAbility: ability,
       selectedNature: nature,
       selectedItem: item,
-      evs,
-      ivs,
+      evs: statsForSave(member.evs, evs, 0),
+      ivs: statsForSave(member.ivs, ivs, 31),
       isShiny,
       imageUrl: finalImageUrl,
     });
-    if (saved !== false) onClose();
+    if (saved === false) setSaveFailed(true);
+    else onClose();
   };
 
   const updateMove = (index: number, moveName: string) => {
@@ -840,6 +855,11 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
       <div
         className={`p-6 border-t flex flex-wrap justify-end gap-3 shrink-0 ${theme === 'dark' ? 'border-white/10' : 'border-slate-200'}`}
       >
+        {saveFailed && (
+          <p role="alert" className="w-full text-sm text-red-700 dark:text-red-300">
+            Could not save changes. Your edits are still here. Review them and try again.
+          </p>
+        )}
         {pendingItem && (
           <p id={`${formId}-item-help`} role="status" className="w-full text-sm">
             Select a held item from the suggestions or clear the field to save.
