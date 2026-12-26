@@ -141,6 +141,7 @@ export const PokemonProvider: React.FC<{ children: ReactNode }> = ({ children })
     if (!simple && !url.searchParams.has('team_data')) return;
     if (
       !url.searchParams.has('team_data') &&
+      !window.history.state?.pendingTeamConsent &&
       simple === usePokemonStore.getState().team.join(',')
     ) {
       url.searchParams.delete('team');

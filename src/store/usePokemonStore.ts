@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { create } from 'zustand';
+import { create, createStore } from 'zustand';
 import { createJSONStorage, devtools, persist } from 'zustand/middleware';
 import type { PokemonListItem, TeamMember } from '../types';
 import {
@@ -226,10 +226,38 @@ function serialize(state: PokemonState & PokemonActions) {
   return JSON.stringify({ state: partializePokemonStore(state), version: STORAGE_VERSION });
 }
 
+const pendingWrites = createStore<number>(() => 0);
+function warnBeforeExit(event: BeforeUnloadEvent) {
+  event.preventDefault();
+  event.returnValue = true;
+}
+
+pendingWrites.subscribe((count, previous) => {
+  if (!previous) window.addEventListener('beforeunload', warnBeforeExit);
+  if (!count) window.removeEventListener('beforeunload', warnBeforeExit);
+});
+
+// A queued snapshot may be superseded by another edit. Only consume an incoming
+// link once the current state, including any such edit, has reached storage.
+export function isSnapshotDurable() {
+  return (
+    !pendingWrites.getState() &&
+    lastSnapshot === serialize(usePokemonStore.getState()) &&
+    !checkStorageConflict()
+  );
+}
+
+export function onWritesSettled(listener: () => void) {
+  return pendingWrites.subscribe((count) => {
+    if (!count) listener();
+  });
+}
+
 // The check and mutation must run synchronously under the same origin-wide lock.
 // Never fall back to an unlocked write, even for migrations and clearStorage().
 async function withStorageLock(commit: () => boolean): Promise<boolean> {
   const generation = hydration;
+  pendingWrites.setState((count) => count + 1);
   try {
     if (!navigator.locks?.request) {
       useStorageUnavailable.setState(true);
@@ -243,6 +271,8 @@ async function withStorageLock(commit: () => boolean): Promise<boolean> {
     useStorageUnavailable.setState(true);
     logger.warn('Unable to persist Pokédex data', error);
     return false;
+  } finally {
+    pendingWrites.setState((count) => count - 1);
   }
 }
 

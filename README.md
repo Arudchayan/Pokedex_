@@ -173,7 +173,9 @@ Team and preference persistence requires Web Locks and local storage on HTTPS or
 Tabs serialize writes and check for changes before committing. If another tab wrote first,
 copy any draft or export your data before reloading the latest version. Without Web Locks,
 existing data stays readable and edits stay in memory; saves and restores are disabled.
-Automatic writes are asynchronous, so closing a tab immediately can discard a pending edit.
+While writes are pending the app requests a browser warning before leaving or reloading.
+Browsers can suppress this warning, especially before user interaction or on mobile.
+Accepted team links remain in the URL until the snapshot is saved.
 
 ## URL contract
 
