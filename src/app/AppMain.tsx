@@ -405,7 +405,7 @@ export default function AppMain({ controller, teamAnchor }: Props) {
                         ? 'text-slate-400 hover:text-slate-200'
                         : 'text-slate-500 hover:text-slate-700'
                   }`}
-                  title="List View"
+                  title="List View · compact sprites for less data"
                   aria-label="List View"
                   aria-pressed={viewMode === 'list'}
                 >

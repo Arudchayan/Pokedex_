@@ -64,6 +64,21 @@ describe('PokemonCard', () => {
     expect(image).toHaveAttribute('src', official);
   });
 
+  it('uses a local thumbnail in the grid and falls back to the compact sprite', () => {
+    const base = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
+    renderWithProvider(
+      <PokemonCard
+        pokemon={{ ...mockPokemon, imageUrl: base + '25.png' }}
+        onSelect={onSelect}
+        theme="light"
+      />
+    );
+    const image = screen.getByAltText('pikachu');
+    expect(image).toHaveAttribute('src', '/sprites/pokemon/official-artwork/v1/25.webp');
+    fireEvent.error(image);
+    expect(image).toHaveAttribute('src', base + '25.png');
+  });
+
   it('retains a custom image on limited data', () => {
     renderWithProvider(
       <PokemonCard pokemon={mockPokemon} onSelect={onSelect} theme="light" reducedData />

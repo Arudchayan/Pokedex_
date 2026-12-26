@@ -75,8 +75,9 @@ const PokemonCard: React.FC<PokemonCardProps> = ({
   const file = `${shiny ? 'shiny/' : ''}${id}.png`;
   const compact = base + file;
   const official = `${base}other/official-artwork/${file}`;
+  const thumbnail = `/sprites/pokemon/official-artwork/v1/${shiny ? 'shiny/' : ''}${id}.webp`;
   const artwork =
-    sprite === compact || sprite === official ? (row || reducedData ? compact : official) : sprite;
+    sprite === compact || sprite === official ? (row || reducedData ? compact : thumbnail) : sprite;
   const fallback = artwork === compact ? official : compact;
   const src = artwork && artwork !== failedImage ? artwork : fallback;
   const teamLabel = isInTeam ? 'Remove from team' : teamIsFull ? 'Team full' : 'Add to team';
