@@ -6,6 +6,7 @@ const config: CodegenConfig = {
   documents: 'src/graphql/*.graphql',
   generates: {
     'src/graphql/generated.ts': {
+      config: { scalars: { smallint: 'number', float8: 'number' } },
       plugins: ['typescript', 'typescript-operations'],
     },
   },

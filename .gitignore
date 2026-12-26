@@ -44,6 +44,7 @@ public/pets/
 # Playwright
 playwright-report/
 test-results/
+coverage/
 
 # Dev scripts
 git_ops.bat
