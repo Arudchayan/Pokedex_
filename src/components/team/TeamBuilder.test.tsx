@@ -106,7 +106,9 @@ describe('TeamBuilder', () => {
     renderWithProvider(<TeamBuilder {...defaultProps} />);
 
     const showDetailsBtn = screen.getByText(/Show Details/i);
+    expect(showDetailsBtn).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(showDetailsBtn);
+    expect(showDetailsBtn).toHaveAttribute('aria-expanded', 'true');
 
     expect(screen.getByText('Type Coverage')).toBeInTheDocument();
     // Check for type counts: Grass x1, Poison x1, Fire x1

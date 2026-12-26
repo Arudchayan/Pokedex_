@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from './fixtures';
 import { skipWalkthroughOnboarding } from './helpers';
 
 const GRAPHQL_URL = 'https://graphql.pokeapi.co/v1beta2';
@@ -41,7 +41,7 @@ const POKEMON_FIXTURE = [
 const stubCatalogQuery = (page: Page, status: number, body: string) =>
   page.route(GRAPHQL_URL, async (route) => {
     if (route.request().method() !== 'POST') {
-      await route.continue();
+      await route.fallback();
       return;
     }
 
@@ -158,6 +158,17 @@ for (const touch of [true, false]) {
       await activate(first.getByRole('button', { name: /view details for charmander/i }));
       const detail = page.getByRole('dialog');
       await expect(detail.getByRole('heading', { name: /charmander/i })).toBeVisible();
+      const stats = detail.getByRole('button', { name: /Base Stats \(Total:/ });
+      const panelId = await stats.getAttribute('aria-controls');
+      expect(panelId).toBeTruthy();
+      const statPanel = detail.locator(`[id="${panelId}"]`);
+      await expect(statPanel).toBeVisible();
+      await activate(stats);
+      await expect(stats).toHaveAttribute('aria-expanded', 'false');
+      await expect(statPanel).toBeHidden();
+      await activate(stats);
+      await expect(stats).toHaveAttribute('aria-expanded', 'true');
+      await expect(statPanel).toBeVisible();
       await activate(detail.getByRole('button', { name: /Next Pok[eé]mon/i }));
       await expect(detail.getByRole('heading', { name: /charmeleon/i })).toBeVisible();
       await activate(detail.getByRole('button', { name: 'Close', exact: true }));
@@ -179,6 +190,9 @@ for (const touch of [true, false]) {
         await activate(
           page.getByRole('dialog').getByRole('button', { name: /Open full team builder/i })
         );
+        await expect(
+          page.getByRole('button', { name: /^Done, close full team builder/i })
+        ).toBeVisible();
       }
       const builder = page.getByRole('complementary', { name: 'Team builder' });
       const roster = builder.locator('article');
@@ -189,6 +203,15 @@ for (const touch of [true, false]) {
       const output = page
         .getByRole('dialog', { name: 'Export Team' })
         .locator('textarea[readonly]');
+      await expect(output).toHaveValue('Charizard\n\nCharmander');
+      const transfer = page.getByRole('group', { name: 'Team transfer' });
+      const exportButton = transfer.getByRole('button', { name: 'Export' });
+      const importButton = transfer.getByRole('button', { name: 'Import' });
+      await expect(exportButton).toHaveAttribute('aria-pressed', 'true');
+      await activate(importButton);
+      await expect(importButton).toHaveAttribute('aria-pressed', 'true');
+      await expect(exportButton).toHaveAttribute('aria-pressed', 'false');
+      await activate(exportButton);
       await expect(output).toHaveValue('Charizard\n\nCharmander');
     });
   });

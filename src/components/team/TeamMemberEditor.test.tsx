@@ -7,6 +7,7 @@ import { usePokemonStore } from '../../store/usePokemonStore';
 import { TeamMember } from '../../types';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import userEvent from '@testing-library/user-event';
+import * as detailsQuery from '../../services/pokemonDetailsQuery';
 
 describe('TeamMemberEditor', () => {
   const mockMember: TeamMember = {
@@ -80,6 +81,26 @@ describe('TeamMemberEditor', () => {
     flavorText: '',
     imageUrl: `${name}.png`,
   }));
+
+  it('pairs light and dark error text with contrasting backgrounds and a readable exit', async () => {
+    const details = vi.spyOn(detailsQuery, 'fetchPokemonDetailsQuery').mockResolvedValue(null);
+    const close = vi.fn();
+    try {
+      renderWithProvider(
+        <TeamMemberEditor member={mockMember} theme="dark" onSave={onSave} onClose={close} />
+      );
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(/failed to load/i);
+      expect(alert).toHaveClass('text-red-700', 'dark:text-red-300');
+      expect(alert.parentElement).toHaveClass('bg-white', 'dark:bg-slate-900');
+      const exit = screen.getByRole('button', { name: 'Close' });
+      expect(exit).toHaveClass('bg-slate-200', 'text-slate-900');
+      fireEvent.click(exit);
+      expect(close).toHaveBeenCalledOnce();
+    } finally {
+      details.mockRestore();
+    }
+  });
 
   it('dismisses suggestions, editor and mobile builder in order with Escape', async () => {
     setPokeapiServiceMock({ fetchAllItems: items });
