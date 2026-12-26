@@ -1,7 +1,22 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { WalkersEngine } from '../../pets/walkersEngine';
 import type { WalkerInstance, WalkersSettings } from '../../pets/walkersTypes';
-import { resolveEntryForSpecies, spriteUrlFor, VSCODE_POKEMON_INDEX } from '../../pets/walkersPack';
+import {
+  listAvailableSpecies,
+  resolveEntryForSpecies,
+  spriteUrlFor,
+  VSCODE_POKEMON_INDEX,
+} from '../../pets/walkersPack';
+
+function randomRoster(count: number) {
+  const pool = listAvailableSpecies();
+  const roster: string[] = [];
+  while (pool.length && roster.length < count) {
+    const index = Math.floor(Math.random() * pool.length);
+    roster.push(...pool.splice(index, 1));
+  }
+  return roster;
+}
 
 type DragState = {
   walkerId: string;
@@ -47,17 +62,15 @@ const PokemonWalkersOverlay = ({ settings }: { settings: WalkersSettings }) => {
     const world = { width: rect.width, height: rect.height };
     const engine = new WalkersEngine(settings);
 
-    const chosen = settings.rosterMode === 'choose' ? settings.chosenSpecies : [];
+    const chosen =
+      settings.rosterMode === 'choose' ? settings.chosenSpecies : randomRoster(settings.count);
 
     const entries =
-      settings.rosterMode === 'choose' && chosen.length > 0
+      chosen.length > 0
         ? chosen.map(resolveEntryForSpecies).filter((e): e is NonNullable<typeof e> => !!e)
         : VSCODE_POKEMON_INDEX;
 
-    const spawnStrategy =
-      settings.rosterMode === 'choose' ? 'uniqueThenCycle' : 'randomWithReplacement';
-
-    const spawned = engine.spawnFromEntries(settings.count, entries, world, spawnStrategy);
+    const spawned = engine.spawnFromEntries(settings.count, entries, world, 'uniqueThenCycle');
     engine.setWalkers(spawned);
     setRenderWalkers(spawned);
 

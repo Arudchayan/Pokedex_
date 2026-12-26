@@ -10,6 +10,27 @@ describe('walkersSettings', () => {
     localStorage.clear();
   });
 
+  it('starts with three small click-through random walkers without writing preferences', () => {
+    expect(loadWalkersSettings()).toMatchObject({
+      enabled: true,
+      count: 3,
+      interactive: false,
+      spriteSizePx: 48,
+      placement: 'bottom',
+      rosterMode: 'random',
+    });
+    expect(localStorage.getItem('pokedex_walkers_settings_v1')).toBeNull();
+  });
+
+  it('retains legacy defaults, explicit off and zero counts', () => {
+    const key = 'pokedex_walkers_settings_v1';
+    localStorage.setItem(key, JSON.stringify({ enabled: false }));
+    expect(loadWalkersSettings()).toMatchObject({ enabled: false, count: 2, interactive: true });
+    const saved = { enabled: true, count: 0, rosterMode: 'choose', chosenSpecies: ['eevee'] };
+    localStorage.setItem(key, JSON.stringify(saved));
+    expect(loadWalkersSettings()).toMatchObject(saved);
+  });
+
   it('keeps legacy walkers at the bottom until the user chooses a separate strip', () => {
     const key = 'pokedex_walkers_settings_v1';
     const legacy = { enabled: true, count: 5, spriteSizePx: 96, chosenSpecies: ['mudkip'] };
