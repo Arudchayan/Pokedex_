@@ -76,7 +76,10 @@ export const pwaWorkbox = {
       handler: 'CacheFirst',
       options: {
         cacheName: 'walkers-sprites',
-        cacheableResponse: { statuses: [0, 200] },
+        // Keep legacy cache hits usable. New opaque responses can consume
+        // megabytes of padded storage for a one-kilobyte GIF in Chromium.
+        fetchOptions: { mode: 'cors', credentials: 'omit' },
+        cacheableResponse: { statuses: [200] },
         expiration: {
           maxEntries: 250,
           maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
