@@ -4,6 +4,7 @@ import { env } from './config/env';
 export const POKEAPI_GRAPHQL_URL = env.pokeapiUrl;
 export const POKEMON_PER_PAGE = env.pokemonPerPage;
 export const MAX_POKEMON_ID = 1025;
+export const CATALOG_SNAPSHOT_DATE = '2026-12-26';
 
 /** Legal range for a Pokémon base stat (HP/Attack/Defense/Sp. Atk/Sp. Def/Speed). */
 export const MIN_STAT_VALUE = 0;

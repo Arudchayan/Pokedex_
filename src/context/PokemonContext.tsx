@@ -19,21 +19,46 @@ import type { Action } from '../store/usePokemonStore';
 import { usePokemonStoreEffects } from '../hooks/usePokemonStoreEffects';
 import { AccentColor } from '../constants';
 import type { PokemonListItem, TeamMember } from '../types';
-import { fetchAllPokemons } from '../services/pokeapiService';
+import { fetchAllPokemons, fetchCatalogSnapshot } from '../services/pokeapiService';
+import { CatalogBackup } from './CatalogBackup';
+
+const snapshotKey = ['catalogSnapshot'] as const;
 
 const usePokemonQuerySync = () => {
   const retryingRef = useRef(false);
   const mountedRef = useRef(true);
 
-  const { data, isLoading, error, refetch } = useQuery({
+  // Keep the opt-in copy separate: cached or freshly downloaded live rows always win.
+  const backup = useQuery({
+    queryKey: snapshotKey,
+    queryFn: ({ signal }) => fetchCatalogSnapshot(signal),
+    enabled: false,
+    networkMode: 'always',
+    retry: false,
+    gcTime: 0,
+  });
+  const {
+    data: live,
+    isLoading,
+    isFetching,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: ['pokemonList'],
     networkMode: 'always', // IndexedDB is available even when the browser is offline.
-    queryFn: ({ signal, client, queryKey }) =>
-      fetchAllPokemons(signal, (cached) => {
-        if (!client.getQueryData(queryKey)) {
-          client.setQueryData(queryKey, cached, { updatedAt: 1 });
-        }
-      }),
+    queryFn: ({ signal, client, queryKey }) => {
+      // Tools can retry before the snapshot request triggers another render.
+      const snapshot = client.getQueryState(snapshotKey);
+      return fetchAllPokemons(
+        signal,
+        (cached) => {
+          if (!client.getQueryData(queryKey)) {
+            client.setQueryData(queryKey, cached, { updatedAt: 1 });
+          }
+        },
+        snapshot?.fetchStatus === 'fetching' || snapshot?.data !== undefined
+      );
+    },
     staleTime: 24 * 60 * 60 * 1000,
     // fetchAllPokemons already performs the bounded 3-attempt cycle with backoff.
     // React Query must not add another retry chain on top of it, and a terminal
@@ -41,8 +66,9 @@ const usePokemonQuerySync = () => {
     retry: false,
     retryOnMount: false,
     refetchOnWindowFocus: false,
-    refetchOnReconnect: (query) => !!query.state.data,
+    refetchOnReconnect: (query) => !!query.state.data || !!backup.data,
   });
+  const data = live ?? backup.data;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -59,8 +85,8 @@ const usePokemonQuerySync = () => {
 
   useEffect(() => {
     // A manual retry keeps the previous error on screen; only the first load shows skeletons.
-    usePokemonStore.getState().setLoading(isLoading && !retryingRef.current);
-  }, [isLoading]);
+    usePokemonStore.getState().setLoading(isLoading && !data && !retryingRef.current);
+  }, [isLoading, data]);
 
   useEffect(() => {
     if (error && !data) {
@@ -98,6 +124,17 @@ const usePokemonQuerySync = () => {
   }, [reload]);
 
   useEffect(watchStorage, []);
+  return {
+    active: !live && !!backup.data,
+    pending: backup.isFetching,
+    failed: backup.isError,
+    refreshing: isFetching,
+    open: () => {
+      if (!data && error && !isFetching && !retryingRef.current) {
+        void backup.refetch({ cancelRefetch: false });
+      }
+    },
+  };
 };
 
 export type { Action };
@@ -172,7 +209,7 @@ export function StorageConflictBanner({
 }
 
 export const PokemonProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  usePokemonQuerySync();
+  const backup = usePokemonQuerySync();
   const retryRegional = usePokemonStoreEffects();
   const conflict = useStorageConflict();
   const inlineBanners = useInlineBanners();
@@ -199,7 +236,7 @@ export const PokemonProvider: React.FC<{ children: ReactNode }> = ({ children })
   return (
     <>
       {conflict && inlineBanners === 0 && <StorageConflictBanner />}
-      {children}
+      <CatalogBackup.Provider value={backup}>{children}</CatalogBackup.Provider>
       {unavailable && !conflict && (
         <div
           role="alert"

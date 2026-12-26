@@ -166,6 +166,16 @@ describe('catalog service recovery', () => {
     expect(publish).not.toHaveBeenCalled();
   });
 
+  it('never caches a partial refresh over an active full backup', async () => {
+    query.mockResolvedValueOnce({ pokemon: [row(1)] });
+    await expect(fetchAllPokemons(undefined, vi.fn(), true)).rejects.toThrow(
+      'Incomplete live catalog'
+    );
+    await vi.runAllTimersAsync();
+    expect(await get('pokedex_master_list_v3')).toBeUndefined();
+    expect(await get('pokedex_master_list_v3_timestamp')).toBeUndefined();
+  });
+
   it('loads sparse item IDs beyond 1,000 in bounded, ordered pages', async () => {
     const rows = Array.from({ length: 1222 }, (_, i) => ({
       id: 2 * i + 1,
