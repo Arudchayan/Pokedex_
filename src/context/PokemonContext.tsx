@@ -1,10 +1,10 @@
 import React, { ReactNode, useMemo, useEffect, useCallback, useRef, useLayoutEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { create } from 'zustand';
 import { onlineManager, useQuery } from '@tanstack/react-query';
 import {
   usePokemonStore,
   useStorageConflict,
-  useHasShowdownDraft,
   useExitWarning,
   reloadLatestData,
   useStorageUnavailable,
@@ -131,8 +131,24 @@ export interface PokemonDataContextType extends Omit<PokemonState, 'theme' | 'ac
 export interface PokemonContextType
   extends PokemonDataContextType, PokemonUIContextType, PokemonDispatchContextType {}
 
-export function StorageConflictBanner({ inline = false }: { inline?: boolean }) {
+// A modal makes the page banner inert. Only suppress it while an inline copy is mounted.
+const useInlineBanners = create<number>(() => 0);
+
+export function StorageConflictBanner({
+  inline = false,
+  localDraft,
+}: {
+  inline?: boolean;
+  localDraft?: 'Showdown' | 'backup';
+}) {
+  const conflict = useStorageConflict();
   const warnOnExit = useExitWarning();
+  useLayoutEffect(() => {
+    if (!inline || !conflict) return;
+    useInlineBanners.setState((count) => count + 1);
+    return () => useInlineBanners.setState((count) => count - 1);
+  }, [inline, conflict]);
+  if (!conflict) return null;
   return (
     <div
       role="alert"
@@ -143,7 +159,11 @@ export function StorageConflictBanner({ inline = false }: { inline?: boolean }) 
         ? 'Reloading will discard unsaved changes and drafts in this tab. '
         : 'Reloading will discard any drafts. '}
       Copy any drafts you want to keep.{' '}
-      <button type="button" className="font-bold underline" onClick={reloadLatestData}>
+      <button
+        type="button"
+        className="font-bold underline"
+        onClick={() => reloadLatestData(localDraft)}
+      >
         Reload latest data
       </button>
     </div>
@@ -154,7 +174,7 @@ export const PokemonProvider: React.FC<{ children: ReactNode }> = ({ children })
   usePokemonQuerySync();
   const retryRegional = usePokemonStoreEffects();
   const conflict = useStorageConflict();
-  const hasDraft = useHasShowdownDraft();
+  const inlineBanners = useInlineBanners();
   const unavailable = useStorageUnavailable();
   useLayoutEffect(() => {
     if (!conflict) return;
@@ -186,7 +206,7 @@ export const PokemonProvider: React.FC<{ children: ReactNode }> = ({ children })
           Browser saving unavailable. Export your data before leaving this tab.
         </div>
       )}
-      {conflict && !hasDraft && <StorageConflictBanner />}
+      {conflict && inlineBanners === 0 && <StorageConflictBanner />}
       {retryRegional && (
         <div
           role="alert"
