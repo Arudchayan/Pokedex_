@@ -397,7 +397,12 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
         const dispatchAction = (action: Action) => {
           const current = get();
           const changes = reducePokemonStore(current, action, reducerContext);
-          if (changes === current) return action.type === 'SET_TEAM' && !checkStorageConflict();
+          if (changes === current) {
+            const unchangedSave =
+              action.type === 'SET_TEAM' ||
+              (action.type === 'UPDATE_TEAM_MEMBER' && current.team.includes(action.payload.id));
+            return unchangedSave && !checkStorageConflict();
+          }
           if (
             changes.team ||
             changes.teamCustomizations ||

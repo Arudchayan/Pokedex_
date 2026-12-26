@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from './fixtures';
 import { skipWalkthroughOnboarding } from './helpers';
 
 const GRAPHQL_URL = 'https://graphql.pokeapi.co/v1beta2';
@@ -41,7 +41,7 @@ const POKEMON_FIXTURE = [
 const stubCatalogQuery = (page: Page, status: number, body: string) =>
   page.route(GRAPHQL_URL, async (route) => {
     if (route.request().method() !== 'POST') {
-      await route.continue();
+      await route.fallback();
       return;
     }
 

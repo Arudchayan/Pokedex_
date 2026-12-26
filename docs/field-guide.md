@@ -24,6 +24,31 @@ Ten dimensions worth ten points each. Each dimension starts with the stated cred
 - `npx playwright test --workers=3 --retries=0`: 55 of 57 passed. Two page-creation timeouts occurred under concurrent load. Hardware contention is a plausible cause. Do not interpret these as two proven product defects.
 - Full `npm audit`: 59 findings (2 critical, 47 high, 9 moderate, 1 low). `--omit=dev`: 15 (1 critical, 6 high, 7 moderate, 1 low). Counts include transitive packages and build tooling; they do not measure browser exploitability.
 
+### Production comparison
+
+The original setup copied `NODE_ENV=development` into `.env`. Rebuilding `352603c` with `NODE_ENV=production` yielded **76.55 kB** of compressed entry JavaScript, **17.84 kB** of compressed entry CSS and **1,230.25 KiB** across 65 precache entries. Use those numbers for production comparisons. The 83.85 kB observation above explains what someone following the old setup would have seen.
+
+In cold Chromium contexts with the service worker blocked, the original grid requested 36 Pokémon images (38,693 transferred bytes) at 1440×900 and 18 (19,656 bytes) at 390×844. The original desktop list requested 16 (17,108 bytes). The original grid used small sprites. The new grid normally requests larger illustrations, so fewer requests can still transfer more data. The measurements count PokéAPI Pokémon sprite URLs through the first network-idle period. They exclude the app, fonts, catalog data and unrelated images.
+
+### How to verify a candidate
+
+Use a clean checkout and Node 24 with npm 11. Leave `NODE_ENV` unset and use the public endpoint. No account or API key is needed.
+
+```sh
+npm ci
+npx playwright install chromium
+npm run format
+npm run check
+npm audit
+npm audit --omit=dev
+npx playwright test --workers=1 --retries=0 --reporter=list
+npx playwright test --config=tests/live/playwright.config.ts --reporter=list
+```
+
+The first Playwright command exercises repeatable scenarios with local fixtures. The last command starts a production preview on port 4178 and needs internet access. It uses disposable browser contexts and has no retries. Its offline test checks both fonts, a full catalog, search, favorites and a team after removing URL state. It ages the cached catalog, reloads without a network, verifies a fresh response on reconnect, then opens and dismisses a detail view at phone width. The size tests record layout and image requests for both screen sizes with and without Save-Data. The preference is simulated; the public image responses are real. Use the HTML reporter for screenshot and request attachments.
+
+To verify the release manually, use a separate browser profile. Save an edited team and export a backup. Restore the backup in a second tab, then try editing the first tab: it should surface the conflict and preserve the restored collection. Check that import confirmation can be canceled without losing the draft. Navigate the grid using arrows, Home and End, then Tab to the independent actions. Confirm that Escape dismisses the topmost open control and returns focus to its trigger. Check both themes and a 320px viewport. Automated scans alone cannot establish screen-reader or physical-device usability.
+
 ## Priorities and references
 
 Protect existing data and fix incorrect answers before shipping visual changes. Independently verify user journeys from search to detail and team export, including a failed upstream request. Review the integrated interface after the individual changes pass. Retain fixtures for repeatable checks and use live data separately to detect API drift.
