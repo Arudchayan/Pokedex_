@@ -4,6 +4,8 @@ import { onlineManager, useQuery } from '@tanstack/react-query';
 import {
   usePokemonStore,
   useStorageConflict,
+  useExitWarning,
+  reloadLatestData,
   useStorageUnavailable,
   watchStorage,
   STORAGE_CONFLICT_MESSAGE,
@@ -132,6 +134,7 @@ export const PokemonProvider: React.FC<{ children: ReactNode }> = ({ children })
   usePokemonQuerySync();
   const retryRegional = usePokemonStoreEffects();
   const conflict = useStorageConflict();
+  const warnOnExit = useExitWarning();
   const unavailable = useStorageUnavailable();
   useLayoutEffect(() => {
     if (!conflict) return;
@@ -169,11 +172,8 @@ export const PokemonProvider: React.FC<{ children: ReactNode }> = ({ children })
           className="fixed top-4 left-1/2 z-[10000] w-max max-w-[90vw] -translate-x-1/2 rounded-lg bg-slate-900 px-4 py-3 text-sm text-white shadow-lg"
         >
           {STORAGE_CONFLICT_MESSAGE}{' '}
-          <button
-            type="button"
-            className="font-bold underline"
-            onClick={() => window.location.reload()}
-          >
+          {warnOnExit && 'Reloading will discard unsaved changes in this tab. '}
+          <button type="button" className="font-bold underline" onClick={reloadLatestData}>
             Reload latest data
           </button>
         </div>

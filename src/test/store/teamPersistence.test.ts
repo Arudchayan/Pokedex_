@@ -7,6 +7,7 @@ import {
   useStorageConflict,
   useStorageUnavailable,
   useStorageRecovery,
+  isSnapshotDurable,
   recoverStorage,
 } from '../../store/usePokemonStore';
 import { compressTeam, decompressTeam } from '../../utils/urlCompression';
@@ -31,6 +32,7 @@ const edits = {
 };
 
 describe('team link hydration and migration', () => {
+  const canExit = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
   beforeEach(async () => {
     store.setState({ ...store.getInitialState(), team: [], teamCustomizations: {} });
     localStorage.clear();
@@ -293,7 +295,15 @@ describe('team link hydration and migration', () => {
     const tab = store.getState();
     tab.setReload(async () => {});
     tab.setSearchTerm('pikachu');
+    expect(canExit()).toBe(true);
+    expect(isSnapshotDurable()).toBe(false);
     expect(tab.setTeam(list)).toBe(true);
+    expect(canExit()).toBe(false);
+    vi.spyOn(localStorage, 'getItem').mockImplementationOnce(() => {
+      throw new DOMException('Blocked', 'SecurityError');
+    });
+    await store.persist.rehydrate();
+    expect(canExit()).toBe(false);
     expect(store.getState()).toMatchObject({ searchTerm: 'pikachu', team: [1, 25] });
     expect(await tab.saveTeamEntry({ id: 'a', name: 'A', team: list, updatedAt: 1 })).toBe(false);
     await store.persist.clearStorage();
@@ -303,6 +313,24 @@ describe('team link hydration and migration', () => {
     await store.persist.rehydrate();
     expect(useStorageUnavailable.getState()).toBe(false);
     expect(store.getState().savedTeams).toHaveLength(50);
+  });
+
+  it('keeps edits protected when a blocked read retries against empty storage', async () => {
+    vi.spyOn(localStorage, 'getItem').mockImplementationOnce(() => {
+      throw new DOMException('Blocked', 'SecurityError');
+    });
+    await store.persist.rehydrate();
+    const tab = store.getState();
+    tab.setTeam(list);
+    await store.persist.rehydrate();
+    expect(store.getState().team).toEqual([1, 25]);
+    expect(localStorage.getItem('pokedex-storage')).toBeNull();
+    expect(isSnapshotDurable()).toBe(false);
+    expect(canExit()).toBe(false);
+    expect(await tab.saveTeamEntry({ id: 'a', name: 'A', team: list, updatedAt: 1 })).toBe(true);
+    expect(JSON.parse(localStorage.getItem('pokedex-storage')!).state.team).toEqual([1, 25]);
+    expect(isSnapshotDurable()).toBe(true);
+    expect(canExit()).toBe(true);
   });
 
   it('salvages valid legacy members while retaining the separate source', async () => {
@@ -486,7 +514,6 @@ describe('team link hydration and migration', () => {
       },
     });
     const tab = store.getState();
-    const canExit = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
     const save = tab.saveTeamEntry({ id: 'a', name: 'A', team: list, updatedAt: 1 });
     expect(canExit()).toBe(false);
     tab.setTeam(list);
@@ -529,6 +556,23 @@ describe('team link hydration and migration', () => {
     expect(useStorageConflict.getState()).toBe(true);
     expect(localStorage.getItem('pokedex-storage')).toBe(remote);
     expect(localStorage.getItem('pokedex_favorites')).toBeNull();
+    expect(canExit()).toBe(false);
+    localStorage.removeItem('pokedex-storage');
+    vi.unstubAllGlobals();
+    store.getState().toggleFavorite(25);
+    await waitFor(() => expect(canExit()).toBe(true));
+    expect(JSON.parse(localStorage.getItem('pokedex-storage')!).state.favorites).toEqual([1, 25]);
+  });
+
+  it('protects edits after a rejected lock until the edit is reverted', async () => {
+    const request = vi.fn().mockRejectedValue(new Error('Lock unavailable'));
+    vi.stubGlobal('navigator', { locks: { request } });
+    store.getState().toggleFavorite(25);
+    await waitFor(() => expect(useStorageUnavailable.getState()).toBe(true));
+    expect(canExit()).toBe(false);
+    store.getState().toggleFavorite(25);
+    expect(canExit()).toBe(true);
+    expect(request).toHaveBeenCalledOnce();
   });
 
   it('accepts unchanged edits only for a present member with current storage', () => {

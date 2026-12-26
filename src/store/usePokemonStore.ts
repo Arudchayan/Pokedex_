@@ -297,20 +297,45 @@ function serialize(state: PokemonState) {
 }
 
 const pendingWrites = createStore<number>(() => 0);
+// Implicit edits are already visible in memory when the lock request starts.
+// Settling that request does not mean the edit reached storage.
+let unsavedEdits = false;
+export const useExitWarning = create<boolean>(() => false);
+
+function updateExitWarning(dirty = unsavedEdits) {
+  unsavedEdits = dirty;
+  useExitWarning.setState(dirty || pendingWrites.getState() > 0);
+}
+
 function warnBeforeExit(event: BeforeUnloadEvent) {
   event.preventDefault();
   event.returnValue = true;
 }
 
-pendingWrites.subscribe((count, previous) => {
-  if (!previous) window.addEventListener('beforeunload', warnBeforeExit);
-  if (!count) window.removeEventListener('beforeunload', warnBeforeExit);
+pendingWrites.subscribe(() => updateExitWarning());
+useExitWarning.subscribe((warn) => {
+  if (warn) window.addEventListener('beforeunload', warnBeforeExit);
+  else window.removeEventListener('beforeunload', warnBeforeExit);
 });
+
+export function reloadLatestData() {
+  if (useExitWarning.getState()) {
+    if (!window.confirm('Discard unsaved changes in this tab and reload the latest saved data?'))
+      return;
+    // Avoid a second prompt, but restore protection if navigation is cancelled.
+    window.removeEventListener('beforeunload', warnBeforeExit);
+    window.setTimeout(() => {
+      if (useExitWarning.getState()) window.addEventListener('beforeunload', warnBeforeExit);
+    }, 0);
+  }
+  window.location.reload();
+}
 
 // A queued snapshot may be superseded by another edit. Only consume an incoming
 // link once the current state, including any such edit, has reached storage.
 export function isSnapshotDurable() {
   return (
+    !memoryOnly &&
     !pendingWrites.getState() &&
     lastSnapshot === serialize(usePokemonStore.getState()) &&
     !checkStorageConflict()
@@ -393,6 +418,7 @@ function writeSnapshot(value: string) {
   localStorage.setItem(STORAGE_KEY, value);
   preserveBaseline = false;
   baseline = lastSnapshot = value;
+  updateExitWarning(false);
   useStorageUnavailable.setState(false);
   // Update legacy mirrors only after the authoritative record succeeds.
   try {
@@ -723,30 +749,45 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
       },
       {
         name: STORAGE_KEY,
-        onRehydrateStorage: () => (_state, error) => {
-          if (error !== undefined || !_state) {
-            if (baseline === null) {
-              // No original could be read. Allow browsing and local edits,
-              // but never treat a failed read as an empty storage slot.
-              memoryOnly = true;
-              useStorageRecovery.setState(null, true);
-              useStorageConflict.setState(false);
-              useStorageUnavailable.setState(true);
+        onRehydrateStorage: (before) => {
+          const previous = lastSnapshot ?? serialize(before);
+          const hadUnsavedEdits = unsavedEdits;
+          return (_state, error) => {
+            if (_state && !error && hadUnsavedEdits && baseline === null) {
+              // Reading an empty slot retained the in-memory roster. Only a
+              // successful write can make those edits safe to discard.
+              lastSnapshot = previous;
+              updateExitWarning(serialize(_state) !== previous);
               return;
             }
-            memoryOnly = false;
-            useStorageRecovery.setState(
-              {
-                original: baseline,
-                repaired: repairTrailingCharacter(baseline),
-              },
-              true
-            );
-          }
+            if (error !== undefined || !_state) {
+              if (baseline === null) {
+                // No original could be read. Allow browsing and local edits,
+                // but never treat a failed read as an empty storage slot.
+                memoryOnly = true;
+                // Compare edits against the pre-read state without claiming durability.
+                lastSnapshot = previous;
+                updateExitWarning(serialize(before) !== previous);
+                useStorageRecovery.setState(null, true);
+                useStorageConflict.setState(false);
+                useStorageUnavailable.setState(true);
+                return;
+              }
+              memoryOnly = false;
+              useStorageRecovery.setState(
+                {
+                  original: baseline,
+                  repaired: repairTrailingCharacter(baseline),
+                },
+                true
+              );
+            }
+          };
         },
         storage: {
           getItem: (key) => {
             hydration++;
+            updateExitWarning(false);
             preserveBaseline = false;
             baseline = null;
             lastSnapshot = undefined;
@@ -769,6 +810,7 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
             const value = JSON.stringify(record);
             // A newer edit, revert or explicit commit supersedes queued snapshots.
             const pending = ++revision;
+            if (!useStorageRecovery.getState()) updateExitWarning(value !== lastSnapshot);
             if (value === lastSnapshot) return;
             return withStorageLock(() => pending === revision && writeSnapshot(value));
           },
