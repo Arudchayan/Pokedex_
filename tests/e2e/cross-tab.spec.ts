@@ -332,6 +332,56 @@ test('a second tab cannot undo a restore by searching or editing its previous ro
   expect(await read()).toMatchObject(expected);
 });
 
+for (const [field, value] of [
+  ['Paste Showdown Text', 'Ivysaur @ Berry'],
+  ['Team Name', 'Rain squad'],
+  ['New team name', 'Garden'],
+  ['Backup JSON', '{"version":"1.0"}'],
+]) {
+  test(`reload after another tab restores asks before discarding ${field}`, async ({
+    page,
+    context,
+  }) => {
+    const other = await context.newPage();
+    await other.goto('/');
+    const builder = other.getByLabel('Team builder', { exact: true });
+    await expect(builder).toContainText(/bulbasaur/i);
+    if (field === 'New team name') {
+      await builder.getByRole('button', { name: 'Save or load a team' }).click();
+    } else {
+      await other.getByRole('button', { name: 'Tools', exact: true }).click();
+      await other.getByRole('menuitem', { name: 'Data Management' }).click();
+    }
+    const input =
+      field === 'Backup JSON'
+        ? other.getByPlaceholder('Paste JSON here...')
+        : other.getByLabel(field, { exact: true });
+    await input.fill(value);
+    await restore(page, restored);
+    const reload = other.getByRole('button', { name: 'Reload latest data' });
+    await expect(other.getByText('Reload latest data', { exact: true })).toHaveCount(1);
+    const prompts: string[] = [];
+    other.on('dialog', async (dialog) => {
+      prompts.push(`${dialog.type()}: ${dialog.message()}`);
+      if (prompts.length === 1) await dialog.dismiss();
+      else await dialog.accept();
+    });
+    await other.getByRole('dialog').getByRole('button', { name: 'Reload latest data' }).click();
+    await expect(input).toHaveValue(value);
+    expect(prompts).toEqual([expect.stringMatching(/^confirm: Discard .*draft/i)]);
+    // Page-scoped drafts must still be protected after the dialog unmounts.
+    if (field !== 'Backup JSON') {
+      await other.keyboard.press('Escape');
+      await expect(input).toHaveCount(0);
+    }
+    await reload.click();
+    await expect(builder).toContainText(/ivysaur/i);
+    await expect(reload).toHaveCount(0);
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]).toBe(prompts[0]);
+  });
+}
+
 test('a restore during Showdown confirmation keeps the draft open and the restored roster intact', async ({
   page,
   context,

@@ -9,6 +9,7 @@ import {
 } from '../../store/usePokemonStore';
 import type { SavedTeamEntry } from '../../store/pokemonStoreTypes';
 import { useSavedTeamDraft } from '../../store/teamDrafts';
+import { StorageConflictBanner } from '../../context/PokemonContext';
 import Modal from '../base/Modal';
 import './saved-teams.css';
 
@@ -225,6 +226,7 @@ const SavedTeamsModal: React.FC<SavedTeamsModalProps> = memo(
         size="md"
         className="saved-teams"
       >
+        <StorageConflictBanner inline />
         <div className="library-form">
           <label htmlFor={nameId}>New team name</label>
           <div>
