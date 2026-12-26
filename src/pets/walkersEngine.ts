@@ -17,6 +17,8 @@ export interface WalkersEngineConfig {
   playgroundHeightPx: number;
   speedPxPerSec: number;
   spriteSizePx: number;
+  /** Give each automatic bottom walker room to move without covering its neighbors. */
+  spreadAlongBottom?: boolean;
   /** When true, skip all position/animation updates in tick (walkers stay static). */
   reducedMotion?: boolean;
 }
@@ -54,6 +56,12 @@ export class WalkersEngine {
     this.state.walkers = walkers;
   }
 
+  private sectionWidth(count: number, width: number, sprite: number) {
+    return this.config.spreadAlongBottom && count > 0 && width / count >= sprite + 24
+      ? width / count
+      : 0;
+  }
+
   spawnFromEntries(
     count: number,
     entries: WalkersPackIndexEntry[],
@@ -65,6 +73,7 @@ export class WalkersEngine {
     if (entries.length === 0) return [];
 
     const sprite = Math.max(1, this.config.spriteSizePx || 48);
+    const section = this.sectionWidth(safeCount, world.width, sprite);
 
     const walkers: WalkerInstance[] = [];
     const pickEntryAt = (i: number): WalkersPackIndexEntry => {
@@ -79,8 +88,12 @@ export class WalkersEngine {
       const baseSpeed = this.config.speedPxPerSec;
       const dir = Math.random() < 0.5 ? -1 : 1;
       const vx = dir * randBetween(baseSpeed * 0.6, baseSpeed * 1.2);
-      const x = randBetween(0, Math.max(0, world.width - sprite));
-      const y = randBetween(0, Math.max(0, world.height - sprite));
+      const x = section
+        ? section * i + randBetween(4, section - sprite - 4)
+        : randBetween(0, Math.max(0, world.width - sprite));
+      const y = section
+        ? Math.max(0, world.height - sprite)
+        : randBetween(0, Math.max(0, world.height - sprite));
 
       walkers.push({
         id: id(),
@@ -114,14 +127,15 @@ export class WalkersEngine {
     this.lastTs = ts;
 
     const sprite = Math.max(1, this.config.spriteSizePx || 48);
-    const minX = 0;
-    const maxX = Math.max(0, world.width - sprite);
+    const section = this.sectionWidth(this.state.walkers.length, world.width, sprite);
     const minY = 0;
     const maxY = Math.max(0, world.height - sprite);
 
-    for (const w of this.state.walkers) {
+    for (const [index, w] of this.state.walkers.entries()) {
       if (w.dragging) continue;
 
+      const minX = section ? index * section + 4 : 0;
+      const maxX = section ? (index + 1) * section - sprite - 4 : Math.max(0, world.width - sprite);
       w.x += w.vx * dt;
       if (w.x < minX) {
         w.x = minX;
@@ -132,7 +146,7 @@ export class WalkersEngine {
       }
 
       // Keep them within playground strip vertically (they can be dragged within it).
-      w.y = clamp(w.y, minY, maxY);
+      w.y = section ? maxY : clamp(w.y, minY, maxY);
 
       w.facing = w.vx >= 0 ? 1 : -1;
       w.anim = Math.abs(w.vx) < 5 ? 'idle' : w.facing === 1 ? 'walk' : 'walk_left';

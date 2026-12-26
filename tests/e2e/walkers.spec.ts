@@ -16,6 +16,41 @@ test.beforeEach(async ({ page, context }) => {
 
 const walkers = 'img[src*="/media/"][src$="_8fps.gif"]';
 
+test('default walkers remain separate along the bottom after resizing', async ({ page }) => {
+  await page.goto('/');
+  const sprites = page.locator(walkers);
+  await expect(sprites).toHaveCount(3);
+  for (const width of [1440, 320, 390, 1024]) {
+    await page.setViewportSize({ width, height: 700 });
+    await expect
+      .poll(() =>
+        sprites.evaluateAll((imgs) => {
+          const rects = imgs.map((img) => img.getBoundingClientRect());
+          return (
+            rects.length === 3 &&
+            rects.every(
+              (r, i) =>
+                r.left >= 0 &&
+                r.right <= innerWidth &&
+                r.bottom === innerHeight &&
+                (i === 0 || r.left > rects[i - 1].right)
+            )
+          );
+        })
+      )
+      .toBe(true);
+  }
+});
+
+test('the dragging option has a large checkbox and a clickable explanation', async ({ page }) => {
+  await page.goto('/');
+  const modal = await openSettings(page);
+  const interactive = modal.getByRole('checkbox', { name: /interactive/i });
+  await modal.getByText('Allow dragging the walkers.').click();
+  await expect(interactive).toBeChecked();
+  expect((await interactive.boundingBox())!.width).toBeGreaterThanOrEqual(24);
+});
+
 async function openSettings(page: Page) {
   await page.getByRole('button', { name: 'Tools', exact: true }).click();
   await page.getByRole('menuitem', { name: /Pokémon Walkers/ }).click();
