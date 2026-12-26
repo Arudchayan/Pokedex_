@@ -24,9 +24,9 @@ export const BALL_TYPES = {
   TIMER_BALL: {
     name: 'Timer Ball',
     multiplier: 4.0,
-    condition: '10+ Turns',
+    condition: '4× after 10 completed turns',
     color: 'text-gray-500',
-  }, // Simplified max
+  },
 };
 
 export const STATUS_CONDITIONS = {
@@ -48,10 +48,10 @@ interface CatchCalculationParams {
 
 /**
  * Calculates the probability of capturing a Pokemon.
- * Based on the Gen 3/4 formula approximation.
+ * Linear estimate using modern ball and status modifiers.
  *
  * Formula: X = (((3 * MaxHP - 2 * HP) * Rate * BallMod) / (3 * MaxHP)) * StatusMod
- * Catch Probability ≈ X / 255
+ * Estimated fraction caught = X / 255
  *
  * Note: This is a simplified probability. The actual game performs 4 shake checks.
  * P(Catch) = P(Shake)^4
@@ -75,40 +75,7 @@ export const calculateCatchProbability = ({
   // X value (Modified Catch Rate)
   const X = captureRate * ballMultiplier * hpFactor * statusMultiplier;
 
-  // If X >= 255, it's a guaranteed catch (usually)
-  if (X >= 255) return 100;
-
-  // Shake Probability Calculation (Gen 4 formula)
-  // b = 65536 / (255/X)^0.1875
-  // P(Shake) = b / 65536
-  // P(Catch) = (b / 65536)^4
-
-  // Simplified derivation:
-  // P(Catch) ≈ (X / 255)^0.75  <-- Historically decent approximation, but let's use the shake formula for better accuracy.
-
-  try {
-    const _shakeProbability = Math.pow(255 / X, -0.1875); // Equivalent to (X/255)^0.1875 ? No, wait.
-    // b = 65536 * (X/255)^0.1875
-    // P(one shake) = (X/255)^0.1875
-    // P(catch) = ((X/255)^0.1875)^4 = (X/255)^0.75
-
-    // Wait, let's recheck the exponent.
-    // Gen 3/4: b = 1048560 / sqrt(sqrt(16711680 / X)) = 1048560 / ((16711680/X)^0.25)
-    // This is getting complex with integer math.
-
-    // Let's stick to the Gen 5+ formula which matches modern games better.
-    // Capture Probability = X / 255 ? No, that's Gen 1.
-
-    // Let's use the standard approximation for modern apps:
-    // P = (X/255) * 100 is often displayed, but (X/255)^0.75 is closer to true probability because of the 4 checks.
-    // Let's use the straightforward X/255 linear approximation for now, as it's the "Modified Catch Rate".
-    // Actually, Bulbapedia says: "The probability of capturing a Pokémon is approximately X/255."
-
-    const probability = (X / 255) * 100;
-    return Math.min(Math.max(probability, 0), 100);
-  } catch (_e) {
-    return 0;
-  }
+  return Math.min(Math.max((X / 255) * 100, 0), 100);
 };
 
 export const getBallMultiplier = (
@@ -127,8 +94,14 @@ export const getBallMultiplier = (
   if (ballKey === 'DUSK_BALL') {
     return isNight ? ball.multiplier : 1;
   }
+  // The UI tracks the current turn, starting at 1. Gen V+ counts elapsed turns.
+  // https://bulbapedia.bulbagarden.net/wiki/Timer_Ball
+  const elapsed = Number.isFinite(turn) ? Math.max(0, Math.floor(turn) - 1) : 0;
   if (ballKey === 'QUICK_BALL') {
-    return turn === 1 ? ball.multiplier : 1;
+    return elapsed === 0 ? ball.multiplier : 1;
+  }
+  if (ballKey === 'TIMER_BALL') {
+    return Math.min(ball.multiplier, 1 + (elapsed * 1229) / 4096);
   }
 
   return ball.multiplier;

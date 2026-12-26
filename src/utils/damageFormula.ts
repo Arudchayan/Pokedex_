@@ -80,8 +80,18 @@ export const calculateStat = (
   return stat;
 };
 
+// PokeAPI returns slugs; the item selector and older callers use display names.
+const slug = (name = '') =>
+  name
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_]+/g, '-');
+
 export const calculateDamage = (ctx: BattleContext): DamageResult => {
   const { attacker, defender, move } = ctx;
+  const attackAbility = slug(attacker.ability);
+  const defenseAbility = slug(defender.ability);
+  const item = slug(attacker.item);
 
   if (move.power === 0) {
     return {
@@ -110,13 +120,12 @@ export const calculateDamage = (ctx: BattleContext): DamageResult => {
   );
 
   // Apply Attacker Item Modifiers to Stat (Choice Band/Specs)
-  if (attacker.item === 'Choice Band' && attackStatName === 'attack') A = Math.floor(A * 1.5);
-  if (attacker.item === 'Choice Specs' && attackStatName === 'special-attack')
-    A = Math.floor(A * 1.5);
+  if (item === 'choice-band' && attackStatName === 'attack') A = Math.floor(A * 1.5);
+  if (item === 'choice-specs' && attackStatName === 'special-attack') A = Math.floor(A * 1.5);
 
   // Apply Ability Modifiers to Stat
   if (
-    (attacker.ability === 'Huge Power' || attacker.ability === 'Pure Power') &&
+    (attackAbility === 'huge-power' || attackAbility === 'pure-power') &&
     attackStatName === 'attack'
   ) {
     A = Math.floor(A * 2);
@@ -138,7 +147,7 @@ export const calculateDamage = (ctx: BattleContext): DamageResult => {
 
   // Apply Technician (Base Power Modifier)
   let movePower = move.power;
-  if (attacker.ability === 'Technician' && movePower <= 60) {
+  if (attackAbility === 'technician' && movePower <= 60) {
     movePower = Math.floor(movePower * 1.5);
   }
 
@@ -170,27 +179,20 @@ export const calculateDamage = (ctx: BattleContext): DamageResult => {
   });
 
   // Ability Immunities
-  if (defender.ability === 'Levitate' && move.type === 'ground') typeMult = 0;
-  if (defender.ability === 'Flash Fire' && move.type === 'fire') typeMult = 0;
+  if (defenseAbility === 'levitate' && move.type === 'ground') typeMult = 0;
+  if (defenseAbility === 'flash-fire' && move.type === 'fire') typeMult = 0;
   if (
-    (defender.ability === 'Volt Absorb' ||
-      defender.ability === 'Motor Drive' ||
-      defender.ability === 'Lightning Rod') &&
+    ['volt-absorb', 'motor-drive', 'lightning-rod'].includes(defenseAbility) &&
     move.type === 'electric'
   )
     typeMult = 0;
-  if (
-    (defender.ability === 'Water Absorb' ||
-      defender.ability === 'Dry Skin' ||
-      defender.ability === 'Storm Drain') &&
-    move.type === 'water'
-  )
+  if (['water-absorb', 'dry-skin', 'storm-drain'].includes(defenseAbility) && move.type === 'water')
     typeMult = 0;
-  if (defender.ability === 'Sap Sipper' && move.type === 'grass') typeMult = 0;
-  if (defender.ability === 'Wonder Guard' && typeMult <= 1) typeMult = 0;
+  if (defenseAbility === 'sap-sipper' && move.type === 'grass') typeMult = 0;
+  if (defenseAbility === 'wonder-guard' && typeMult <= 1) typeMult = 0;
 
   // Tinted Lens
-  if (attacker.ability === 'Tinted Lens' && typeMult < 1 && typeMult > 0) {
+  if (attackAbility === 'tinted-lens' && typeMult < 1 && typeMult > 0) {
     typeMult *= 2;
   }
 
@@ -200,10 +202,10 @@ export const calculateDamage = (ctx: BattleContext): DamageResult => {
 
   // 7. Other (Life Orb, Expert Belt, etc.)
   let otherMult = 1;
-  if (attacker.item === 'Life Orb') otherMult *= 1.3;
-  if (attacker.item === 'Expert Belt' && typeMult > 1) otherMult *= 1.2;
-  if (attacker.item === 'Muscle Band' && !isSpecial) otherMult *= 1.1;
-  if (attacker.item === 'Wise Glasses' && isSpecial) otherMult *= 1.1;
+  if (item === 'life-orb') otherMult *= 1.3;
+  if (item === 'expert-belt' && typeMult > 1) otherMult *= 1.2;
+  if (item === 'muscle-band' && !isSpecial) otherMult *= 1.1;
+  if (item === 'wise-glasses' && isSpecial) otherMult *= 1.1;
 
   damage = Math.floor(damage * otherMult);
 
