@@ -49,10 +49,7 @@ export interface PokemonAbility {
   name: string;
 }
 
-export interface Evolution {
-  id: number;
-  name: string;
-  imageUrl: string;
+export interface EvolutionMethod {
   trigger?: string;
   minLevel?: number;
   item?: string;
@@ -61,6 +58,16 @@ export interface Evolution {
   knownMove?: string;
   minHappiness?: number;
   location?: string;
+  conditions?: string[];
+  games?: string[];
+}
+
+// The primary method stays on the species for compatibility with older details.
+export interface Evolution extends EvolutionMethod {
+  id: number;
+  name: string;
+  imageUrl: string;
+  alternatives?: EvolutionMethod[];
   evolvesFromId?: number | null;
 }
 

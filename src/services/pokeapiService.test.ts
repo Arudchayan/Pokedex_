@@ -216,6 +216,106 @@ describe('pokeapiService transformations', () => {
     expect(result?.moves).toEqual([]);
   });
 
+  describe('evolution requirements', () => {
+    const method = (name: string, extras: Record<string, unknown> = {}) => ({
+      evolutiontrigger: { name },
+      ...extras,
+    });
+    async function resolve(id: number, ...routes: ReturnType<typeof method>[]) {
+      const species = makeSpecies({
+        pokemons: [makePokemon({ is_default: true })],
+        evolutionchain: {
+          pokemonspecies: [
+            { id: 1, name: 'base', evolves_from_species_id: null, pokemonevolutions: [] },
+            { id, name: 'evolved', evolves_from_species_id: 1, pokemonevolutions: routes },
+          ],
+        },
+      });
+      mockFetchResponse({ pokemonspecies: [species] });
+      const result = await fetchPokemonDetails(1);
+      return result!.evolutionChain[1];
+    }
+
+    it('separates held and used items and merges equivalent version records', async () => {
+      const item = { name: 'up-grade' };
+      const result = await resolve(
+        233,
+        method('trade', { heldItem: item, versiongroup: { name: 'gold-silver' } }),
+        method('use-item', { item, versiongroup: { name: 'legends-arceus' } }),
+        method('trade', { heldItem: item, versiongroup: { name: 'diamond-pearl' } })
+      );
+      expect(result).toMatchObject({
+        heldItem: 'up grade',
+        trigger: 'trade',
+        games: ['Gold / Silver', 'Diamond / Pearl'],
+      });
+      expect(result.alternatives).toHaveLength(1);
+      expect(result.alternatives?.[0]).toMatchObject({
+        item: 'up grade',
+        trigger: 'use item',
+        games: ['Legends: Arceus'],
+      });
+    });
+
+    it('includes Beauty and Prism Scale without recommending a Meteorite', async () => {
+      const result = await resolve(
+        350,
+        method('level-up', { min_beauty: 170 }),
+        method('trade', { heldItem: { name: 'prism-scale' } }),
+        method('trade', { heldItem: { name: 'meteorite' } })
+      );
+      expect(result.conditions).toContain('Beauty 170+');
+      expect(result.alternatives).toHaveLength(1);
+      expect(result.alternatives?.[0].heldItem).toBe('prism scale');
+    });
+
+    it('distinguishes form, friendship and required move type across games', async () => {
+      const common = { sourceForm: { name: 'eevee' }, moveType: { name: 'fairy' } };
+      const result = await resolve(
+        700,
+        method('level-up', { ...common, min_happiness: 160 }),
+        method('level-up', { ...common, min_affection: 2 })
+      );
+      expect(result.minHappiness).toBe(160);
+      expect(result.conditions).toEqual(['From Eevee', 'Knows a Fairy-type move']);
+      expect(result.alternatives?.[0].conditions).toContain('Affection 2+');
+    });
+
+    it.each([
+      [237, 'level-up', { relative_physical_stats: 0 }, 'Attack = Defense'],
+      [107, 'level-up', { relative_physical_stats: -1 }, 'Attack < Defense'],
+      [106, 'level-up', { relative_physical_stats: 1 }, 'Attack > Defense'],
+      [226, 'level-up', { partySpecies: { name: 'remoraid' } }, 'Remoraid in party'],
+      [589, 'trade', { tradeWith: { name: 'shelmet' } }, 'Trade for Shelmet'],
+      [687, 'level-up', { turn_upside_down: true }, 'Turn the system upside down'],
+      [475, 'use-item', { gender: { name: 'male' } }, 'Male'],
+      [
+        899,
+        'agile-style-move',
+        { usedmove: { name: 'psyshield-bash' }, min_move_count: 20 },
+        'Use Psyshield Bash 20 times in Agile Style',
+      ],
+      [902, 'recoil-damage', { min_damage_taken: 294 }, 'Take 294+ recoil damage without fainting'],
+      [964, 'level-up', { needs_multiplayer: true }, 'In a Union Circle'],
+    ] as const)('keeps the additional condition for #%i', async (id, trigger, extra, expected) => {
+      expect((await resolve(id, method(trigger, extra))).conditions).toContain(expected);
+    });
+
+    it('translates known spin requirements and treats unknown expressions only as data', async () => {
+      const result = await resolve(
+        869,
+        method('spin', { condition_expression: 'SPIN_DIR 1 == SPIN_SEC 5 < &&' }),
+        method('spin', { condition_expression: 'SPIN_SEC 10 >=' }),
+        method('spin', { condition_expression: 'unknown' })
+      );
+      expect(result.trigger).toBe('Spin counterclockwise for under 5 seconds');
+      expect(result.alternatives?.map((r) => r.trigger)).toEqual([
+        'Spin either way for over 10 seconds',
+        'Spin direction and duration depend on the form',
+      ]);
+    });
+  });
+
   it('normalizes move names and learn methods via fetchPokemonMoves', async () => {
     mockFetchResponse({
       pokemon: [
