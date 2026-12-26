@@ -4,17 +4,17 @@ import { APP_SHELL_NAVIGATION_ALLOWLIST } from './routing';
 /**
  * Web app manifest for the installed PWA.
  *
- * The app is dark-first (`#0f172a`), so the splash and theme colours use that
- * same slate instead of the browser's white default. The shipped icons are
+ * The splash uses the same graphite background as the default field guide.
+ * The shipped icons are
  * full-bleed artwork without the maskable safe zone, so they are declared as
  * `any` rather than `maskable` to avoid cropping the Poké Ball.
  */
 export const pwaManifest = {
-  name: 'Pokedex',
-  short_name: 'Pokedex',
-  description: 'Explore every Pokémon with instant search, teams, type calculators, and more.',
-  theme_color: '#0f172a',
-  background_color: '#0f172a',
+  name: 'Pokédex',
+  short_name: 'Pokédex',
+  description: 'Explore every Pokémon in the National Dex, compare stats and plan your team.',
+  theme_color: '#0f151b',
+  background_color: '#0f151b',
   icons: [
     {
       src: 'pwa-192x192.png',
