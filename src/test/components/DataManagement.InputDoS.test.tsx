@@ -5,6 +5,7 @@ import { ToastProvider } from '../../context/ToastContext';
 import { AchievementProvider } from '../../context/AchievementContext';
 import DataManagement from '../../components/shared/DataManagement';
 import { MAX_INPUT_LENGTH } from '../../utils/securityUtils';
+import { MAX_BACKUP_LENGTH } from '../../utils/persistenceSchema';
 
 const { setTeamMock, setFavoritesMock, setSavedTeamsMock, saveTeamEntryMock } = vi.hoisted(() => ({
   setTeamMock: vi.fn(),
@@ -66,29 +67,12 @@ vi.mock('../../utils/teamStorage', () => ({
   saveTeamList: vi.fn(),
 }));
 
-// Mock utils/persistenceSchema to bypass strict validation if needed
-vi.mock('../../utils/persistenceSchema', () => ({
-  PERSISTENCE_VERSION: '1.0',
-  isPersistenceData: () => true,
-  buildPersistenceData: () => ({}),
-  parsePersistenceBackup: (_raw: string) => ({
-    ok: true,
-    backup: {
-      team: [],
-      favorites: [],
-      savedTeams: [],
-      theme: 'dark',
-      timestamp: '2024-01-01T00:00:00.000Z',
-    },
-  }),
-}));
-
 describe('DataManagement Input DoS Prevention', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('should prevent state update when JSON input exceeds MAX_INPUT_LENGTH', () => {
+  it('should prevent state update when JSON input exceeds MAX_BACKUP_LENGTH', () => {
     render(
       <ToastProvider>
         <AchievementProvider>
@@ -98,7 +82,7 @@ describe('DataManagement Input DoS Prevention', () => {
     );
 
     const textarea = screen.getByPlaceholderText('Paste JSON here...');
-    const longString = 'a'.repeat(MAX_INPUT_LENGTH + 100);
+    const longString = 'a'.repeat(MAX_BACKUP_LENGTH + 100);
 
     // Attempt to paste huge string
     fireEvent.change(textarea, { target: { value: longString } });
@@ -107,6 +91,8 @@ describe('DataManagement Input DoS Prevention', () => {
     // It should remain empty (default) or truncated
     expect(textarea).not.toHaveValue(longString);
     expect(textarea).toHaveValue('');
+    expect(screen.getByRole('alert')).toHaveTextContent(/too large/i);
+    expect(screen.getByRole('button', { name: 'Restore Backup' })).toBeDisabled();
   });
 
   it('should prevent state update when Showdown input exceeds MAX_INPUT_LENGTH', () => {
