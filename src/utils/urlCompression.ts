@@ -22,6 +22,12 @@ const MAX_EV = 252;
 const MAX_IV = 31;
 const MIN_IV = 0;
 
+export class TeamLinkSizeError extends Error {
+  constructor() {
+    super('Team too large for a link. Shorten move or item names, or export a backup.');
+  }
+}
+
 export const compressTeam = (team: TeamMember[]): string => {
   if (!team || team.length === 0) return '';
 
@@ -88,7 +94,10 @@ export const compressTeam = (team: TeamMember[]): string => {
   });
 
   const jsonString = JSON.stringify(simplifiedTeam);
-  return LZString.compressToEncodedURIComponent(jsonString);
+  if (jsonString.length > MAX_DECOMPRESSED_LENGTH) throw new TeamLinkSizeError();
+  const compressed = LZString.compressToEncodedURIComponent(jsonString);
+  if (compressed.length > MAX_COMPRESSED_LENGTH) throw new TeamLinkSizeError();
+  return compressed;
 };
 
 export function teamShareUrl(team: TeamMember[]): string {

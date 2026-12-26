@@ -108,6 +108,34 @@ describe('DataManagement', () => {
     expect(url.hash).toBe('');
   });
 
+  it('clears the old link and preserves an oversized restored team without copying', async () => {
+    seedCurrentData();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { locks: navigator.locks, clipboard: { writeText } });
+    try {
+      const textarea = openImport();
+      fireEvent.click(screen.getByText('Generate Link'));
+      expect(await screen.findByDisplayValue(/team_data=/)).toBeVisible();
+      writeText.mockClear();
+      const selectedItem = 'a'.repeat(30000);
+      const backup = makeBackup({ team: [{ ...makeBackup().team[0], selectedItem }] });
+      fireEvent.change(textarea, { target: { value: JSON.stringify(backup) } });
+      fireEvent.click(screen.getByRole('button', { name: 'Restore Backup' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm Restore' }));
+      await waitFor(() => expect(textarea).toHaveValue(''));
+      const before = location.href;
+      fireEvent.click(screen.getByText('Generate Link'));
+      expect(await screen.findByText(/too large for a link.*export a backup/i)).toBeVisible();
+      expect(screen.queryByDisplayValue(/team_data=/)).toBeNull();
+      expect(writeText).not.toHaveBeenCalled();
+      expect(location.href).toBe(before);
+      expect(usePokemonStore.getState().team).toEqual([25]);
+      expect(usePokemonStore.getState().teamCustomizations[25].selectedItem).toBe(selectedItem);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('renders correctly', () => {
     renderWithProvider(<DataManagement onClose={() => {}} />);
     expect(screen.getByRole('heading', { name: 'Data Management' })).toBeInTheDocument();
