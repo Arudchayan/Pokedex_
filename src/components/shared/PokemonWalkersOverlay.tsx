@@ -59,12 +59,14 @@ const PokemonWalkersOverlay = ({ settings }: { settings: WalkersSettings }) => {
     const world = { width: rect.width, height: rect.height };
     // Toasts live in a body portal. Keep the save confirmation off the touch targets.
     const reserveSpace = settings.interactive && settings.placement === 'bottom';
-    const updateClearance = () => {
+    const updateWorld = ({ width, height }: DOMRectReadOnly) => {
       if (reserveSpace) {
-        document.documentElement.style.setProperty('--walker-clearance', `${world.height + 8}px`);
+        document.documentElement.style.setProperty('--walker-clearance', `${height + 8}px`);
       }
+      world.width = width;
+      world.height = height;
     };
-    updateClearance();
+    updateWorld(rect);
     const engine = new WalkersEngine({
       ...settings,
       spreadAlongBottom:
@@ -75,11 +77,7 @@ const PokemonWalkersOverlay = ({ settings }: { settings: WalkersSettings }) => {
     const resize =
       typeof ResizeObserver === 'undefined'
         ? null
-        : new ResizeObserver(([entry]) => {
-            world.width = entry.contentRect.width;
-            world.height = entry.contentRect.height;
-            updateClearance();
-          });
+        : new ResizeObserver(([entry]) => updateWorld(entry.contentRect));
     resize?.observe(container);
 
     const chosen =
@@ -97,7 +95,11 @@ const PokemonWalkersOverlay = ({ settings }: { settings: WalkersSettings }) => {
 
     let frame: number;
     const loop = (ts: number) => {
-      engine.tick(ts, resize ? world : container.getBoundingClientRect());
+      if (!resize) {
+        const bounds = container.getBoundingClientRect();
+        if (world.height !== bounds.height || world.width !== bounds.width) updateWorld(bounds);
+      }
+      engine.tick(ts, world);
 
       for (const w of spawned) {
         const el = walkerElsRef.current.get(w.id);
