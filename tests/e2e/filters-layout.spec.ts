@@ -62,7 +62,28 @@ const stubCatalogQuery = (page: Page, status: number, body: string) =>
               name: entry.name,
               pokemonspeciesnames: [{ genus: 'Test Pokémon' }],
               ...entry.pokemonspecy,
-              pokemons: [{ ...entry, is_default: true, height: 10, weight: 100 }],
+              pokemons: [
+                {
+                  ...entry,
+                  is_default: true,
+                  height: 10,
+                  weight: 100,
+                  pokemonsprites: [
+                    {
+                      sprites: {
+                        versions: {
+                          'generation-ii': {
+                            gold: {
+                              front_default: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-ii/gold/${id}.png`,
+                              front_shiny: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-ii/gold/shiny/${id}.png`,
+                            },
+                          },
+                        },
+                      },
+                    },
+                  ],
+                },
+              ],
             },
           ]
         : [];
@@ -127,6 +148,43 @@ test('a first visit supports number lookup, favorites and recovery without a tou
   await expect(search).toBeFocused();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
+});
+
+test('species profile keeps one illustration and an opaque sprite label on both surfaces', async ({
+  page,
+}) => {
+  await mockCatalogQuery(page);
+  await page.goto('/');
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 900 });
+    if (width === 320) await page.keyboard.press('Shift+t');
+    await page.getByRole('button', { name: /view details for bulbasaur/i }).click();
+    const dialog = page.getByRole('dialog', { name: /bulbasaur/i });
+    const header = dialog.locator('.species-header');
+    const art = header.locator('img');
+    await expect(art).toHaveCount(1);
+    await expect(art).toBeInViewport();
+    await expect(header.getByText('Generation I')).toBeVisible();
+    const label = header.getByText('Sprite Style', { exact: true });
+    await expect(label).toHaveCSS('opacity', '1');
+    expect(
+      await label.evaluate(
+        (el) => getComputedStyle(el).color === getComputedStyle(el.closest('header')!).color
+      )
+    ).toBe(true);
+    await header.getByLabel('Sprite Style').selectOption('Gen 2: Gold');
+    await expect(art).toHaveAttribute('src', /gold\/1.png$/);
+    await header.getByLabel('Toggle shiny').click();
+    await expect(art).toHaveAttribute('src', /gold\/shiny\/1.png$/);
+    await expect(header.getByLabel('Toggle shiny')).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      await dialog.evaluate(
+        (el) => el.firstElementChild!.scrollWidth <= el.firstElementChild!.clientWidth
+      )
+    ).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  }
 });
 
 for (const touch of [true, false]) {
