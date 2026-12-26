@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { create } from 'zustand';
-import { devtools, persist } from 'zustand/middleware';
+import { createJSONStorage, devtools, persist } from 'zustand/middleware';
 import type { PokemonListItem, TeamMember } from '../types';
 import {
   ACCENT_COLORS,
@@ -21,6 +21,7 @@ import type {
 } from './pokemonStoreTypes';
 import { reducePokemonStore } from './pokemonStoreReducer';
 import { validateSavedTeam } from '../utils/teamStorage';
+import type { PersistenceRestorePayload } from '../utils/persistenceSchema';
 import { sanitizeFavoriteIds, saveFavorites } from '../utils/favorites';
 import {
   applyTeamCustomization,
@@ -99,6 +100,7 @@ export interface PokemonActions {
   saveTeamEntry: (entry: SavedTeamEntry) => void;
   deleteSavedTeam: (id: string) => void;
   setSavedTeams: (teams: SavedTeamEntry[]) => void;
+  restoreBackup: (backup: PersistenceRestorePayload) => boolean;
 }
 
 const TEAM_CAPACITY = env.teamCapacity;
@@ -171,6 +173,8 @@ const partializePokemonStore = (state: PokemonState & PokemonActions) => ({
 });
 
 type PersistedPokemonState = ReturnType<typeof partializePokemonStore>;
+const STORAGE_KEY = 'pokedex-storage';
+const STORAGE_VERSION = 1;
 
 const isTheme = (value: unknown): value is 'dark' | 'light' =>
   value === 'dark' || value === 'light';
@@ -200,7 +204,7 @@ function normalizeTeam(value: unknown, fallback: number[]): number[] {
       }
       return undefined;
     })
-    .filter((id): id is number => id !== undefined);
+    .filter((id): id is number => id !== undefined && Number.isSafeInteger(id) && id > 0);
 }
 
 function normalizeTeamCustomizations(
@@ -288,111 +292,28 @@ function normalizeSavedTeams(value: unknown, fallback: SavedTeamEntry[]): SavedT
     .filter((t): t is SavedTeamEntry => t !== null);
 }
 
-/**
- * Legacy storage migration — only runs if no Zustand-persisted data exists.
- * Gated behind a version flag so we can remove it safely in a future release.
- * Set LEGACY_MIGRATION_ENABLED to false once all users have migrated.
- */
-const LEGACY_MIGRATION_ENABLED = true;
-
-function readLegacyStorage(): Partial<
-  Pick<
-    PokemonState,
-    'team' | 'favorites' | 'theme' | 'accent' | 'achievements' | 'gameStats' | 'savedTeams'
-  >
-> {
-  if (!LEGACY_MIGRATION_ENABLED) return {};
-
+// Hydration is read-only. Keep the originals for recovery, including malformed
+// records, even if the first consolidated write fails or never happens.
+function readLegacyValue(key: string, json = true): unknown {
   try {
-    const legacy: Partial<
-      Pick<
-        PokemonState,
-        'team' | 'favorites' | 'theme' | 'accent' | 'achievements' | 'gameStats' | 'savedTeams'
-      >
-    > = {};
-
-    const legacyTeam = localStorage.getItem('pokedex_team');
-    if (legacyTeam) {
-      const parsed = JSON.parse(legacyTeam);
-      if (Array.isArray(parsed)) {
-        // Legacy storage may contain full objects; extract IDs.
-        legacy.team = parsed
-          .slice(0, TEAM_CAPACITY)
-          .map((item: any) => (typeof item === 'number' ? item : item?.id))
-          .filter((id: any): id is number => typeof id === 'number');
-      }
-    }
-
-    const legacyFavs = localStorage.getItem('pokedex_favorites');
-    if (legacyFavs) {
-      const parsed = JSON.parse(legacyFavs);
-      if (Array.isArray(parsed)) legacy.favorites = new Set(parsed);
-    }
-
-    const legacyTheme = localStorage.getItem('theme');
-    if (isTheme(legacyTheme)) legacy.theme = legacyTheme;
-
-    const legacyAccent = localStorage.getItem('accent');
-    if (legacyAccent) legacy.accent = normalizeAccent(legacyAccent, initialState.accent);
-
-    // Migrate achievements from standalone localStorage key
-    const legacyAchievements = localStorage.getItem('pokedex_achievements');
-    if (legacyAchievements) {
-      try {
-        const parsed = JSON.parse(legacyAchievements);
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          legacy.achievements = normalizeAchievements(parsed, {});
-        }
-      } catch {
-        /* non-critical */
-      }
-    }
-
-    // Migrate game stats from standalone localStorage key
-    const legacyGameStats = localStorage.getItem('pokedex_game_stats');
-    if (legacyGameStats) {
-      try {
-        const parsed = JSON.parse(legacyGameStats);
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          legacy.gameStats = normalizeGameStats(parsed, {});
-        }
-      } catch {
-        /* non-critical */
-      }
-    }
-
-    // Migrate saved teams from standalone localStorage key
-    const legacySavedTeams = localStorage.getItem('pokedex_saved_teams');
-    if (legacySavedTeams) {
-      try {
-        const parsed = JSON.parse(legacySavedTeams);
-        if (Array.isArray(parsed)) {
-          legacy.savedTeams = normalizeSavedTeams(parsed, []);
-        }
-      } catch {
-        /* non-critical */
-      }
-    }
-
-    // Clean up legacy keys after successful migration
-    if (Object.keys(legacy).length > 0) {
-      logger.debug('Migrated legacy storage keys');
-      try {
-        localStorage.removeItem('pokedex_team');
-        localStorage.removeItem('pokedex_favorites');
-        localStorage.removeItem('pokedex_achievements');
-        localStorage.removeItem('pokedex_game_stats');
-        localStorage.removeItem('pokedex_saved_teams');
-      } catch {
-        /* non-critical */
-      }
-    }
-
-    return legacy;
+    const raw = localStorage.getItem(key);
+    return raw && json ? JSON.parse(raw) : raw;
   } catch (e) {
-    logger.error('Legacy storage migration failed', e);
-    return {};
+    logger.warn(`Could not read ${key}`, e);
+    return undefined;
   }
+}
+
+function readLegacyStorage() {
+  return {
+    team: readLegacyValue('pokedex_team'),
+    favorites: readLegacyValue('pokedex_favorites'),
+    theme: readLegacyValue('theme', false),
+    accent: readLegacyValue('accent', false),
+    achievements: readLegacyValue('pokedex_achievements'),
+    gameStats: readLegacyValue('pokedex_game_stats'),
+    savedTeams: readLegacyValue('pokedex_saved_teams'),
+  };
 }
 
 export const usePokemonStore = create<PokemonState & PokemonActions>()(
@@ -481,13 +402,55 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
           saveTeamEntry: (entry) => dispatchAction({ type: 'SAVE_TEAM_ENTRY', payload: entry }),
           deleteSavedTeam: (id) => dispatchAction({ type: 'DELETE_SAVED_TEAM', payload: id }),
           setSavedTeams: (teams) => dispatchAction({ type: 'SET_SAVED_TEAMS', payload: teams }),
+          restoreBackup: (backup) => {
+            const current = get();
+            const next = {
+              ...current,
+              ...reducePokemonStore(
+                current,
+                { type: 'SET_TEAM', payload: backup.team },
+                reducerContext
+              ),
+              favorites: new Set(backup.favorites),
+              savedTeams: backup.savedTeams,
+              theme: backup.theme,
+              history: [],
+              future: [],
+            };
+            // Commit the entire replacement before publishing any destructive change.
+            try {
+              localStorage.setItem(
+                STORAGE_KEY,
+                JSON.stringify({
+                  state: partializePokemonStore(next),
+                  version: STORAGE_VERSION,
+                })
+              );
+            } catch {
+              return false;
+            }
+            set(next);
+            saveFavorites(next.favorites);
+            return true;
+          },
         };
       },
       {
-        name: 'pokedex-storage',
+        name: STORAGE_KEY,
+        storage: createJSONStorage<PersistedPokemonState>(() => ({
+          getItem: (key) => localStorage.getItem(key),
+          removeItem: (key) => localStorage.removeItem(key),
+          setItem: (key, value) => {
+            try {
+              localStorage.setItem(key, value);
+            } catch (error) {
+              logger.warn('Unable to persist Pokédex data', error);
+            }
+          },
+        })),
         // v1: validate `selectedPokedex` so unsupported/legacy values are
         // corrected in storage on the next load instead of being replayed.
-        version: 1,
+        version: STORAGE_VERSION,
         migrate: (persistedState) => {
           const persisted = (persistedState ?? {}) as PersistedPokemonState;
           return {
@@ -501,14 +464,16 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
         merge: (persistedState: unknown, currentState) => {
           const persisted = (persistedState ?? {}) as PersistedPokemonStorage;
           const hasNewStorage = Boolean(persisted && (persisted.team || persisted.favorites));
-          const legacy = hasNewStorage ? {} : readLegacyStorage();
+          const legacy: Partial<ReturnType<typeof readLegacyStorage>> = hasNewStorage
+            ? {}
+            : readLegacyStorage();
 
           const rawTeamSource = hasNewStorage ? persisted.team : legacy.team;
           const team = normalizeTeam(rawTeamSource, currentState.team);
           const teamCustomizations = normalizeTeamCustomizations(
             hasNewStorage ? persisted.teamCustomizations : undefined,
             team,
-            currentState.teamCustomizations,
+            Array.isArray(rawTeamSource) ? {} : currentState.teamCustomizations,
             rawTeamSource
           );
           const favorites = normalizeFavorites(
@@ -540,18 +505,6 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
             persisted.savedTeams ?? legacy.savedTeams,
             currentState.savedTeams
           );
-
-          // If we pulled achievements/gameStats/savedTeams from legacy keys,
-          // clean them up now that they will be persisted in the Zustand store.
-          if (!hasNewStorage && (legacy.achievements || legacy.gameStats || legacy.savedTeams)) {
-            try {
-              localStorage.removeItem('pokedex_achievements');
-              localStorage.removeItem('pokedex_game_stats');
-              localStorage.removeItem('pokedex_saved_teams');
-            } catch {
-              /* non-critical */
-            }
-          }
 
           return {
             ...currentState,

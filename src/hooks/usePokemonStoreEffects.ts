@@ -1,11 +1,19 @@
 import { useEffect, useRef } from 'react';
-import { usePokemonStore, isCyberpunkAccent } from '../store/usePokemonStore';
+import { usePokemonStore, isCyberpunkAccent, resolveTeamIds } from '../store/usePokemonStore';
 import { ACCENT_COLORS, AccentColor, UI_CONSTANTS } from '../constants';
 import { fetchRegionalDexMap } from '../services/pokeapiService';
 import { applyFilters, applySort } from '../domain/pokemonList';
 import { decompressTeam } from '../utils/urlCompression';
 import { PokemonListItem } from '../types';
 import { MAX_COMPRESSED_LENGTH } from '../utils/securityUtils';
+
+function syncTeamUrl(ids: number[]) {
+  const url = new URL(window.location.href);
+  if (ids.length) url.searchParams.set('team', ids.join(','));
+  else url.searchParams.delete('team');
+  url.searchParams.delete('team_data');
+  window.history.replaceState(window.history.state, '', url);
+}
 
 export const usePokemonStoreEffects = () => {
   const store = usePokemonStore;
@@ -72,35 +80,45 @@ export const usePokemonStoreEffects = () => {
 
   // 2. Hydrate Team from URL when Master List Loads
   useEffect(() => {
-    // Subscribe to masterPokemonList changes
-    const unsub = store.subscribe((state, prevState) => {
-      if (state.masterPokemonList.length > 0 && prevState.masterPokemonList.length === 0) {
-        const searchParams = new URLSearchParams(window.location.search);
-        const teamParam = searchParams.get('team');
-        const teamDataParam = searchParams.get('team_data');
-
-        let newTeam: PokemonListItem[] = [];
-
-        if (teamDataParam && teamDataParam.length <= MAX_COMPRESSED_LENGTH) {
-          const urlTeam = decompressTeam(teamDataParam, state.masterPokemonList);
-          if (urlTeam.length > 0) newTeam = urlTeam;
-        }
-
-        if (newTeam.length === 0 && teamParam && teamParam.length <= 120) {
-          const ids = teamParam
-            .split(',')
-            .slice(0, UI_CONSTANTS.MAX_TEAM_SIZE)
-            .map((id) => Number.parseInt(id, 10))
-            .filter((id) => Number.isInteger(id) && id > 0);
-          const uniqueIds = Array.from(new Set(ids));
-          const urlTeam = state.masterPokemonList.filter((p) => uniqueIds.includes(p.id));
-          if (urlTeam.length > 0) newTeam = urlTeam;
-        }
-
-        if (newTeam.length > 0) {
-          store.getState().setTeam(newTeam);
-        }
+    const hydrate = () => {
+      const { masterPokemonList, team, teamCustomizations, setTeam } = store.getState();
+      const params = new URLSearchParams(window.location.search);
+      const encoded = params.get('team_data');
+      const simple = params.get('team');
+      let incoming: PokemonListItem[];
+      if (encoded) {
+        if (encoded.length > MAX_COMPRESSED_LENGTH) return;
+        incoming = decompressTeam(encoded, masterPokemonList);
+      } else {
+        if (!simple || simple.length > 120 || !/^\d+(,\d+)*$/.test(simple)) return;
+        const ids = [...new Set(simple.split(',').map(Number))];
+        if (ids.length > UI_CONSTANTS.MAX_TEAM_SIZE) return;
+        // The automatic URL only records membership. Never replay it over slot edits.
+        if (ids.length === team.length && ids.every((id, i) => team[i] === id)) return;
+        incoming = resolveTeamIds(ids, masterPokemonList).map((member) => ({
+          ...member,
+          ...teamCustomizations[member.id],
+        }));
+        if (incoming.length !== ids.length) return;
       }
+      if (!incoming.length) return;
+      if (
+        !team.length ||
+        window.confirm('Replace your current team and its edits with the linked team?')
+      ) {
+        setTeam(incoming);
+      }
+      // Consume explicit links even when declined or loaded before URL sync subscribes.
+      syncTeamUrl(store.getState().team);
+    };
+    if (store.getState().masterPokemonList.length) {
+      hydrate();
+      return;
+    }
+    const unsub = store.subscribe((state) => {
+      if (!state.masterPokemonList.length) return;
+      unsub();
+      hydrate();
     });
     return unsub;
   }, []);
@@ -108,7 +126,12 @@ export const usePokemonStoreEffects = () => {
   // 3. Sync Theme/Accent to DOM
   useEffect(() => {
     const updateDOM = (theme: 'dark' | 'light', accent: AccentColor) => {
-      localStorage.setItem('theme', theme);
+      try {
+        localStorage.setItem('theme', theme);
+        localStorage.setItem('accent', accent);
+      } catch {
+        // Storage can be blocked or full; still apply the preferences in this tab.
+      }
 
       if (theme === 'dark') {
         document.documentElement.classList.add('dark');
@@ -116,7 +139,6 @@ export const usePokemonStoreEffects = () => {
         document.documentElement.classList.remove('dark');
       }
 
-      localStorage.setItem('accent', accent);
       const colors = ACCENT_COLORS[accent];
       if (colors) {
         document.documentElement.style.setProperty('--color-primary-300', colors[300]);
@@ -148,17 +170,7 @@ export const usePokemonStoreEffects = () => {
   useEffect(() => {
     return store.subscribe((state, prevState) => {
       if (state.team !== prevState.team) {
-        const searchParams = new URLSearchParams(window.location.search);
-        if (state.team.length > 0) {
-          searchParams.set('team', state.team.join(','));
-        } else {
-          searchParams.delete('team');
-        }
-        if (searchParams.has('team_data')) {
-          searchParams.delete('team_data');
-        }
-        const newUrl = `${window.location.pathname}?${searchParams.toString()}`;
-        window.history.replaceState(null, '', newUrl);
+        syncTeamUrl(state.team);
       }
     });
   }, []);

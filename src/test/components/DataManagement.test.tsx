@@ -3,8 +3,7 @@ import { screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import DataManagement from '../../components/shared/DataManagement';
 import { renderWithProvider } from '../utils';
-import { MAX_INPUT_LENGTH } from '../../utils/securityUtils';
-import { PERSISTENCE_VERSION } from '../../utils/persistenceSchema';
+import { MAX_BACKUP_LENGTH, PERSISTENCE_VERSION } from '../../utils/persistenceSchema';
 import * as teamExport from '../../utils/teamExport';
 import { usePokemonStore } from '../../store/usePokemonStore';
 
@@ -102,7 +101,66 @@ describe('DataManagement', () => {
   it('validates input length on textarea', () => {
     renderWithProvider(<DataManagement onClose={() => {}} />);
     const textarea = screen.getByPlaceholderText('Paste JSON here...');
-    expect(textarea).toHaveAttribute('maxLength', String(MAX_INPUT_LENGTH));
+    expect(textarea).toHaveAttribute('maxLength', String(MAX_BACKUP_LENGTH));
+  });
+
+  it('downloads and restores all 50 full teams with slot edits', async () => {
+    const team = Array.from({ length: 6 }, (_, i) => ({
+      ...makeBackup().team[0],
+      id: 6 - i,
+      stats: [{ name: 'speed', value: 90 }],
+      abilities: ['static'],
+      selectedMoves: ['thunderbolt'],
+      selectedItem: 'Light Ball',
+      evs: { speed: 252 },
+      ivs: { attack: 0 },
+    }));
+    const savedTeams = Array.from({ length: 50 }, (_, i) => ({
+      id: String(i),
+      name: `Team ${i}`,
+      team,
+      updatedAt: i,
+    }));
+    usePokemonStore.setState({ savedTeams });
+    const textarea = openImport();
+    fireEvent.click(screen.getByText('Download JSON'));
+    const blob = vi.mocked(URL.createObjectURL).mock.calls[0][0] as Blob;
+    const reader = new FileReader();
+    const json = await new Promise<string>((resolve, reject) => {
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = reject;
+      reader.readAsText(blob);
+    });
+    expect(json.length).toBeGreaterThan(50000);
+    usePokemonStore.setState({ savedTeams: [] });
+    fireEvent.change(textarea, { target: { value: json } });
+    fireEvent.click(screen.getByRole('button', { name: 'Restore Backup' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Restore' }));
+    expect(usePokemonStore.getState().savedTeams).toMatchObject(savedTeams);
+    expect(JSON.parse(localStorage.getItem('pokedex-storage')!).state.savedTeams).toMatchObject(
+      savedTeams
+    );
+  });
+
+  it('keeps the previous state and backup input when storage is full', () => {
+    seedCurrentData();
+    const textarea = openImport();
+    const json = JSON.stringify(makeBackup());
+    fireEvent.change(textarea, { target: { value: json } });
+    fireEvent.click(screen.getByRole('button', { name: 'Restore Backup' }));
+    const previous = localStorage.getItem('pokedex-storage');
+    const spy = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new Error('quota');
+    });
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm Restore' }));
+      expect(getImportError()).toHaveTextContent(/could not save/i);
+      expect(textarea).toHaveValue(json);
+      expect(usePokemonStore.getState().team).toEqual([1]);
+      expect(localStorage.getItem('pokedex-storage')).toBe(previous);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('exports saved teams from the Zustand store', () => {
