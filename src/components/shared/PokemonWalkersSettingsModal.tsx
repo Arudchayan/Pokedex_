@@ -189,8 +189,11 @@ const PokemonWalkersSettingsModal: React.FC<PokemonWalkersSettingsModalProps> = 
 
           <label className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-[var(--guide-line)] bg-[var(--guide-soft)] p-3">
             <span>
-              <span className="block font-bold">Interactive (drag)</span>
-              <span className="text-sm text-[var(--guide-muted)]">Allow dragging the walkers.</span>
+              <span className="block font-bold">Interactive</span>
+              <span className="text-sm text-[var(--guide-muted)]">
+                Drag a walker or tap it, then tap the walking area to place it. Tap the same walker
+                again to cancel. Use arrow keys to move, Enter to resume or Escape to cancel.
+              </span>
             </span>
             <input
               type="checkbox"
@@ -264,7 +267,7 @@ const PokemonWalkersSettingsModal: React.FC<PokemonWalkersSettingsModalProps> = 
               save();
               onClose();
             }}
-            className="rounded-lg bg-primary-600 px-4 py-2 font-bold text-white hover:bg-primary-500"
+            className="min-h-11 rounded-lg bg-[var(--guide-accent)] px-4 py-2 font-bold text-[var(--guide-paper)] hover:underline"
           >
             Save
           </button>

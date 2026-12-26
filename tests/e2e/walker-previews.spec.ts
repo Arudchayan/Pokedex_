@@ -6,7 +6,7 @@ test('the compact GIF control explains which animations it pauses', async ({ pag
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/');
-  const toggle = page.getByRole('button', { name: 'Animated Pokémon sprites (GIF)' });
+  const toggle = page.getByRole('button', { name: 'GIF: Animated Pokémon sprites' });
   await expect(toggle.getByText('GIF')).toBeInViewport();
   await expect(toggle).toHaveAccessibleDescription(/card and profile GIFs.*Pokémon Walkers/i);
   await expect(toggle).toHaveAttribute('title', 'Pause card and profile GIFs');
@@ -59,12 +59,19 @@ for (const mode of ['paused', 'Save-Data', 'reduced motion']) {
     expect(requests).toEqual([]);
     if (mode === 'paused') {
       await page.getByRole('button', { name: 'Save', exact: true }).click();
-      await page.getByRole('button', { name: 'Animated Pokémon sprites (GIF)' }).click();
+      await page.getByRole('button', { name: 'GIF: Animated Pokémon sprites' }).click();
       const selected = await open();
       await expect(selected).toHaveAttribute('aria-pressed', 'true');
       await selected.scrollIntoViewIfNeeded();
       await expect(selected.locator('img')).toHaveJSProperty('naturalWidth', 1);
       expect(requests.some((url) => url.includes('/mudkip/'))).toBe(true);
+      const clear = page.getByRole('button', { name: 'Clear input' });
+      const box = (await clear.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(24);
+      await clear.press('Enter');
+      const input = page.getByLabel('Search walker species');
+      await expect(input).toHaveValue('');
+      await expect(input).toBeFocused();
     }
   });
 }

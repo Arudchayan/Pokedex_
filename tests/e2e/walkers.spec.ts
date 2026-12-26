@@ -46,7 +46,7 @@ test('the dragging option has a large checkbox and a clickable explanation', asy
   await page.goto('/');
   const modal = await openSettings(page);
   const interactive = modal.getByRole('checkbox', { name: /interactive/i });
-  await modal.getByText('Allow dragging the walkers.').click();
+  await modal.getByText(/Drag a walker or tap it/).click();
   await expect(interactive).toBeChecked();
   expect((await interactive.boundingBox())!.width).toBeGreaterThanOrEqual(24);
 });
@@ -164,23 +164,82 @@ test('legacy GIFs stay at the bottom, let taps through and follow reduced motion
   await expect(sprite).toBeVisible();
 });
 
+async function enableInteractive(page: Page, catalog = false) {
+  await visitWithLegacySettings(page);
+  const dialog = await openSettings(page);
+  if (catalog) await dialog.getByLabel('Placement').selectOption('catalog');
+  await dialog.getByRole('checkbox', { name: 'Interactive' }).check();
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  return page.getByRole('button', { name: 'Move mudkip' });
+}
+
+test('keyboard movement stays bounded, Escape restores and Enter resumes', async ({ page }) => {
+  const button = await enableInteractive(page);
+  await expect(button).toHaveAccessibleDescription(/arrow keys.*Escape/);
+  await button.focus();
+  await page.keyboard.press('Space');
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  const start = (await button.boundingBox())!;
+  const direction = start.x > 100 ? -1 : 1;
+  await page.keyboard.press(direction < 0 ? 'ArrowLeft' : 'ArrowRight');
+  await expect.poll(async () => (await button.boundingBox())!.x).toBe(start.x + direction * 16);
+  await page.keyboard.press('Escape');
+  await expect(button).toHaveAttribute('aria-pressed', 'false');
+  expect(Math.abs((await button.boundingBox())!.x - start.x)).toBeLessThan(8);
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowUp');
+  const area = button.locator('..');
+  await expect
+    .poll(async () => (await button.boundingBox())!.y)
+    .toBe((await area.boundingBox())!.y);
+  await page.keyboard.press('Enter');
+  await expect(button.locator('img')).toHaveAttribute('src', /default_walk_8fps\.gif$/);
+  await expect(area).toHaveCSS('pointer-events', 'none');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Tab');
+  await expect(area).toHaveCSS('pointer-events', 'none');
+});
+
+test.describe('touch placement', () => {
+  test.use({ hasTouch: true });
+  test('tap to select, cancel and place without dragging', async ({ page }) => {
+    const button = await enableInteractive(page);
+    const area = button.locator('..');
+    await expect(button).toBeVisible();
+    const tapWalker = async () => {
+      const box = (await button.boundingBox())!;
+      await page.touchscreen.tap(box.x + 48, box.y + 48);
+    };
+    await tapWalker();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await tapWalker();
+    await expect(area).toHaveCSS('pointer-events', 'none');
+    await tapWalker();
+    await expect(area.getByText(/Tap to place/)).toBeVisible();
+    const box = (await area.boundingBox())!;
+    const left = (await button.boundingBox())!.x > box.width / 2;
+    await page.touchscreen.tap(box.x + (left ? 2 : box.width - 2), box.y + 2);
+    await expect(area).toHaveCSS('pointer-events', 'none');
+    const placed = (await button.boundingBox())!;
+    expect(placed.y).toBe(box.y);
+    expect(Math.abs(placed.x - (left ? box.x : box.x + box.width - 96))).toBeLessThan(8);
+    await expect(button.locator('img')).toHaveAttribute('src', /default_walk_8fps\.gif$/);
+  });
+});
+
 test('a separate strip keeps draggable GIFs clear of the catalog across reload and resize', async ({
   page,
 }) => {
-  await visitWithLegacySettings(page);
-  const dialog = await openSettings(page);
-  await dialog.getByLabel('Placement').selectOption('catalog');
-  await dialog.getByRole('checkbox', { name: 'Interactive' }).check();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  const button = await enableInteractive(page, true);
   const sprite = page.getByRole('img', { name: 'mudkip', exact: true });
   await expect(sprite).toHaveCSS('pointer-events', 'auto');
-  await expect(sprite.locator('..')).toHaveCSS('position', 'relative');
+  await expect(button.locator('..')).toHaveCSS('position', 'relative');
   await page.reload();
   await expect(sprite).toBeVisible();
   const box = (await sprite.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await expect(sprite).toHaveAttribute('src', /default_idle_8fps\.gif$/);
+  await page.mouse.move(220, box.y + box.height / 2);
   await page.mouse.move(60, box.y + box.height / 2);
   await expect.poll(async () => (await sprite.boundingBox())?.x).toBeLessThan(25);
   await page.mouse.up();

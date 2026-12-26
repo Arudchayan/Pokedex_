@@ -132,7 +132,11 @@ export class WalkersEngine {
     const maxY = Math.max(0, world.height - sprite);
 
     for (const [index, w] of this.state.walkers.entries()) {
-      if (w.dragging) continue;
+      if (w.dragging) {
+        w.x = clamp(w.x, 0, world.width - sprite);
+        w.y = clamp(w.y, minY, maxY);
+        continue;
+      }
 
       const minX = section ? index * section + 4 : 0;
       const maxX = section ? (index + 1) * section - sprite - 4 : Math.max(0, world.width - sprite);

@@ -180,7 +180,7 @@ export function StorageConflictBanner({
   return (
     <div
       role="alert"
-      className={`${inline ? 'mb-4' : 'fixed top-4 left-1/2 z-[10000] w-max max-w-[90vw] -translate-x-1/2'} rounded-lg bg-slate-900 px-4 py-3 text-sm text-white shadow-lg`}
+      className={`${inline ? 'mb-4 rounded-lg' : 'text-center'} bg-slate-900 px-4 py-3 text-sm text-white shadow-lg`}
     >
       {STORAGE_CONFLICT_MESSAGE}{' '}
       {warnOnExit
@@ -189,7 +189,8 @@ export function StorageConflictBanner({
       Copy any drafts you want to keep.{' '}
       <button
         type="button"
-        className="font-bold underline"
+        id={inline ? undefined : 'review-storage-conflict'}
+        className="min-h-8 font-bold underline"
         onClick={() => reloadLatestData(localDraft)}
       >
         Reload latest data
@@ -225,6 +226,7 @@ export const PokemonProvider: React.FC<{ children: ReactNode }> = ({ children })
   }, [conflict]);
   return (
     <>
+      {conflict && inlineBanners === 0 && <StorageConflictBanner />}
       <CatalogBackup.Provider value={backup}>{children}</CatalogBackup.Provider>
       {unavailable && !conflict && (
         <div
@@ -234,7 +236,6 @@ export const PokemonProvider: React.FC<{ children: ReactNode }> = ({ children })
           Browser saving unavailable. Export your data before leaving this tab.
         </div>
       )}
-      {conflict && inlineBanners === 0 && <StorageConflictBanner />}
       {retryRegional && (
         <div
           role="alert"

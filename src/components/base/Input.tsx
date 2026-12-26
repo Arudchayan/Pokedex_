@@ -130,7 +130,11 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
     // Error styles
     const errorStyles = error ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : '';
 
+    const generatedId = React.useId();
+    const inputId = props.id || generatedId;
+
     const handleClear = () => {
+      document.getElementById(inputId)?.focus();
       if (onClear) {
         onClear();
       }
@@ -145,8 +149,6 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
         props.onChange(e);
       }
     };
-
-    const inputId = props.id || `input-${Math.random().toString(36).substr(2, 9)}`;
 
     return (
       <div className={cn('w-full', containerClassName)}>
@@ -221,17 +223,14 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
               <button
                 type="button"
                 onClick={handleClear}
-                className={cn(
-                  'inline-flex items-center justify-center text-slate-400 hover:text-slate-200 focus:outline-none focus:text-slate-200 transition-colors',
-                  iconSizeStyles[size]
-                )}
+                className="-mr-2 inline-flex size-8 items-center justify-center rounded-md text-slate-300 hover:text-white focus-visible:outline-2 focus-visible:outline-white"
                 aria-label="Clear input"
               >
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
                   viewBox="0 0 20 20"
                   fill="currentColor"
-                  className="w-full h-full"
+                  className={iconSizeStyles[size]}
                 >
                   <path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z" />
                 </svg>
