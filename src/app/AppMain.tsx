@@ -115,6 +115,7 @@ export default function AppMain({ controller, teamAnchor }: Props) {
   // Below xl the results sit beside the filters, so window width overestimates
   // the available card width (3 columns at 1024 would leave ~100px cards).
   const isXlViewport = useMediaQuery('(min-width: 1280px)');
+  const gridColumnsOverride = isXlViewport ? undefined : !mobileFiltersOpen && isDesktop ? 3 : 2;
 
   useFocusTrap({
     active: mobileFullBuilderOpen,
@@ -556,7 +557,10 @@ export default function AppMain({ controller, teamAnchor }: Props) {
                   className="outline-none"
                 >
                   {isInitialLoading ? (
-                    <PokemonGridSkeleton count={12} />
+                    <PokemonGridSkeleton
+                      viewMode={viewMode}
+                      gridColumnsOverride={gridColumnsOverride}
+                    />
                   ) : error ? null : (
                     <>
                       <VirtualPokemonList
@@ -577,9 +581,7 @@ export default function AppMain({ controller, teamAnchor }: Props) {
                         isShiny={isShiny}
                         isCyberpunk={isCyberpunk}
                         isPaginationEnabled={isPaginationEnabled}
-                        gridColumnsOverride={
-                          isXlViewport ? undefined : !mobileFiltersOpen && isDesktop ? 3 : 2
-                        }
+                        gridColumnsOverride={gridColumnsOverride}
                       />
 
                       {filteredPokemon.length === 0 && (
