@@ -38,7 +38,7 @@ const POKEMON_FIXTURE = [
 /**
  * Serve catalog and matching species details locally. Abort unrelated GraphQL calls.
  */
-const stubCatalogQuery = (page: Page, status: number, body: string) =>
+const stubCatalogQuery = (page: Page, status: number, body: string, variants: MockPokemon[] = []) =>
   page.route(GRAPHQL_URL, async (route) => {
     if (route.request().method() !== 'POST') {
       await route.fallback();
@@ -83,6 +83,12 @@ const stubCatalogQuery = (page: Page, status: number, body: string) =>
                     },
                   ],
                 },
+                ...variants.map((variant) => ({
+                  ...variant,
+                  is_default: false,
+                  height: 3,
+                  weight: 3,
+                })),
               ],
             },
           ]
@@ -148,6 +154,40 @@ test('a first visit supports number lookup, favorites and recovery without a tou
   await expect(search).toBeFocused();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
+});
+
+test('long form names, three-digit stats and type defenses fit a narrow profile', async ({
+  page,
+}) => {
+  const form = makePokemon(10034, 'charizard-mega-x', ['fire', 'dragon']);
+  form.pokemonstats[1].base_stat = 130;
+  await stubCatalogQuery(page, 200, JSON.stringify({ data: { pokemon: POKEMON_FIXTURE } }), [form]);
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto('/');
+  await page.getByRole('button', { name: /view details for charizard/i }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Forms & Variants' }).click();
+  const variant = dialog.getByRole('button', { name: /^mega x$/i });
+  await variant.click();
+  await expect(variant).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.getByRole('heading', { name: /charizard-mega-x/i })).toBeVisible();
+  for (const width of [768, 320]) {
+    if (width === 320) await page.setViewportSize({ width, height: 568 });
+    const stat = dialog.locator('.species-stats').getByText('130', { exact: true });
+    await expect(stat).toBeVisible();
+    expect(
+      await stat.evaluate(
+        (el) =>
+          el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) &&
+          el.scrollWidth <= el.clientWidth
+      )
+    ).toBe(true);
+    expect(await variant.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const defenses = dialog.locator('.species-defenses');
+    await expect(defenses).toContainText(/2× Weak to.*ground/i);
+    await expect(defenses).toContainText(/0.25× Strongly resists.*grass/i);
+    await expectNoHorizontalOverflow(page);
+  }
 });
 
 test('species profile keeps one illustration and an opaque sprite label on both surfaces', async ({

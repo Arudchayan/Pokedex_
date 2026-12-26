@@ -172,6 +172,61 @@
   font-size: 13px;
   color: var(--guide-muted);
 }
+.species-stats > div > div > span {
+  flex: 0 0 3ch;
+  white-space: nowrap;
+  text-align: right;
+  color: var(--guide-ink);
+}
+.species-defenses {
+  display: grid;
+  gap: 12px;
+}
+.species-defenses > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.species-defenses p {
+  width: 100%;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--guide-ink);
+}
+.species-defenses strong {
+  color: var(--guide-accent);
+  font-variant-numeric: tabular-nums;
+  margin-right: 6px;
+}
+.species-defenses [data-weak='true'] strong {
+  color: #9b321d;
+}
+.dark .species-defenses [data-weak='true'] strong {
+  color: #ffb297;
+}
+.species-forms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 96px), 1fr));
+  gap: 8px;
+}
+.species-forms button {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  background: var(--guide-soft);
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 6px;
+}
+.species-forms button[aria-pressed='true'] {
+  background: var(--guide-active);
+  border-color: var(--guide-accent);
+  color: var(--guide-accent);
+}
+.species-forms button:hover {
+  border-color: var(--guide-muted);
+}
 .species-stats > div > div > div {
   background: var(--guide-soft);
 }
