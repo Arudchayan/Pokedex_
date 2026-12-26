@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { playUISound, toggleAudio, isAudioEnabled } from '../services/soundService';
 import { usePokemon } from '../context/PokemonContext';
 import { usePokemonStore } from '../store/usePokemonStore';
@@ -85,14 +86,14 @@ export const useAppController = () => {
     favoritesRef.current = favorites;
   }, [favorites]);
 
+  useBodyScrollLock(selectedPokemonId !== null);
+
   const handleSelectPokemon = useCallback((id: number) => {
     setSelectedPokemonId(id);
-    document.body.style.overflow = 'hidden';
   }, []);
 
   const handleCloseDetail = useCallback(() => {
     setSelectedPokemonId(null);
-    document.body.style.overflow = '';
   }, []);
 
   const handleNext = useCallback(() => {
