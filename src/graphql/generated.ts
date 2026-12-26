@@ -52556,7 +52556,11 @@ export type GetPokemonMovesQuery = {
       __typename?: 'pokemonmove';
       level: any;
       version_group_id?: number | null;
-      versiongroup?: { __typename?: 'versiongroup'; name: string } | null;
+      versiongroup?: {
+        __typename?: 'versiongroup';
+        name: string;
+        generation_id?: number | null;
+      } | null;
       movelearnmethod?: { __typename?: 'movelearnmethod'; name: string } | null;
       move?: {
         __typename?: 'move';

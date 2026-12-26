@@ -76,8 +76,10 @@ const SavedTeamsModal: React.FC<SavedTeamsModalProps> = memo(
         updatedAt: Date.now(),
       };
 
-      // Dispatch to Zustand store — persisted automatically
-      saveTeamEntry(newTeam);
+      if (!saveTeamEntry(newTeam)) {
+        setError('Could not save the team. Check browser storage and try again.');
+        return;
+      }
       setNewTeamName('');
       setError(null);
     };
@@ -138,7 +140,11 @@ const SavedTeamsModal: React.FC<SavedTeamsModalProps> = memo(
                 Save
               </button>
             </div>
-            {error && <p className="mt-2 text-xs text-red-500">{error}</p>}
+            {error && (
+              <p role="alert" className="mt-2 text-xs text-red-500">
+                {error}
+              </p>
+            )}
             {hasUnavailableMembers && (
               <p className="mt-2 text-xs opacity-60">
                 Some team details are unavailable. Reload Pokémon data before saving this team.

@@ -224,7 +224,7 @@ describe('pokeapiService transformations', () => {
           pokemonmoves: [
             {
               level: 1,
-              versiongroup: { name: 'red-blue' },
+              versiongroup: { name: 'red-blue', generation_id: 1 },
               movelearnmethod: { name: 'level-up' },
               move: {
                 name: 'solar-beam',
@@ -249,6 +249,7 @@ describe('pokeapiService transformations', () => {
       damageClass: 'status',
       priority: 0,
       versionGroup: 'red blue',
+      learnsetGeneration: 1,
     });
   });
 

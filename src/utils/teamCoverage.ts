@@ -20,7 +20,7 @@ export const computeOffensiveCoverage = (
 
   movesByMember.forEach((memberMoves) => {
     memberMoves.forEach((move) => {
-      if (!move || !move.type || move.power === null) return;
+      if (!move?.type || !['physical', 'special'].includes(move.damageClass) || !move.power) return;
       const relations = TYPE_RELATIONS[move.type];
       if (!relations) return;
       Object.entries(relations).forEach(([defType, mult]) => {

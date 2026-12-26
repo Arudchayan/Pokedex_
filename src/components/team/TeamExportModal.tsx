@@ -18,6 +18,7 @@ const TeamExportModal: React.FC<TeamExportModalProps> = ({ isOpen, onClose, team
   const { addToast } = useToast();
   const [activeTab, setActiveTab] = useState<'export' | 'import'>('export');
   const [importText, setImportText] = useState('');
+  const [importError, setImportError] = useState('');
   const [exportText] = useState(exportToShowdown(team));
   const hasUnavailableMembers = team.some((member) => member.detailsUnavailable);
   const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -44,10 +45,10 @@ const TeamExportModal: React.FC<TeamExportModalProps> = ({ isOpen, onClose, team
       return;
     }
 
-    const importedTeam = importFromShowdown(importText, masterPokemonList);
+    const importedTeam = importFromShowdown(importText, masterPokemonList, setImportError);
 
     if (importedTeam.length === 0) {
-      addToast('No valid Pokemon found in the text.', 'error');
+      setImportError((message) => message || 'No valid Pokemon found in the text.');
       return;
     }
 
@@ -115,7 +116,12 @@ const TeamExportModal: React.FC<TeamExportModalProps> = ({ isOpen, onClose, team
           </p>
           <textarea
             value={importText}
-            onChange={(e) => setImportText(e.target.value)}
+            aria-invalid={!!importError}
+            aria-describedby={importError ? 'team-import-error' : undefined}
+            onChange={(e) => {
+              setImportText(e.target.value);
+              setImportError('');
+            }}
             maxLength={MAX_INPUT_LENGTH}
             placeholder={`Pikachu @ Light Ball
 Ability: Static
@@ -124,6 +130,15 @@ EVs: 252 Atk / 252 Spe
 - Quick Attack`}
             className={`w-full h-48 p-3 rounded-lg font-mono text-sm resize-none focus:outline-none focus:ring-2 focus:ring-primary-500 ${theme === 'dark' ? 'bg-black/30 text-slate-300' : 'bg-slate-100 text-slate-800'}`}
           />
+          {importError && (
+            <p
+              id="team-import-error"
+              role="alert"
+              className="text-sm text-red-600 dark:text-red-400"
+            >
+              {importError}
+            </p>
+          )}
           <button
             onClick={handleImport}
             disabled={!importText.trim()}

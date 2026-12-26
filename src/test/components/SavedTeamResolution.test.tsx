@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { renderWithProvider, setPokeapiServiceMock } from '../utils';
 import TeamBuilder from '../../components/team/TeamBuilder';
 import MobileTeamSheet from '../../components/team/MobileTeamSheet';
@@ -233,6 +233,42 @@ describe('saved team resolution', () => {
       expect(achievements.full_squad).toBeTypeOf('number');
     });
   }, 10000);
+
+  it('retains the team name and full library after a quota failure and allows retry', () => {
+    const savedTeams = Array.from({ length: 50 }, (_, i) => ({
+      id: String(i),
+      name: `Saved ${i}`,
+      team: [resolvedPokemon()],
+      updatedAt: i,
+    }));
+    usePokemonStore.setState({ savedTeams });
+    render(
+      <SavedTeamsModal
+        isOpen
+        onClose={noop}
+        currentTeam={[resolvedPokemon()]}
+        onLoadTeam={noop}
+        theme="dark"
+      />
+    );
+    const save = screen.getByRole('button', { name: 'Save' });
+    const input = screen.getByLabelText('New team name');
+    fireEvent.change(input, { target: { value: 'Retry me' } });
+    const before = localStorage.getItem('pokedex-storage');
+    const spy = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('Full', 'QuotaExceededError');
+    });
+    fireEvent.click(save);
+    expect(screen.getByRole('alert')).toHaveTextContent(/could not save/i);
+    expect(input).toHaveValue('Retry me');
+    expect(usePokemonStore.getState().savedTeams).toBe(savedTeams);
+    expect(localStorage.getItem('pokedex-storage')).toBe(before);
+    spy.mockRestore();
+    fireEvent.click(save);
+    expect(input).toHaveValue('');
+    expect(usePokemonStore.getState().savedTeams[0].name).toBe('Retry me');
+    expect(screen.queryByText(/could not save/i)).not.toBeInTheDocument();
+  });
 
   it('blocks saving the current team while member details are unavailable', async () => {
     setPokeapiServiceMock({ fetchAllPokemons: [] });

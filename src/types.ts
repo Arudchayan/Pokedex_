@@ -73,6 +73,7 @@ export interface PokemonMove {
   level: number;
   priority?: number;
   versionGroup?: string;
+  learnsetGeneration?: number;
   isShadow?: boolean;
 }
 
