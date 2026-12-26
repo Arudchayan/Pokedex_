@@ -188,7 +188,14 @@ for (const theme of ['dark', 'light']) {
         .getByRole('cell')
         .last()
     ).toHaveText('3');
-    await expect(team.getByText(/Counts estimate how many selected moves/)).toBeVisible();
+    await expect(team.getByRole('heading', { name: 'Selected move coverage' })).toBeVisible();
+    await expect(
+      team.getByText(
+        'Counts show how many selected moves are super effective against each single type. Teammates without moves are excluded here.',
+        { exact: false }
+      )
+    ).toBeVisible();
+    await expect(grid.getByRole('button', { name: /^Edit moves for /i })).toHaveCount(6);
     await scan(page, 'selected moves and type estimates');
     await team.getByRole('button', { name: 'Hide Details' }).click();
 
