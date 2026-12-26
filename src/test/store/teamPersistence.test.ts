@@ -33,6 +33,22 @@ describe('team link hydration and migration', () => {
     history.replaceState(null, '', '/');
   });
 
+  it('accepts unchanged edits only for a present member with current storage', () => {
+    const tab = store.getState();
+    tab.setTeam(list);
+    expect(tab.updateTeamMember(25, edits)).toBe(true);
+    const saved = store.getState();
+    expect(tab.updateTeamMember(25, edits)).toBe(true);
+    expect(tab.updateTeamMember(4, edits)).toBe(false);
+    expect(store.getState()).toBe(saved);
+    const remote = JSON.stringify({ version: 1, state: { team: [4] } });
+    localStorage.setItem('pokedex-storage', remote);
+    expect(tab.updateTeamMember(25, edits)).toBe(false);
+    expect(useStorageConflict.getState()).toBe(true);
+    expect(localStorage.getItem('pokedex-storage')).toBe(remote);
+    expect(store.getState()).toBe(saved);
+  });
+
   it('does not resurrect a removed shared record even before a storage event', () => {
     store.setState({ team: [25], teamCustomizations: { 25: edits }, favorites: new Set([25]) });
     expect(localStorage.getItem('pokedex-storage')).toBeTruthy();
