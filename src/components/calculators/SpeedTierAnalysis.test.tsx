@@ -44,6 +44,51 @@ describe('SpeedTierAnalysis', () => {
     expect(screen.getByText('Regieleki (Max)')).toBeInTheDocument();
   });
 
+  it.each([
+    ['Choice Scarf', 459],
+    ['choice-scarf', 459],
+    ['Iron Ball', 153],
+    ['iron-ball', 153],
+    ['Macho Brace', 153],
+    ['macho-brace', 153],
+    ['power-anklet', 153],
+    ['Power Anklet', 153],
+    ['power-band', 153],
+    ['power-belt', 153],
+    ['power-bracer', 153],
+    ['power-lens', 153],
+    ['power-weight', 153],
+    ['power-herb', 306],
+  ] as const)(
+    'applies %s to the level 100 stat without editing the stored item',
+    (selectedItem, speed) => {
+      const member = { ...mockTeam[0], selectedItem };
+      render(<SpeedTierAnalysis team={[member]} theme="light" />);
+      expect(screen.getByText(String(speed))).toBeInTheDocument();
+      expect(member.selectedItem).toBe(selectedItem);
+    }
+  );
+
+  it.each([
+    ['choice-scarf', undefined, 306],
+    ['iron-ball', 'Klutz', 306],
+    ['macho-brace', 'Klutz', 153],
+    ['power-weight', 'Klutz', 153],
+    ['choice-scarf', 'Static', 459],
+  ] as const)(
+    'uses the selected or default ability with %s (%s)',
+    (selectedItem, selectedAbility, speed) => {
+      const member = {
+        ...mockTeam[0],
+        abilities: ['klutz', 'static'],
+        selectedItem,
+        selectedAbility,
+      };
+      render(<SpeedTierAnalysis team={[member]} theme="light" />);
+      expect(screen.getByText(String(speed))).toBeInTheDocument();
+    }
+  );
+
   it('does not render if team is empty', () => {
     const { container } = render(<SpeedTierAnalysis team={[]} theme="light" />);
     expect(container).toBeEmptyDOMElement();
