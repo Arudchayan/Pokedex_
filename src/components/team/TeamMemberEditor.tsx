@@ -326,7 +326,7 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
   if (error) {
     return (
       <div className="bg-white p-6 rounded-xl text-center">
-        <p className="text-red-500 font-bold mb-4">{error}</p>
+        <p className="text-red-700 dark:text-red-300 font-bold mb-4">{error}</p>
         <button onClick={onClose} className="px-4 py-2 bg-slate-200 rounded-lg">
           Close
         </button>
@@ -374,7 +374,7 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
         </div>
         <button
           onClick={onClose}
-          className="text-slate-400 hover:text-white"
+          className="rounded-lg p-1 text-[var(--guide-muted)] hover:text-[var(--guide-ink)] hover:bg-[var(--guide-soft)]"
           aria-label="Close editor"
           title="Close"
         >
@@ -400,7 +400,7 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
           aria-controls="panel-main"
           id="tab-main"
           onClick={() => setActiveTab('main')}
-          className={`flex-1 py-3 font-bold text-sm uppercase tracking-wide transition-colors ${activeTab === 'main' ? 'text-primary-500 border-b-2 border-primary-500 bg-primary-500/5' : 'text-slate-500 hover:text-slate-300'}`}
+          className="guide-dialog-tab flex-1 py-3 font-bold text-sm uppercase tracking-wide"
         >
           Moves & Info
         </button>
@@ -410,7 +410,7 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
           aria-controls="panel-stats"
           id="tab-stats"
           onClick={() => setActiveTab('stats')}
-          className={`flex-1 py-3 font-bold text-sm uppercase tracking-wide transition-colors ${activeTab === 'stats' ? 'text-primary-500 border-b-2 border-primary-500 bg-primary-500/5' : 'text-slate-500 hover:text-slate-300'}`}
+          className="guide-dialog-tab flex-1 py-3 font-bold text-sm uppercase tracking-wide"
         >
           Stats & EVs
         </button>
@@ -803,7 +803,7 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
 
                     {/* Total */}
                     <div
-                      className={`text-center font-mono font-bold ${isPlus ? 'text-green-500' : isMinus ? 'text-red-500' : ''}`}
+                      className={`text-center font-mono font-bold ${isPlus ? 'text-green-800 dark:text-green-300' : isMinus ? 'text-red-700 dark:text-red-300' : ''}`}
                       title={`Total ${stat.replace('-', ' ')} (${isPlus ? 'Boosted' : isMinus ? 'Hindered' : 'Neutral'})`}
                       aria-label={`Total ${stat.replace('-', ' ')} (${isPlus ? 'Boosted' : isMinus ? 'Hindered' : 'Neutral'})`}
                     >
@@ -813,7 +813,7 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
                 );
               })}
             </div>
-            <div className="text-xs text-center opacity-50">
+            <div className="text-xs text-center text-[var(--guide-muted)]">
               Values update automatically based on Level, Nature, IVs, and EVs.
             </div>
           </div>
@@ -838,7 +838,7 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
         <button
           onClick={handleSave}
           disabled={saveBlocked}
-          className="px-6 py-2 bg-primary-600 enabled:hover:bg-primary-500 text-white rounded-lg font-bold disabled:opacity-50 disabled:cursor-not-allowed"
+          className="px-6 py-2 bg-teal-700 enabled:hover:bg-teal-800 text-white rounded-lg font-bold disabled:opacity-50 disabled:cursor-not-allowed"
         >
           Save Changes
         </button>

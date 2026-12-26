@@ -44,6 +44,20 @@ body,
   background: var(--guide-paper);
   animation: none;
 }
+.guide-dialog-tab {
+  min-height: 44px;
+  color: var(--guide-muted);
+  border-bottom: 2px solid transparent;
+}
+.guide-dialog-tab:hover {
+  background: var(--guide-soft);
+  color: var(--guide-ink);
+}
+.guide-dialog-tab:is([aria-selected='true'], [aria-pressed='true']) {
+  color: var(--guide-accent);
+  background: var(--guide-active);
+  border-color: currentColor;
+}
 .guide-shell {
   background: var(--guide-paper);
   color: var(--guide-ink);

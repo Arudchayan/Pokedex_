@@ -430,9 +430,7 @@ const MobileTeamSheet: React.FC<MobileTeamSheetProps> = ({
                             }`}
                           >
                             {type}{' '}
-                            <span className={isDark ? 'text-primary-300' : 'text-primary-600'}>
-                              x{typeCounts[type]}
-                            </span>
+                            <span className="text-[var(--guide-accent)]">x{typeCounts[type]}</span>
                           </span>
                         ))}
                       </div>
@@ -481,9 +479,7 @@ const MobileTeamSheet: React.FC<MobileTeamSheetProps> = ({
                     </svg>
                     Open full team builder
                   </button>
-                  <p
-                    className={`mt-2 text-center text-[11px] ${isDark ? 'text-slate-500' : 'text-slate-400'}`}
-                  >
+                  <p className="mt-2 text-center text-xs text-[var(--guide-muted)]">
                     Edit movesets, export, share, and more
                   </p>
                 </div>
