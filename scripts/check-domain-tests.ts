@@ -1,6 +1,5 @@
 /**
- * Lightweight coverage gate: ensure each domain module is exercised by at least one test.
- * Full istanbul/v8 coverage is intentionally not wired (avoids extra CI deps).
+ * Check test references before Vitest measures executed domain code.
  */
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';

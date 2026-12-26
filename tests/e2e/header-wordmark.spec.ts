@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 import { skipWalkthroughOnboarding } from './helpers';
 
 const HEADER_WIDTHS = [768, 900, 950, 1000, 1024] as const;

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { skipWalkthroughOnboarding, dismissWelcomeModal } from './helpers';
 
 test('Detail deep-link opens Pikachu from ?pokemon=25', async ({ page }) => {

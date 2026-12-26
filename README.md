@@ -82,18 +82,22 @@ Test your knowledge with "dle" style challenges:
 
 ### Prerequisites
 
-- Node.js 24+ (specified in `.node-version`)
-- npm 11+
+- Node.js 24.x (specified in `.node-version` and `.nvmrc`)
+- npm 11.x
 
 ### Installation
 
+The app defaults to the public PokéAPI GraphQL endpoint (`https://graphql.pokeapi.co/v1beta2`).
+No `.env` file or API key is required. To override defaults, copy `.env.example` to `.env`
+in the project root and restart Vite. Leave `NODE_ENV` unset so builds use production mode.
+
 ```bash
 # Clone the repository
-git clone https://github.com/yourusername/graphql-pokedex.git
-cd graphql-pokedex
+git clone https://github.com/Arudchayan/Pokedex_.git
+cd Pokedex_
 
 # Install dependencies
-npm install
+npm ci
 
 # Start dev server (http://localhost:3000)
 npm run dev
@@ -114,7 +118,7 @@ npm run preview      # Preview production build
 npm run test         # Run unit tests
 npm run test:watch   # Run tests in watch mode
 npm run typecheck    # TypeScript type checking
-npm run check        # Full validation (types + lint + boundaries + tests + build)
+npm run check        # Types, lint, boundaries, unit tests with domain coverage, build
 npm run codegen      # Generate GraphQL types
 ```
 
