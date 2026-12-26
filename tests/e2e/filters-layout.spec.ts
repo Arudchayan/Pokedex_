@@ -464,6 +464,80 @@ test('filters stay usable beside the results at 1024', async ({ page }, testInfo
   });
 });
 
+for (const width of [320, 390, 1024, 1440]) {
+  test(`pagination modes fit and switch by keyboard at ${width}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    const pokemon = Array.from({ length: 1025 }, (_, i) =>
+      makePokemon(i + 1, `pokemon-${i + 1}`, ['grass'])
+    );
+    await stubCatalogQuery(page, 200, JSON.stringify({ data: { pokemon } }));
+    await page.addInitScript(
+      (ids) => {
+        localStorage.setItem('pokedex_favorites', JSON.stringify(ids));
+      },
+      pokemon.map(({ id }) => id)
+    );
+    await loadHome(page);
+    const toolbar = page.locator('.guide-toolbar');
+    const favorites = toolbar.getByRole('button', { name: /^Favorites 1025 / });
+    const modes = toolbar.getByRole('group', { name: 'Pagination Mode' });
+    const scroll = modes.getByRole('button', { name: 'Scroll', exact: true });
+    const pages = modes.getByRole('button', { name: 'Pages', exact: true });
+    const next = page.getByRole('button', { name: 'Next Page' });
+    await expect(toolbar.getByRole('status')).toContainText('1,025');
+    await expect(scroll).toHaveText('Scroll');
+    await expect(pages).toHaveText('Pages');
+    await expect(scroll).toHaveAttribute('aria-pressed', 'true');
+    await expect(pages).toHaveAttribute('aria-pressed', 'false');
+    await page.evaluate(() => document.fonts.ready);
+
+    async function checkToolbar(mode: string) {
+      await expectNoHorizontalOverflow(page);
+      const controls = toolbar.locator('.guide-summary > *, .guide-views button');
+      const boxes = await controls.evaluateAll((elements) =>
+        elements.map((element) => {
+          const { left, right, top, bottom, height } = element.getBoundingClientRect();
+          return { left, right, top, bottom, height };
+        })
+      );
+      expect(boxes).toHaveLength(7);
+      const [, , favoriteButton] = boxes;
+      for (const [index, box] of boxes.entries()) {
+        expect(box.left).toBeGreaterThanOrEqual(0);
+        expect(box.right).toBeLessThanOrEqual(width);
+        if (index >= 2) {
+          expect(box.height).toBeGreaterThanOrEqual(34);
+          expect(Math.abs(box.top - favoriteButton.top)).toBeLessThanOrEqual(3);
+        }
+        for (const other of boxes.slice(index + 1)) {
+          expect(box.right <= other.left || box.bottom <= other.top).toBe(true);
+        }
+      }
+      await testInfo.attach(`${mode}-${width}`, {
+        body: await toolbar.screenshot(),
+        contentType: 'image/png',
+      });
+    }
+    await checkToolbar('Scroll');
+    await favorites.click();
+    await expect(toolbar.getByRole('heading')).toHaveText('Favorites');
+    await scroll.focus();
+    await page.keyboard.press('Tab');
+    await expect(pages).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(pages).toHaveAttribute('aria-pressed', 'true');
+    await expect(scroll).toHaveAttribute('aria-pressed', 'false');
+    await expect(next).toBeEnabled();
+    await checkToolbar('Pages');
+    await next.click();
+    await expect(page.getByText(/^Page 2 of /)).toBeVisible();
+    await scroll.press('Space');
+    await expect(scroll).toHaveAttribute('aria-pressed', 'true');
+    await expect(pages).toHaveAttribute('aria-pressed', 'false');
+    await expect(next).toHaveCount(0);
+  });
+}
+
 test('desktop layout at 1440 still stacks filters above results', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await mockCatalogQuery(page);
@@ -487,13 +561,7 @@ test('desktop layout at 1440 still stacks filters above results', async ({ page 
     await expect(row).toBeInViewport({ ratio: 1 });
   }
   await page.getByRole('button', { name: 'Show favorites only' }).focus();
-  for (const name of [
-    'Infinite Scroll',
-    'Pagination',
-    'Grid View',
-    'List View',
-    'Number (Pokedex #)',
-  ]) {
+  for (const name of ['Scroll', 'Pages', 'Grid View', 'List View', 'Number (Pokedex #)']) {
     await page.keyboard.press('Tab');
     await expect(page.getByRole('button', { name, exact: true })).toBeFocused();
   }
