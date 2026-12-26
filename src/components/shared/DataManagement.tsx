@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { usePokemon } from '../../context/PokemonContext';
+import { StorageConflictBanner, usePokemon } from '../../context/PokemonContext';
 import {
   usePokemonStore,
   useStorageConflict,
@@ -307,6 +307,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
 
   return (
     <Modal isOpen={true} onClose={onClose} title="Data Management" size="md">
+      <StorageConflictBanner inline localDraft={importData ? 'backup' : undefined} />
       <div className="grid gap-8">
         {/* Share Link */}
         <div
