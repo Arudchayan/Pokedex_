@@ -148,6 +148,43 @@ describe('Team Builder empty-slot picker', () => {
     ).toHaveFocus();
   });
 
+  it('finds printed names beyond the first 60 results', async () => {
+    const user = userEvent.setup({ delay: null });
+    const entries = Array.from({ length: 61 }, (_, index) => ({
+      ...bulbasaur,
+      id: index + 1,
+      name: `entry-${index + 1}`,
+    }));
+    entries.push({ ...bulbasaur, id: 122, name: 'mr-mime' });
+    render(<DesktopHarness availablePokemon={entries} />);
+
+    const { picker } = await openDesktopPicker(user);
+    expect(within(picker).getAllByRole('option')).toHaveLength(60);
+    await user.type(within(picker).getByRole('combobox'), 'Mr. Mime');
+    expect(within(picker).getByRole('option')).toHaveTextContent('mr-mime');
+  });
+
+  it('matches padded numbers exactly and excludes current team members', async () => {
+    const user = userEvent.setup({ delay: null });
+    const pikachu = { ...bulbasaur, id: 25, name: 'pikachu' };
+    const electabuzz = { ...bulbasaur, id: 125, name: 'electabuzz' };
+    render(
+      <DesktopHarness
+        initialTeam={[bulbasaur]}
+        availablePokemon={[bulbasaur, electabuzz, pikachu]}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: /Add a Pokémon to slot 2 of 6/i }));
+    const picker = within(await screen.findByRole('dialog', { name: /Add a Pokémon to slot 2/i }));
+    const input = picker.getByRole('combobox');
+    await user.type(input, '#0001');
+    expect(picker.queryByRole('option')).not.toBeInTheDocument();
+    await user.clear(input);
+    await user.type(input, '#0025');
+    expect(picker.getByRole('option')).toHaveTextContent('pikachu');
+  });
+
   it('closes only the picker on Escape and returns focus to the originating slot', async () => {
     const user = userEvent.setup({ delay: null });
     render(<DesktopHarness />);
