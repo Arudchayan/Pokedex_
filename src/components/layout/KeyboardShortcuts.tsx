@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
+import { useShortcutStore } from '../../store/useShortcutStore';
 import { usePokemon } from '../../context/PokemonContext';
 import { usePokemonStore } from '../../store/usePokemonStore';
 import Modal from '../base/Modal';
@@ -20,13 +21,14 @@ const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
   appModalOpen,
 }) => {
   const { theme } = usePokemon();
-  const [showHelp, setShowHelp] = useState(false);
+  const { enabled, setEnabled, saveFailed, showHelp, openHelp, closeHelp } = useShortcutStore();
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.repeat || e.isComposing || e.altKey) return;
       const paletteKey = e.ctrlKey !== e.metaKey && !e.shiftKey && e.key.toLowerCase() === 'k';
-      if (!paletteKey && (e.ctrlKey || e.metaKey || (e.key !== '?' && !e.shiftKey))) return;
+      if (!paletteKey && (!enabled || e.ctrlKey || e.metaKey || (e.key !== '?' && !e.shiftKey)))
+        return;
 
       // Account for lazy app modals before mount and locally managed dialogs.
       if (
@@ -54,7 +56,7 @@ const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
         onTogglePalette();
       } else if (e.key === '?' || (e.shiftKey && e.key === '/')) {
         e.preventDefault();
-        setShowHelp(true);
+        openHelp();
       } else if (e.shiftKey) {
         if (e.key.toLowerCase() === 't') {
           e.preventDefault();
@@ -71,25 +73,42 @@ const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onRandom, isPaletteOpen, onTogglePalette, appModalOpen]);
+  }, [onRandom, isPaletteOpen, onTogglePalette, appModalOpen, enabled, openHelp]);
 
   if (!showHelp) return null;
 
   return (
-    <Modal
-      isOpen={showHelp}
-      onClose={() => setShowHelp(false)}
-      title="Keyboard Shortcuts"
-      size="md"
-    >
+    <Modal isOpen={showHelp} onClose={closeHelp} title="Keyboard Shortcuts" size="md">
       <div className="space-y-3 text-slate-800 dark:text-white">
-        <ShortcutRow shortcut="Ctrl + K" description="Open Command Palette" theme={theme} />
-        <ShortcutRow shortcut="Shift + T" description="Toggle Dark/Light Theme" theme={theme} />
-        <ShortcutRow shortcut="Shift + S" description="Toggle Shiny Mode" theme={theme} />
-        <ShortcutRow shortcut="Shift + R" description="Open Random Pokemon" theme={theme} />
-        <ShortcutRow shortcut="/" description="Focus Search Bar" theme={theme} />
+        <label className="flex items-center gap-3 py-2 font-semibold cursor-pointer">
+          <input
+            type="checkbox"
+            role="switch"
+            className="h-5 w-5"
+            checked={enabled}
+            onChange={(event) => setEnabled(event.target.checked)}
+            aria-describedby="shortcut-description"
+          />
+          Global character shortcuts
+        </label>
+        <p id="shortcut-description" className="text-sm">
+          Controls /, ?, Shift + T, Shift + S and Shift + R. Ctrl/Cmd + K and Esc always work.
+          Reopen Keyboard Shortcuts from Settings &amp; help in the tools menu.
+        </p>
+        {saveFailed && (
+          <p role="status">Couldn’t save this setting. It applies until you reload.</p>
+        )}
+        <ShortcutRow shortcut="Ctrl/Cmd + K" description="Open Command Palette" theme={theme} />
         <ShortcutRow shortcut="Esc" description="Close Modals / Clear Selection" theme={theme} />
-        <ShortcutRow shortcut="?" description="Show this Help Modal" theme={theme} />
+        {enabled && (
+          <>
+            <ShortcutRow shortcut="Shift + T" description="Toggle Dark/Light Theme" theme={theme} />
+            <ShortcutRow shortcut="Shift + S" description="Toggle Shiny Mode" theme={theme} />
+            <ShortcutRow shortcut="Shift + R" description="Open Random Pokemon" theme={theme} />
+            <ShortcutRow shortcut="/" description="Focus Search Bar" theme={theme} />
+            <ShortcutRow shortcut="?" description="Show this Help Modal" theme={theme} />
+          </>
+        )}
       </div>
 
       <div

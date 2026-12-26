@@ -26,6 +26,8 @@ it('opens named help with Shift+/, traps Tab and restores focus on Escape', asyn
   const close = screen.getByRole('button', { name: 'Close' });
   expect(close).toHaveFocus();
   await user.tab();
+  expect(screen.getByRole('switch', { name: 'Global character shortcuts' })).toHaveFocus();
+  await user.tab();
   expect(close).toHaveFocus();
   fireEvent.keyDown(close, { key: 'R', shiftKey: true });
   expect(random).not.toHaveBeenCalled();

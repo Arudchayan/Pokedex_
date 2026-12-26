@@ -1,6 +1,7 @@
 import React, { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import SearchBar from './SearchBar';
+import { useShortcutStore } from '../../store/useShortcutStore';
 import ScrollToTop from './ScrollToTop';
 import ThemeSelector from './ThemeSelector';
 import MobileDrawer from './MobileDrawer';
@@ -37,6 +38,7 @@ const AppHeader: React.FC<AppHeaderProps> = memo(({ onRandomPokemon, teamAnchorR
   // UI state from stores / context
   const { theme, isCyberpunk, isShiny } = usePokemonUI();
   const searchTerm = usePokemonStore((s) => s.searchTerm);
+  const shortcutsEnabled = useShortcutStore((s) => s.enabled);
   const comparisonListLength = usePokemonStore((s) => s.comparisonList.length);
   const { handleSearchChange } = useFilterController();
   const { unlockAchievement } = useAchievements();
@@ -195,6 +197,11 @@ const AppHeader: React.FC<AppHeaderProps> = memo(({ onRandomPokemon, teamAnchorR
   });
   const menuItemClassName = `directory-item ${getFocusRingClassName({ theme })}`;
   const groups = toolGroups({
+    keyboard: () => {
+      // The menu item unmounts. Give the dialog a stable focus return target.
+      menuButtonRef.current?.focus({ preventScroll: true });
+      useShortcutStore.getState().openHelp();
+    },
     move: openMoveDex,
     ability: openAbilityDex,
     item: openItemDex,
@@ -254,7 +261,7 @@ const AppHeader: React.FC<AppHeaderProps> = memo(({ onRandomPokemon, teamAnchorR
             type="button"
             onClick={onRandomPokemon}
             className={`guide-random ${headerFocusRingClassName}`}
-            title="Random Pokemon (Shift + R)"
+            title={shortcutsEnabled ? 'Random Pokemon (Shift + R)' : 'Random Pokemon'}
             aria-label="Random Pokemon"
           >
             <svg
@@ -394,7 +401,7 @@ const AppHeader: React.FC<AppHeaderProps> = memo(({ onRandomPokemon, teamAnchorR
                     ? 'bg-slate-800 border-slate-700 text-slate-400 hover:text-pink-300'
                     : 'bg-slate-200 border-slate-300 text-slate-500 hover:text-pink-500'
               }`}
-              title={isShiny ? 'Disable Shiny Mode (Shift+S)' : 'Enable Shiny Mode (Shift+S)'}
+              title={`${isShiny ? 'Disable' : 'Enable'} Shiny Mode${shortcutsEnabled ? ' (Shift+S)' : ''}`}
               aria-label={isShiny ? 'Disable Shiny Mode' : 'Enable Shiny Mode'}
               aria-pressed={isShiny}
               data-tour="command-palette-trigger"

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
+import { useShortcutStore } from '../../store/useShortcutStore';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { useShallow } from 'zustand/react/shallow';
 import { usePokemonUI } from '../../context/PokemonContext';
@@ -131,6 +132,7 @@ const MobileDrawer: React.FC<MobileDrawerProps> = ({ isOpen, onClose, onRandomPo
   const sections = toolGroups(
     {
       move: openMoveDex,
+      keyboard: useShortcutStore.getState().openHelp,
       ability: openAbilityDex,
       item: openItemDex,
       nature: openNatureChart,
