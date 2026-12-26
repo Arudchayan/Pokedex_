@@ -74,26 +74,18 @@ export function reducePokemonStorePersistence(
     }
 
     case 'SAVE_TEAM_ENTRY': {
+      if (state.savedTeams.length >= UI_CONSTANTS.MAX_SAVED_TEAMS) return state;
       // Never persist presentation placeholders as saved-team members.
       if (action.payload.team.some((member) => member.detailsUnavailable)) return state;
-      const newTeams = [action.payload, ...state.savedTeams];
-      // SECURITY: Enforce limit to prevent DoS
-      if (newTeams.length > UI_CONSTANTS.MAX_SAVED_TEAMS) {
-        return { savedTeams: newTeams.slice(0, UI_CONSTANTS.MAX_SAVED_TEAMS) };
-      }
-      return { savedTeams: newTeams };
+      return { savedTeams: [action.payload, ...state.savedTeams] };
     }
 
     case 'DELETE_SAVED_TEAM':
       return { savedTeams: state.savedTeams.filter((t) => t.id !== action.payload) };
 
     case 'SET_SAVED_TEAMS': {
-      let teams = action.payload;
-      // SECURITY: Enforce limit to prevent DoS
-      if (teams.length > UI_CONSTANTS.MAX_SAVED_TEAMS) {
-        teams = teams.slice(0, UI_CONSTANTS.MAX_SAVED_TEAMS);
-      }
-      return { savedTeams: teams };
+      if (action.payload.length > UI_CONSTANTS.MAX_SAVED_TEAMS) return state;
+      return { savedTeams: action.payload };
     }
 
     default:

@@ -18,6 +18,8 @@ import { importFromShowdown } from '../../utils/teamExport';
 import { MAX_INPUT_LENGTH } from '../../utils/securityUtils';
 import { teamShareUrl } from '../../utils/urlCompression';
 import Modal from '../base/Modal';
+import { SAVED_TEAMS_FULL_MESSAGE, UI_CONSTANTS } from '../../constants';
+import { useShowdownDraft } from '../../store/teamDrafts';
 
 interface DataManagementProps {
   onClose: () => void;
@@ -34,12 +36,13 @@ const formatCount = (count: number, singular: string): string =>
   `${count} ${singular}${count === 1 ? '' : 's'}`;
 
 const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
+  const full = usePokemonStore((s) => s.savedTeams.length >= UI_CONSTANTS.MAX_SAVED_TEAMS);
   const { theme, teamPokemon: team, favorites, masterPokemonList } = usePokemon();
   const { addToast } = useToast();
   const { unlockAchievement } = useAchievements();
   const [importData, setImportData] = useState('');
   const [shareLink, setShareLink] = useState('');
-  const [isImportingShowdown, setIsImportingShowdown] = useState(false);
+  const { isImportingShowdown, showdownImportText, importTeamName } = useShowdownDraft();
   const [parsedBackup, setParsedBackup] = useState<PersistenceRestorePayload | null>(null);
   const [backupError, setBackupError] = useState<string | null>(null);
   const [isConfirmingRestore, setIsConfirmingRestore] = useState(false);
@@ -56,10 +59,6 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
   const confirmWasOpenRef = useRef(false);
   const restoreFocusAfterConfirmRef = useRef(false);
   const successRef = useRef<HTMLParagraphElement>(null);
-
-  // Showdown Import State
-  const [showdownImportText, setShowdownImportText] = useState('');
-  const [importTeamName, setImportTeamName] = useState('Imported Team');
 
   const showdownPreview = useMemo(() => {
     if (!showdownImportText.trim()) {
@@ -253,7 +252,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
   };
 
   const handleShowdownImport = async () => {
-    if (isImportingShowdown) return;
+    if (isImportingShowdown || full) return;
 
     if (showdownImportText.length > MAX_INPUT_LENGTH) {
       addToast('Input data too large.', 'error');
@@ -265,7 +264,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
       return;
     }
 
-    setIsImportingShowdown(true);
+    useShowdownDraft.setState({ isImportingShowdown: true });
 
     try {
       const importedTeam = showdownPreview.team;
@@ -281,6 +280,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
 
       // Save into Zustand-persisted savedTeams (single source of truth)
       if (!(await usePokemonStore.getState().saveTeamEntry(newSavedTeam))) {
+        if (usePokemonStore.getState().savedTeams.length >= UI_CONSTANTS.MAX_SAVED_TEAMS) return;
         addToast(
           useStorageConflict.getState()
             ? STORAGE_CONFLICT_MESSAGE
@@ -290,15 +290,14 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
         return;
       }
 
+      useShowdownDraft.setState(useShowdownDraft.getInitialState());
       unlockAchievement('data_hoarder');
       addToast(`Successfully saved "${newSavedTeam.name}" to My Teams!`, 'success');
-      setShowdownImportText('');
-      setImportTeamName('Imported Team');
     } catch (e) {
       console.error(e);
       addToast('Failed to import team.', 'error');
     } finally {
-      setIsImportingShowdown(false);
+      useShowdownDraft.setState({ isImportingShowdown: false });
     }
   };
 
@@ -518,7 +517,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
                 type="text"
                 value={importTeamName}
                 disabled={isImportingShowdown}
-                onChange={(e) => setImportTeamName(e.target.value)}
+                onChange={(e) => useShowdownDraft.setState({ importTeamName: e.target.value })}
                 maxLength={50}
                 className={`w-full p-2 rounded-lg border ${theme === 'dark' ? 'bg-black/30 border-white/20 text-white' : 'bg-white border-slate-300'}`}
                 placeholder="My Awesome Team"
@@ -535,7 +534,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
                 disabled={isImportingShowdown}
                 onChange={(e) => {
                   if (e.target.value.length <= MAX_INPUT_LENGTH) {
-                    setShowdownImportText(e.target.value);
+                    useShowdownDraft.setState({ showdownImportText: e.target.value });
                   }
                 }}
                 maxLength={MAX_INPUT_LENGTH}
@@ -564,9 +563,15 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
               )}
             </div>
 
+            {full && (
+              <p id="showdown-limit" role="status" className="text-sm">
+                {SAVED_TEAMS_FULL_MESSAGE}
+              </p>
+            )}
             <button
               onClick={handleShowdownImport}
-              disabled={showdownPreview.status !== 'valid' || isImportingShowdown}
+              aria-describedby={full ? 'showdown-limit' : undefined}
+              disabled={full || showdownPreview.status !== 'valid' || isImportingShowdown}
               className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isImportingShowdown ? 'Saving...' : 'Save to My Teams'}

@@ -1,13 +1,14 @@
 import React, { useState, useEffect, memo, useRef } from 'react';
 import { TeamMember } from '../../types';
 import { sanitizeString } from '../../utils/securityUtils';
-import { TIMEOUT_DELAYS } from '../../constants';
+import { SAVED_TEAMS_FULL_MESSAGE, TIMEOUT_DELAYS, UI_CONSTANTS } from '../../constants';
 import {
   usePokemonStore,
   useStorageConflict,
   STORAGE_CONFLICT_MESSAGE,
 } from '../../store/usePokemonStore';
 import type { SavedTeamEntry } from '../../store/pokemonStoreTypes';
+import { useSavedTeamDraft } from '../../store/teamDrafts';
 import Modal from '../base/Modal';
 
 const MAX_TEAM_NAME_LENGTH = 30;
@@ -24,11 +25,11 @@ const SavedTeamsModal: React.FC<SavedTeamsModalProps> = memo(
   ({ isOpen, onClose, currentTeam, onLoadTeam, theme }) => {
     // Read from Zustand store — single source of truth
     const savedTeams = usePokemonStore((s) => s.savedTeams);
+    const full = savedTeams.length >= UI_CONSTANTS.MAX_SAVED_TEAMS;
     const saveTeamEntry = usePokemonStore((s) => s.saveTeamEntry);
     const deleteSavedTeam = usePokemonStore((s) => s.deleteSavedTeam);
 
-    const [newTeamName, setNewTeamName] = useState('');
-    const [saving, setSaving] = useState(false);
+    const { newTeamName, saving } = useSavedTeamDraft();
     const [error, setError] = useState<string | null>(null);
     const [deleteConfirmationId, setDeleteConfirmationId] = useState<string | null>(null);
     const deleteConfirmTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -36,7 +37,6 @@ const SavedTeamsModal: React.FC<SavedTeamsModalProps> = memo(
 
     useEffect(() => {
       if (isOpen) {
-        setNewTeamName('');
         setError(null);
         setDeleteConfirmationId(null);
       }
@@ -49,7 +49,7 @@ const SavedTeamsModal: React.FC<SavedTeamsModalProps> = memo(
     }, []);
 
     const handleSaveCurrentTeam = async () => {
-      if (saving) return;
+      if (saving || full) return;
       if (!crypto.randomUUID) {
         setError('Use HTTPS in a browser with Web Locks to save teams.');
         return;
@@ -86,10 +86,11 @@ const SavedTeamsModal: React.FC<SavedTeamsModalProps> = memo(
         updatedAt: Date.now(),
       };
 
-      setSaving(true);
+      useSavedTeamDraft.setState({ saving: true });
       const saved = await saveTeamEntry(newTeam);
-      setSaving(false);
+      useSavedTeamDraft.setState(saved ? useSavedTeamDraft.getInitialState() : { saving: false });
       if (!saved) {
+        if (usePokemonStore.getState().savedTeams.length >= UI_CONSTANTS.MAX_SAVED_TEAMS) return;
         setError(
           useStorageConflict.getState()
             ? STORAGE_CONFLICT_MESSAGE
@@ -97,7 +98,6 @@ const SavedTeamsModal: React.FC<SavedTeamsModalProps> = memo(
         );
         return;
       }
-      setNewTeamName('');
       setError(null);
     };
 
@@ -142,7 +142,7 @@ const SavedTeamsModal: React.FC<SavedTeamsModalProps> = memo(
                 type="text"
                 value={newTeamName}
                 disabled={saving}
-                onChange={(e) => setNewTeamName(e.target.value)}
+                onChange={(e) => useSavedTeamDraft.setState({ newTeamName: e.target.value })}
                 placeholder="e.g., Rain Dance Team"
                 maxLength={MAX_TEAM_NAME_LENGTH}
                 aria-label="New team name"
@@ -156,11 +156,17 @@ const SavedTeamsModal: React.FC<SavedTeamsModalProps> = memo(
               <button
                 onClick={handleSaveCurrentTeam}
                 className="rounded-lg bg-primary-500 px-4 py-2 text-sm font-bold text-white transition hover:bg-primary-600 disabled:opacity-50 disabled:cursor-not-allowed"
-                disabled={saving || currentTeam.length === 0 || hasUnavailableMembers}
+                disabled={full || saving || currentTeam.length === 0 || hasUnavailableMembers}
+                aria-describedby={full ? 'saved-teams-limit' : undefined}
               >
                 Save
               </button>
             </div>
+            {full && (
+              <p id="saved-teams-limit" role="status" className="mt-2 text-sm">
+                {SAVED_TEAMS_FULL_MESSAGE}
+              </p>
+            )}
             {error && (
               <p role="alert" className="mt-2 text-xs text-red-500">
                 {error}

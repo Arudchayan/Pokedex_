@@ -306,6 +306,84 @@ describe('team link hydration and migration', () => {
     expect(localStorage.getItem('pokedex_favorites')).toBeNull();
   });
 
+  it.each([50, 51])(
+    'preserves all %i hydrated teams and draft without any writes',
+    async (length) => {
+      const savedTeams = Array.from({ length }, (_, i) => ({
+        id: String(i),
+        name: `Team ${i}`,
+        updatedAt: i,
+        team: [{ ...list[0], ...edits }],
+      }));
+      const raw = JSON.stringify({ version: 1, state: { team: [25], savedTeams } });
+      localStorage.setItem('pokedex-storage', raw);
+      await store.persist.rehydrate();
+      const tab = store.getState();
+      expect(tab.savedTeams).toMatchObject(savedTeams);
+      const write = vi.spyOn(localStorage, 'setItem');
+      const extra = { ...savedTeams[0], id: 'new' };
+      expect(await tab.saveTeamEntry(extra)).toBe(false);
+      const oversized = [extra, ...savedTeams];
+      tab.setSavedTeams(oversized);
+      expect(
+        await tab.restoreBackup({
+          team: [],
+          favorites: [],
+          savedTeams: oversized,
+          theme: 'light',
+          timestamp: '',
+        })
+      ).toBe(false);
+      expect(store.getState()).toBe(tab);
+      expect(tab.team).toEqual([25]);
+      expect(tab.savedTeams).toMatchObject(savedTeams);
+      expect(write).not.toHaveBeenCalled();
+      expect(localStorage.getItem('pokedex-storage')).toBe(raw);
+    }
+  );
+
+  it('commits only the first lock holder competing for the last slot', async () => {
+    const savedTeams = Array.from({ length: 49 }, (_, i) => ({
+      id: String(i),
+      name: `Team ${i}`,
+      updatedAt: i,
+      team: list,
+    }));
+    const tab = store.getState();
+    expect(
+      await tab.restoreBackup({
+        team: list,
+        favorites: [],
+        savedTeams,
+        theme: 'dark',
+        timestamp: '',
+      })
+    ).toBe(true);
+    const queue: (() => void)[] = [];
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: (_key: string, commit: () => boolean) =>
+          new Promise<boolean>((resolve) => queue.push(() => resolve(commit()))),
+      },
+    });
+    const write = vi.spyOn(localStorage, 'setItem');
+    const winner = { ...savedTeams[0], id: 'winner' };
+    const first = tab.saveTeamEntry(winner);
+    const second = tab.saveTeamEntry({ ...winner, id: 'loser' });
+    expect(write).not.toHaveBeenCalled();
+    queue.shift()!();
+    expect(write.mock.calls.filter(([key]) => key === 'pokedex-storage')).toHaveLength(1);
+    write.mockClear();
+    queue.shift()!();
+    expect(await Promise.all([first, second])).toEqual([true, false]);
+    expect(write).not.toHaveBeenCalled();
+    expect(store.getState().savedTeams).toEqual([winner, ...savedTeams]);
+    expect(JSON.parse(localStorage.getItem('pokedex-storage')!).state.savedTeams).toEqual([
+      winner,
+      ...savedTeams,
+    ]);
+  });
+
   it('preserves newer synchronous edits across queued saves, restores and implicit writes', async () => {
     const queue: (() => void)[] = [];
     vi.stubGlobal('navigator', {

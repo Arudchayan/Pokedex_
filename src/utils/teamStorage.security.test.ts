@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { getSavedTeam, getSavedTeamList } from './teamStorage';
+import { getSavedTeam, getSavedTeamList, saveTeamList } from './teamStorage';
 import { UI_CONSTANTS } from '../constants';
 
 // Mock localStorage
@@ -31,6 +31,18 @@ describe('teamStorage Security', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('refuses oversized legacy writes without replacing the full list', () => {
+    const teams = Array.from({ length: 50 }, (_, i) => ({
+      id: String(i),
+      name: `Team ${i}`,
+      updatedAt: i,
+      team: [],
+    }));
+    saveTeamList(teams);
+    saveTeamList([{ ...teams[0], id: 'extra' }, ...teams]);
+    expect(localStorage.getItem('pokedex_saved_teams')).toBe(JSON.stringify(teams));
   });
 
   it('should sanitize XSS vectors in team member name', () => {
