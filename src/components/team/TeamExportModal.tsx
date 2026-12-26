@@ -115,15 +115,21 @@ const TeamExportModal: React.FC<TeamExportModalProps> = ({ isOpen, onClose, team
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Export Team" size="md">
-      <div className="flex gap-2 mb-4 border-b border-slate-700">
+      <div
+        className="flex gap-2 mb-4 border-b border-[var(--guide-line)]"
+        role="group"
+        aria-label="Team transfer"
+      >
         <button
-          className={`pb-2 px-4 font-medium transition-colors ${activeTab === 'export' ? 'text-primary-400 border-b-2 border-primary-400' : 'text-slate-500 hover:text-slate-300'}`}
+          className="guide-dialog-tab py-2 px-4 font-medium"
+          aria-pressed={activeTab === 'export'}
           onClick={() => setActiveTab('export')}
         >
           Export
         </button>
         <button
-          className={`pb-2 px-4 font-medium transition-colors ${activeTab === 'import' ? 'text-primary-400 border-b-2 border-primary-400' : 'text-slate-500 hover:text-slate-300'}`}
+          className="guide-dialog-tab py-2 px-4 font-medium"
+          aria-pressed={activeTab === 'import'}
           onClick={() => setActiveTab('import')}
         >
           Import
@@ -132,11 +138,11 @@ const TeamExportModal: React.FC<TeamExportModalProps> = ({ isOpen, onClose, team
 
       {activeTab === 'export' ? (
         <div className="space-y-4">
-          <p id="export-modal-desc" className="text-sm text-slate-400">
+          <p id="export-modal-desc" className="text-sm text-[var(--guide-muted)]">
             Copy this text to share your team or use it in Pokemon Showdown.
           </p>
           {hasUnavailableMembers && (
-            <p className="rounded-lg border border-amber-400/30 bg-amber-400/10 p-3 text-xs text-amber-200">
+            <p className="rounded-lg border border-amber-400/30 bg-amber-400/10 p-3 text-xs text-amber-900 dark:text-amber-200">
               Some team details are unavailable. Those members are marked as &ldquo;details
               unavailable&rdquo; and will not import as a species.
             </p>
@@ -149,14 +155,14 @@ const TeamExportModal: React.FC<TeamExportModalProps> = ({ isOpen, onClose, team
           />
           <button
             onClick={handleCopy}
-            className="w-full py-2 bg-primary-600 hover:bg-primary-500 text-white rounded-lg font-bold transition-colors"
+            className="w-full py-2 bg-teal-700 hover:bg-teal-800 text-white rounded-lg font-bold transition-colors"
           >
             Copy to Clipboard
           </button>
         </div>
       ) : (
         <div className="space-y-4">
-          <p id="export-modal-desc" className="text-sm text-slate-400">
+          <p id="export-modal-desc" className="text-sm text-[var(--guide-muted)]">
             Paste a Showdown team with a blank line between Pokemon. Nicknames and gender markers
             are not saved.
           </p>
@@ -189,7 +195,7 @@ EVs: 252 Atk / 252 Spe
           <button
             onClick={handleImport}
             disabled={!importText.trim()}
-            className="w-full py-2 bg-green-600 hover:bg-green-500 disabled:bg-slate-700 disabled:text-slate-500 text-white rounded-lg font-bold transition-colors"
+            className="w-full py-2 bg-teal-700 hover:bg-teal-800 disabled:bg-slate-700 disabled:text-slate-300 text-white rounded-lg font-bold transition-colors"
           >
             Import Team
           </button>

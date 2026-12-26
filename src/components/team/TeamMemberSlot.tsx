@@ -44,7 +44,7 @@ const TeamMemberSlot: React.FC<TeamMemberSlotProps> = ({
       <button
         type="button"
         {...dragHandleProps}
-        className={`p-1.5 rounded cursor-grab active:cursor-grabbing focus:outline-none focus:ring-2 focus:ring-primary-500 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200`}
+        className="p-2 rounded cursor-grab active:cursor-grabbing focus:outline-none focus:ring-2 focus:ring-primary-500 text-[var(--guide-muted)] hover:text-[var(--guide-ink)]"
         title="Drag to reorder"
         aria-label={`Reorder ${member.name}. Position ${index + 1}.`}
       >
@@ -53,7 +53,7 @@ const TeamMemberSlot: React.FC<TeamMemberSlotProps> = ({
         </svg>
       </button>
 
-      <div className="order-last flex shrink-0 [&>button]:p-2">
+      <div className="order-last flex shrink-0 [&>button]:p-2.5">
         {!isUnavailable && (
           <button
             type="button"
@@ -61,7 +61,7 @@ const TeamMemberSlot: React.FC<TeamMemberSlotProps> = ({
             className={`p-1 rounded-md transition focus:outline-none focus:ring-2 focus:ring-primary-500 ${
               theme === 'dark'
                 ? 'text-slate-400 hover:text-primary-300 hover:bg-white/10'
-                : 'text-slate-400 hover:text-primary-600 hover:bg-slate-200'
+                : 'text-slate-600 hover:text-teal-900 hover:bg-slate-200'
             }`}
             title="Edit Moves & Stats"
             aria-label={`Edit ${member.name}`}
@@ -82,7 +82,7 @@ const TeamMemberSlot: React.FC<TeamMemberSlotProps> = ({
           className={`p-1 rounded-md transition focus:outline-none focus:ring-2 focus:ring-red-500 ${
             theme === 'dark'
               ? 'text-slate-400 hover:text-red-400 hover:bg-white/10'
-              : 'text-slate-400 hover:text-red-600 hover:bg-slate-200'
+              : 'text-slate-600 hover:text-red-800 hover:bg-slate-200'
           }`}
           title="Remove from Team"
           aria-label={`Remove ${member.name} from team`}

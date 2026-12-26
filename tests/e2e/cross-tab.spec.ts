@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import { skipWalkthroughOnboarding } from './helpers';
 
 const member = (id: number, name: string, selectedItem: string) => ({

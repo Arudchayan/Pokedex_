@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 import { skipWalkthroughOnboarding, dismissWelcomeModal } from './helpers';
 
 const DRAWER_ROOT = '[data-testid="mobile-drawer-root"]';
