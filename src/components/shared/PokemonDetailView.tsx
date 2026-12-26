@@ -60,6 +60,10 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
 }) => {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    if (panelRef.current) panelRef.current.scrollTop = 0;
+  }, [pokemonId]);
   const previousFocusRef = useRef<Element | null>(null);
   const { theme, isShiny: globalShiny } = usePokemon();
   const [selectedForm, setSelectedForm] = useState<PokemonForm | null>(null);
@@ -320,6 +324,7 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
         : { 'aria-label': 'Pokemon details' })}
     >
       <div
+        ref={panelRef}
         className={`w-full max-w-4xl overflow-y-auto relative shadow-2xl border rounded-t-[14px] sm:rounded-[14px] max-h-[95dvh] sm:max-h-[90dvh] ${
           theme === 'dark'
             ? 'bg-[#24292c] text-slate-100 border-white/20'

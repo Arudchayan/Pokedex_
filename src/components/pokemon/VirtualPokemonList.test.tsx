@@ -14,7 +14,7 @@ const pokemonList = ['bulbasaur', 'ivysaur', 'venusaur'].map((name, i) => ({
   ),
 }));
 
-function setup(viewMode: 'grid' | 'list', isPaginationEnabled = true) {
+function setup(viewMode: 'grid' | 'list', isPaginationEnabled = true, entries = pokemonList) {
   const actions = {
     onSelect: vi.fn(),
     onToggleFavorite: vi.fn(),
@@ -26,7 +26,7 @@ function setup(viewMode: 'grid' | 'list', isPaginationEnabled = true) {
     <VirtualPokemonList
       {...actions}
       viewMode={viewMode}
-      pokemonList={pokemonList}
+      pokemonList={entries}
       teamIds={new Set()}
       teamIsFull={false}
       favorites={new Set()}
@@ -74,6 +74,73 @@ it.each(['grid', 'list'] as const)(
     if (mode === 'list') expect(screen.getAllByRole('definition')).toHaveLength(18);
   }
 );
+
+it.each([
+  ['grid', true, 2, 2],
+  ['grid', false, 2, 2],
+  ['list', true, 3, 1],
+  ['list', false, 3, 1],
+] as const)('exposes rows and cells in %s with pagination=%s', (mode, paginated, rows, columns) => {
+  setup(mode, paginated);
+  const grid = screen.getByRole('grid');
+  expect(grid).toHaveAttribute('aria-rowcount', String(rows));
+  expect(grid).toHaveAttribute('aria-colcount', String(columns));
+  expect(screen.getAllByRole('row')).toHaveLength(rows);
+  const cells = screen.getAllByRole('gridcell');
+  expect(cells).toHaveLength(pokemonList.length);
+  cells.forEach((cell, index) => {
+    expect(cell.parentElement).toHaveAttribute('role', 'row');
+    expect(cell.parentElement).toHaveAttribute(
+      'aria-rowindex',
+      String(Math.floor(index / columns) + 1)
+    );
+    expect(cell.parentElement?.parentElement).toBe(grid);
+  });
+  expect(grid.querySelector('div[aria-label]:not([role])')).toBeNull();
+});
+
+it('defers End and Home focus until the destination row mounts', () => {
+  const entries = Array.from({ length: 400 }, (_, i) => ({
+    ...pokemonList[0],
+    id: i + 1,
+    name: `species-${i + 1}`,
+  }));
+  const rowHeight = 274;
+  const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(rowHeight);
+  const scrollHeight = vi
+    .spyOn(document.documentElement, 'scrollHeight', 'get')
+    .mockReturnValue((rowHeight * entries.length) / 2);
+  // JSDOM has no layout or scrolling. Deliver each requested scroll separately.
+  const scrollTo = vi.fn<(options: ScrollToOptions) => void>();
+  vi.stubGlobal('scrollTo', scrollTo);
+  const deliverScroll = () => {
+    const [options] = scrollTo.mock.calls.at(-1)!;
+    vi.stubGlobal('scrollY', options.top);
+    fireEvent.scroll(window);
+  };
+  try {
+    setup('grid', false, entries);
+    const grid = screen.getByRole('grid');
+    const first = 'View details for species-1';
+    const last = 'View details for species-400';
+    screen.getByLabelText(first).focus();
+    for (const [key, from, to] of [
+      ['End', first, last],
+      ['Home', last, first],
+    ]) {
+      expect(screen.queryByLabelText(to)).toBeNull();
+      fireEvent.keyDown(screen.getByLabelText(from), { key });
+      expect(grid).toHaveFocus();
+      deliverScroll();
+      expect(screen.getByLabelText(to)).toHaveFocus();
+      expect(screen.queryByLabelText(from)).toBeNull();
+    }
+  } finally {
+    height.mockRestore();
+    scrollHeight.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
 
 it('leaves focus on a virtualized action after the old refocus delay', () => {
   vi.useFakeTimers();
