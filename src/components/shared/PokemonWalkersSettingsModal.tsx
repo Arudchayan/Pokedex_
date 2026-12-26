@@ -56,24 +56,24 @@ const PokemonWalkersSettingsModal: React.FC<PokemonWalkersSettingsModalProps> = 
       )}
 
       <div className="mt-6 grid gap-6 text-[var(--guide-ink)]">
-        <div className="flex items-center justify-between gap-4 rounded-xl border border-[var(--guide-line)] bg-[var(--guide-soft)] p-4">
-          <div>
-            <div className="font-bold">Enable Walkers</div>
-          </div>
-          <button
-            type="button"
-            onClick={toggleEnabled}
-            className={`rounded-full px-4 py-2 text-sm font-bold transition ${
+        <button
+          type="button"
+          onClick={toggleEnabled}
+          aria-pressed={settings.enabled}
+          className="flex items-center justify-between gap-4 rounded-xl border border-[var(--guide-line)] bg-[var(--guide-soft)] p-4 text-left font-bold hover:border-[var(--guide-accent)]"
+        >
+          Enable Walkers
+          <span
+            aria-hidden="true"
+            className={`flex w-12 shrink-0 rounded-full border-2 border-current p-1 ${
               settings.enabled
-                ? 'bg-[var(--guide-active)] text-[var(--guide-accent)] border border-current'
-                : 'bg-[var(--guide-panel)] border border-[var(--guide-line)]'
+                ? 'justify-end bg-[var(--guide-active)] text-[var(--guide-accent)]'
+                : 'justify-start bg-[var(--guide-panel)] text-[var(--guide-muted)]'
             }`}
-            aria-label="Enable Walkers"
-            aria-pressed={settings.enabled}
           >
-            {settings.enabled ? 'On' : 'Off'}
-          </button>
-        </div>
+            <span className="h-5 w-5 rounded-full border-2 border-current bg-current" />
+          </span>
+        </button>
 
         <div className="grid gap-4 rounded-xl border border-[var(--guide-line)] bg-[var(--guide-panel)] p-4">
           <div className="grid gap-2">
