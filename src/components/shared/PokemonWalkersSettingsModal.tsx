@@ -43,7 +43,8 @@ const PokemonWalkersSettingsModal: React.FC<PokemonWalkersSettingsModalProps> = 
   return (
     <Modal isOpen={true} onClose={onClose} title="Pokemon Walkers Settings" size="md">
       <p className="text-sm text-[var(--guide-muted)] mb-4">
-        Choose which GIF sprites walk across your screen. Your preferences stay in this browser.
+        Turn walkers on or off here. The GIF button pauses cards, profiles and roster previews. Your
+        preferences stay in this browser.
       </p>
 
       {(reducedMotion || reducedData) && (

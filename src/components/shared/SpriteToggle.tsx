@@ -11,8 +11,9 @@ export default function SpriteToggle() {
     <button
       type="button"
       className="sprite-toggle"
-      title={animated ? 'Show still illustrations' : 'Play animated sprites'}
+      title={animated ? 'Pause card and profile GIFs' : 'Play card and profile GIFs'}
       aria-label="Animated Pokémon sprites (GIF)"
+      aria-description="Controls card and profile GIFs. Turn off walkers separately in Pokémon Walkers."
       aria-pressed={animated}
       onClick={() => setAnimated(!animated)}
     >
