@@ -533,6 +533,7 @@ const TeamBuilder: React.FC<TeamBuilderProps> = ({
                       <div className="flex flex-wrap gap-1.5">
                         {(Object.entries(teamWeaknesses) as Array<[string, number]>)
                           .sort(([, a], [, b]) => b - a)
+                          .slice(0, 5)
                           .map(([type, _count]) => (
                             <TypeBadge key={type} type={type} />
                           ))}
@@ -552,6 +553,7 @@ const TeamBuilder: React.FC<TeamBuilderProps> = ({
                       <div className="flex flex-wrap gap-1.5">
                         {(Object.entries(teamResistances) as Array<[string, number]>)
                           .sort(([, a], [, b]) => b - a)
+                          .slice(0, 5)
                           .map(([type, _count]) => (
                             <TypeBadge key={type} type={type} />
                           ))}
