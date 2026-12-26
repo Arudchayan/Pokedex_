@@ -329,6 +329,7 @@ export function reloadLatestData() {
 // link once the current state, including any such edit, has reached storage.
 export function isSnapshotDurable() {
   return (
+    !memoryOnly &&
     !pendingWrites.getState() &&
     lastSnapshot === serialize(usePokemonStore.getState()) &&
     !checkStorageConflict()
@@ -730,26 +731,32 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
       },
       {
         name: STORAGE_KEY,
-        onRehydrateStorage: () => (_state, error) => {
-          if (error !== undefined || !_state) {
-            if (baseline === null) {
-              // No original could be read. Allow browsing and local edits,
-              // but never treat a failed read as an empty storage slot.
-              memoryOnly = true;
-              useStorageRecovery.setState(null, true);
-              useStorageConflict.setState(false);
-              useStorageUnavailable.setState(true);
-              return;
+        onRehydrateStorage: (before) => {
+          const previous = lastSnapshot ?? serialize(before);
+          return (_state, error) => {
+            if (error !== undefined || !_state) {
+              if (baseline === null) {
+                // No original could be read. Allow browsing and local edits,
+                // but never treat a failed read as an empty storage slot.
+                memoryOnly = true;
+                // Compare edits against the pre-read state without claiming durability.
+                lastSnapshot = previous;
+                updateExitWarning(serialize(before) !== previous);
+                useStorageRecovery.setState(null, true);
+                useStorageConflict.setState(false);
+                useStorageUnavailable.setState(true);
+                return;
+              }
+              memoryOnly = false;
+              useStorageRecovery.setState(
+                {
+                  original: baseline,
+                  repaired: repairTrailingCharacter(baseline),
+                },
+                true
+              );
             }
-            memoryOnly = false;
-            useStorageRecovery.setState(
-              {
-                original: baseline,
-                repaired: repairTrailingCharacter(baseline),
-              },
-              true
-            );
-          }
+          };
         },
         storage: {
           getItem: (key) => {

@@ -7,6 +7,7 @@ import {
   useStorageConflict,
   useStorageUnavailable,
   useStorageRecovery,
+  isSnapshotDurable,
   recoverStorage,
 } from '../../store/usePokemonStore';
 import { compressTeam, decompressTeam } from '../../utils/urlCompression';
@@ -201,7 +202,15 @@ describe('team link hydration and migration', () => {
     const tab = store.getState();
     tab.setReload(async () => {});
     tab.setSearchTerm('pikachu');
+    expect(canExit()).toBe(true);
+    expect(isSnapshotDurable()).toBe(false);
     expect(tab.setTeam(list)).toBe(true);
+    expect(canExit()).toBe(false);
+    vi.spyOn(localStorage, 'getItem').mockImplementationOnce(() => {
+      throw new DOMException('Blocked', 'SecurityError');
+    });
+    await store.persist.rehydrate();
+    expect(canExit()).toBe(false);
     expect(store.getState()).toMatchObject({ searchTerm: 'pikachu', team: [1, 25] });
     expect(await tab.saveTeamEntry({ id: 'a', name: 'A', team: list, updatedAt: 1 })).toBe(false);
     await store.persist.clearStorage();
