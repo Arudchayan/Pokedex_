@@ -9,7 +9,7 @@ import { ACCENT_COLORS, AccentColor } from '../constants';
 import { env } from '../config/env';
 import { fetchRegionalDexMap } from '../services/pokeapiService';
 import { applyFilters, applySort } from '../domain/pokemonList';
-import { decompressTeam } from '../utils/urlCompression';
+import { resolveCompressedTeam } from '../utils/urlCompression';
 import { PokemonListItem } from '../types';
 import { MAX_COMPRESSED_LENGTH } from '../utils/securityUtils';
 
@@ -87,34 +87,54 @@ export const usePokemonStoreEffects = () => {
   }, []);
 
   // 2. Hydrate Team from URL when Master List Loads
+  const pendingDecision = useRef<(() => void) | null>(null);
   useEffect(() => {
     let timer: number | undefined;
-    const hydrate = () => {
-      const { masterPokemonList, team, teamCustomizations, setTeam } = store.getState();
+    // Strict Mode can replay setup after the dialog but before its deferred check.
+    if (pendingDecision.current) {
+      timer = window.setTimeout(pendingDecision.current, 0);
+      return () => window.clearTimeout(timer);
+    }
+    const { team, teamCustomizations, setTeam } = store.getState();
+    const params = new URLSearchParams(window.location.search);
+    const encoded = params.get('team_data');
+    const simple = params.get('team');
+    if (!encoded && !simple) return;
+    const unchanged = () => {
+      const latest = store.getState();
       const params = new URLSearchParams(window.location.search);
-      const encoded = params.get('team_data');
-      const simple = params.get('team');
-      let incoming: PokemonListItem[];
+      return (
+        latest.team === team &&
+        latest.teamCustomizations === teamCustomizations &&
+        params.get('team_data') === encoded &&
+        params.get('team') === simple
+      );
+    };
+    const hydrate = (masterPokemonList: PokemonListItem[]) => {
+      if (!masterPokemonList.length) return;
+      if (!unchanged()) return unsub();
+      let incoming: PokemonListItem[] | null;
       if (encoded) {
-        if (encoded.length > MAX_COMPRESSED_LENGTH) return;
-        incoming = decompressTeam(encoded, masterPokemonList);
+        if (encoded.length > MAX_COMPRESSED_LENGTH) return unsub();
+        incoming = resolveCompressedTeam(encoded, masterPokemonList);
+        if (incoming === null) return;
       } else {
-        if (!simple || simple.length > 120 || !/^\d+(,\d+)*$/.test(simple)) return;
+        if (!simple || simple.length > 120 || !/^\d+(,\d+)*$/.test(simple)) return unsub();
         const slots = simple.split(',');
-        if (slots.length > env.teamCapacity) return;
+        if (slots.length > env.teamCapacity) return unsub();
         const ids = [...new Set(slots.map(Number))];
         // The automatic URL only records membership. Never replay it over slot edits.
-        if (ids.length === team.length && ids.every((id, i) => team[i] === id)) return;
+        if (ids.length === team.length && ids.every((id, i) => team[i] === id)) return unsub();
         incoming = resolveTeamIds(ids, masterPokemonList).map((member) => ({
           ...member,
           ...teamCustomizations[member.id],
         }));
         if (incoming.length !== ids.length) return;
       }
+      unsub();
       if (!incoming.length || checkStorageConflict()) return;
       const finish = (accepted: boolean) => {
-        const latest = store.getState();
-        if (latest.team !== team || latest.teamCustomizations !== teamCustomizations) return;
+        if (!unchanged()) return;
         if (accepted ? !setTeam(incoming) : checkStorageConflict()) return;
         syncTeamUrl(store.getState().team);
       };
@@ -129,22 +149,21 @@ export const usePokemonStoreEffects = () => {
       );
       // A native dialog blocks Chromium's storage updates. Recheck on a new
       // task, after the renderer can receive changes queued during the prompt.
-      timer = window.setTimeout(() => finish(accepted), 0);
+      pendingDecision.current = () => {
+        pendingDecision.current = null;
+        finish(accepted);
+      };
+      timer = window.setTimeout(pendingDecision.current, 0);
     };
-    if (store.getState().masterPokemonList.length) {
-      hydrate();
-      return () => window.clearTimeout(timer);
-    }
-    const unsub = store.subscribe((state) => {
-      if (!state.masterPokemonList.length) return;
-      unsub();
-      hydrate();
+    const unsub = store.subscribe((state, previous) => {
+      if (state.masterPokemonList !== previous.masterPokemonList) hydrate(state.masterPokemonList);
     });
+    hydrate(store.getState().masterPokemonList);
     return () => {
       unsub();
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [store]);
 
   // 3. Sync Theme/Accent to DOM
   useEffect(() => {

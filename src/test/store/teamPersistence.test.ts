@@ -80,6 +80,8 @@ describe('team link hydration and migration', () => {
         return accepted;
       });
       const { unmount } = renderHook(usePokemonStoreEffects);
+      act(() => store.getState().setMasterPokemonList([list[0]]));
+      expect(window.confirm).not.toHaveBeenCalled();
       act(() => store.getState().setMasterPokemonList(list));
       expect(window.confirm).toHaveBeenCalledOnce();
       await waitFor(() => expect(useStorageConflict.getState()).toBe(true));
@@ -204,6 +206,55 @@ describe('team link hydration and migration', () => {
     expect(history.state).toEqual({ page: 2 });
   });
 
+  describe.each([
+    ['simple', 'team=1,25'],
+    ['compressed', `team_data=${encodeURIComponent(compressTeam(list))}&team=1`],
+  ])('%s link on catalog refresh', (_, query) => {
+    it.each([true, false])('asks once after refresh (accepted: %s)', async (accepted) => {
+      store.setState({ team: [1], teamCustomizations: { 1: edits } });
+      history.replaceState(null, '', `/?other=x&${query}#dex`);
+      const original = location.href;
+      vi.mocked(window.confirm).mockReturnValue(accepted);
+      renderHook(usePokemonStoreEffects);
+      act(() => store.getState().setMasterPokemonList([list[0]]));
+      expect(window.confirm).not.toHaveBeenCalled();
+      expect(location.href).toBe(original);
+      expect(store.getState().teamCustomizations[1]).toEqual(edits);
+      act(() => store.getState().setMasterPokemonList(list));
+      act(() => store.getState().setMasterPokemonList([...list]));
+      const expected = accepted ? [1, 25] : [1];
+      await waitFor(() => expect(location.search).toBe(`?other=x&team=${expected.join('%2C')}`));
+      act(() => store.getState().setMasterPokemonList([...list]));
+      expect(window.confirm).toHaveBeenCalledOnce();
+      expect(store.getState().team).toEqual(expected);
+      expect(location.hash).toBe('#dex');
+    });
+
+    it('abandons a pending import after a local slot edit', () => {
+      store.setState({ team: [1], masterPokemonList: [list[0]] });
+      history.replaceState(null, '', `/?${query}`);
+      vi.mocked(window.confirm).mockReturnValue(true);
+      renderHook(usePokemonStoreEffects);
+      act(() => store.getState().updateTeamMember(1, edits));
+      act(() => store.getState().setMasterPokemonList(list));
+      expect(window.confirm).not.toHaveBeenCalled();
+      expect(store.getState().team).toEqual([1]);
+      expect(store.getState().teamCustomizations[1]).toMatchObject(edits);
+    });
+  });
+
+  it('imports a compressed link into an empty roster after a stale initial catalog', () => {
+    store.setState({ masterPokemonList: [list[0]] });
+    const encoded = compressTeam([{ ...list[1], ...edits }, list[0]]);
+    history.replaceState(null, '', `/?team_data=${encodeURIComponent(encoded)}`);
+    renderHook(usePokemonStoreEffects);
+    expect(store.getState().team).toEqual([]);
+    act(() => store.getState().setMasterPokemonList(list));
+    expect(store.getState().team).toEqual([25, 1]);
+    expect(store.getState().teamCustomizations[25]).toMatchObject(edits);
+    expect(window.confirm).not.toHaveBeenCalled();
+  });
+
   it('keeps an incomplete compressed link intact until a reload can resolve every member', async () => {
     store.setState({ team: [25], teamCustomizations: { 25: edits } });
     vi.mocked(window.confirm).mockReturnValue(true);
@@ -218,7 +269,7 @@ describe('team link hydration and migration', () => {
     expect(location.href).toBe(original);
     unmount();
     store.getState().setMasterPokemonList(list);
-    renderHook(usePokemonStoreEffects);
+    renderHook(usePokemonStoreEffects, { reactStrictMode: true });
     expect(window.confirm).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(store.getState().team).toEqual([1, 25]));
     expect(location.search).not.toContain('team_data');
