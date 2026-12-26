@@ -6,7 +6,7 @@ const FOCUSABLE_SELECTOR = [
   'input:not([disabled]):not([type="hidden"])',
   'select:not([disabled])',
   'textarea:not([disabled])',
-  'details > summary:first-of-type',
+  'summary',
   'iframe',
   '[contenteditable="true"]',
   '[tabindex]:not([tabindex="-1"])',
@@ -100,7 +100,14 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
   const hasLayout = hasDocumentLayout();
 
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (element) => element.tabIndex >= 0 && isVisible(element, hasLayout)
+    (element) => {
+      if (element.tabIndex < 0) return false;
+      // Keeping the combinator out of querySelectorAll preserves DOM order in jsdom.
+      if (element.localName === 'summary' && !element.hasAttribute('tabindex')) {
+        if (!element.matches('details > summary:first-of-type')) return false;
+      }
+      return isVisible(element, hasLayout);
+    }
   );
 }
 
