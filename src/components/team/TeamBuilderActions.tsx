@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { TeamMember } from '../../types';
 import { exportTeamToClipboard } from '../../utils/teamExport';
-import { compressTeam } from '../../utils/urlCompression';
+import { teamShareUrl } from '../../utils/urlCompression';
 import { TIMEOUT_DELAYS } from '../../constants';
 
 interface TeamBuilderActionsProps {
@@ -61,10 +61,7 @@ export default function TeamBuilderActions(props: TeamBuilderActionsProps) {
   async function copy(link: boolean) {
     try {
       if (link) {
-        const url = new URL(window.location.href);
-        url.searchParams.set('team_data', compressTeam(props.team));
-        url.searchParams.delete('team');
-        await navigator.clipboard.writeText(url.toString());
+        await navigator.clipboard.writeText(teamShareUrl(props.team));
         setMessage('Link copied');
       } else {
         setMessage((await exportTeamToClipboard(props.team)) ? 'Team copied' : 'Copy failed');

@@ -1,9 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { env } from '../../config/env';
 import { TeamMember } from '../../types';
 import { exportToShowdown, importFromShowdown, validateShowdownSet } from '../../utils/teamExport';
 import { usePokemon } from '../../context/PokemonContext';
-import { usePokemonStore } from '../../store/usePokemonStore';
+import {
+  checkStorageConflict,
+  STORAGE_CONFLICT_MESSAGE,
+  usePokemonStore,
+} from '../../store/usePokemonStore';
 import { useToast } from '../../context/ToastContext';
 import { MAX_INPUT_LENGTH } from '../../utils/securityUtils';
 import Modal from '../base/Modal';
@@ -22,6 +26,8 @@ const TeamExportModal: React.FC<TeamExportModalProps> = ({ isOpen, onClose, team
   const [importError, setImportError] = useState('');
   const exportText = exportToShowdown(team);
   const hasUnavailableMembers = team.some((member) => member.detailsUnavailable);
+  const pending = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(pending.current), []);
 
   const handleCopy = async () => {
     try {
@@ -75,6 +81,10 @@ const TeamExportModal: React.FC<TeamExportModalProps> = ({ isOpen, onClose, team
     }
 
     const current = usePokemonStore.getState();
+    if (checkStorageConflict()) {
+      setImportError(STORAGE_CONFLICT_MESSAGE);
+      return;
+    }
     if (
       team.length === importedTeam.length &&
       team.every((member, index) => member.id === importedTeam[index].id) &&
@@ -83,16 +93,24 @@ const TeamExportModal: React.FC<TeamExportModalProps> = ({ isOpen, onClose, team
       addToast('This team is already loaded.', 'info');
       return;
     }
-    if (
-      (current.team.length || team.length) &&
-      !window.confirm('Replace your current team and its customizations with the imported team?')
-    ) {
+    const commit = () => {
+      if (checkStorageConflict() || !current.setTeam(importedTeam)) {
+        setImportError(STORAGE_CONFLICT_MESSAGE);
+        return;
+      }
+      addToast(`Successfully imported ${importedTeam.length} Pokemon!`, 'success');
+      onClose();
+    };
+    if (!current.team.length && !team.length) {
+      commit();
       return;
     }
-
-    current.setTeam(importedTeam);
-    addToast(`Successfully imported ${importedTeam.length} Pokemon!`, 'success');
-    onClose();
+    if (
+      window.confirm('Replace your current team and its customizations with the imported team?')
+    ) {
+      // Let the browser process storage updates queued while confirm blocked this tab.
+      pending.current = window.setTimeout(commit, 0);
+    }
   };
 
   return (

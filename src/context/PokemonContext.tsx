@@ -1,8 +1,11 @@
-import React, { ReactNode, useMemo, useEffect, useCallback, useRef } from 'react';
+import React, { ReactNode, useMemo, useEffect, useCallback, useRef, useLayoutEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { onlineManager, useQuery } from '@tanstack/react-query';
 import {
   usePokemonStore,
+  useStorageConflict,
+  watchStorage,
+  STORAGE_CONFLICT_MESSAGE,
   isCyberpunkAccent,
   PokemonState,
   useTeamPokemon,
@@ -13,7 +16,6 @@ import { usePokemonStoreEffects } from '../hooks/usePokemonStoreEffects';
 import { AccentColor } from '../constants';
 import type { PokemonListItem, TeamMember } from '../types';
 import { fetchAllPokemons } from '../services/pokeapiService';
-import { getFavorites } from '../utils/favorites';
 
 const usePokemonQuerySync = () => {
   const retryingRef = useRef(false);
@@ -91,15 +93,7 @@ const usePokemonQuerySync = () => {
     usePokemonStore.getState().setReload(reload);
   }, [reload]);
 
-  useEffect(() => {
-    // One-time legacy migration: only seed from pokedex_favorites when Zustand has none.
-    const current = usePokemonStore.getState().favorites;
-    if (current.size > 0) return;
-    const storedFavorites = getFavorites();
-    if (storedFavorites.size > 0) {
-      usePokemonStore.getState().setFavorites(storedFavorites);
-    }
-  }, []);
+  useEffect(watchStorage, []);
 };
 
 export type { Action };
@@ -136,9 +130,43 @@ export interface PokemonContextType
 export const PokemonProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   usePokemonQuerySync();
   const retryRegional = usePokemonStoreEffects();
+  const conflict = useStorageConflict();
+  useLayoutEffect(() => {
+    if (!conflict) return;
+    const url = new URL(window.location.href);
+    // Never replay this tab's automatic roster over the other tab's restore.
+    const simple = url.searchParams.get('team');
+    if (!simple && !url.searchParams.has('team_data')) return;
+    if (
+      !url.searchParams.has('team_data') &&
+      simple === usePokemonStore.getState().team.join(',')
+    ) {
+      url.searchParams.delete('team');
+      window.history.replaceState(window.history.state, '', url);
+    } else {
+      // Keep an incoming link intact and require fresh consent even if the
+      // other tab restored an empty roster. This flag survives a reload.
+      window.history.replaceState({ ...window.history.state, pendingTeamConsent: true }, '');
+    }
+  }, [conflict]);
   return (
     <>
       {children}
+      {conflict && (
+        <div
+          role="alert"
+          className="fixed top-4 left-1/2 z-[10000] w-max max-w-[90vw] -translate-x-1/2 rounded-lg bg-slate-900 px-4 py-3 text-sm text-white shadow-lg"
+        >
+          {STORAGE_CONFLICT_MESSAGE}{' '}
+          <button
+            type="button"
+            className="font-bold underline"
+            onClick={() => window.location.reload()}
+          >
+            Reload latest data
+          </button>
+        </div>
+      )}
       {retryRegional && (
         <div
           role="alert"

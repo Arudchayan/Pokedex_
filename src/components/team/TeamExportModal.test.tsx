@@ -44,6 +44,46 @@ async function prepareImport(text: string, team = [existing]) {
   return { input, submit, confirm, previous, onClose };
 }
 
+it.each(['before import', 'after confirmation'])(
+  'keeps the draft when storage changes %s',
+  async (when) => {
+    const { input, submit, confirm, previous, onClose } = await prepareImport(
+      'Charmander',
+      when === 'before import' ? [] : [existing]
+    );
+    const before = localStorage.getItem('pokedex-storage');
+    const restored = JSON.stringify({ version: 1, state: { team: [25], favorites: [25] } });
+    if (when === 'after confirmation') {
+      confirm.mockReturnValue(true);
+      submit();
+      expect(confirm).toHaveBeenCalledOnce();
+    }
+    // A native dialog can delay visibility of the other tab's write until the next task.
+    localStorage.setItem('pokedex-storage', restored);
+    if (when === 'before import') submit();
+    await waitFor(() => expect(input).toHaveAccessibleDescription(/another tab changed/i));
+    expect(input).toHaveValue('Charmander');
+    expect(usePokemonStore.getState().history).toBe(previous.history);
+    expect(localStorage.getItem('pokedex-storage')).toBe(restored);
+    expect(screen.queryByText(/successfully imported/i)).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    cleanup();
+    if (before === null) localStorage.removeItem('pokedex-storage');
+    else localStorage.setItem('pokedex-storage', before);
+    await usePokemonStore.persist.rehydrate();
+  }
+);
+
+it('keeps the draft if the store rejects a confirmed replacement', async () => {
+  const { input, submit, confirm, onClose } = await prepareImport('Charmander');
+  confirm.mockReturnValue(true);
+  vi.spyOn(usePokemonStore.getState(), 'setTeam').mockReturnValueOnce(false);
+  submit();
+  await waitFor(() => expect(input).toHaveAccessibleDescription(/another tab changed/i));
+  expect(screen.queryByText(/successfully imported/i)).toBeNull();
+  expect(onClose).not.toHaveBeenCalled();
+});
+
 it.each([
   ['Bulbasaur\n- Tackle\n- Growl\n- Vine Whip\n- Rest\n- Protect', /more than four moves/i],
   [
@@ -81,12 +121,12 @@ it.each(['Bulbasaur @ Seed', 'Charmander @ Charcoal'])(
 
     confirm.mockReturnValue(true);
     submit();
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     const id = text.startsWith('Bulbasaur') ? 1 : 4;
     expect(usePokemonStore.getState().team).toEqual([id]);
     expect(usePokemonStore.getState().teamCustomizations[id].selectedItem).toBe(
       text.split('@ ')[1]
     );
-    expect(onClose).toHaveBeenCalledOnce();
   }
 );
 

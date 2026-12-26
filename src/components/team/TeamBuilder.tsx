@@ -44,8 +44,8 @@ interface TeamBuilderProps {
   onSelect: (id: number) => void;
   teamCapacity?: number;
   theme: 'dark' | 'light';
-  onUpdateTeamMember: (id: number, updates: Partial<TeamMember>) => void;
-  onLoadTeam: (team: TeamMember[]) => void;
+  onUpdateTeamMember: (id: number, updates: Partial<TeamMember>) => boolean | void;
+  onLoadTeam: (team: TeamMember[]) => boolean | void;
   onRandomize: () => void;
   hasFilteredPokemon: boolean;
   isCyberpunk?: boolean;

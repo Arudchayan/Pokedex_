@@ -1,8 +1,8 @@
 import LZString from 'lz-string';
 import { PokemonListItem, TeamMember } from '../types';
 import { sanitizeString, MAX_DECOMPRESSED_LENGTH, MAX_COMPRESSED_LENGTH } from './securityUtils';
-import { UI_CONSTANTS } from '../constants';
 import { regionalForm, resolveRegionalMember } from './regionalForms';
+import { env } from '../config/env';
 
 interface CompressedTeamMember {
   id: number;
@@ -89,8 +89,23 @@ export const compressTeam = (team: TeamMember[]): string => {
   return LZString.compressToEncodedURIComponent(jsonString);
 };
 
-export const decompressTeam = (compressed: string, masterList: PokemonListItem[]): TeamMember[] => {
-  if (!compressed || !masterList || masterList.length === 0) return [];
+export function teamShareUrl(team: TeamMember[]): string {
+  const url = new URL(window.location.href);
+  url.search = '';
+  url.hash = '';
+  url.searchParams.set('team_data', compressTeam(team));
+  return url.href;
+}
+
+export const decompressTeam = (compressed: string, masterList: PokemonListItem[]): TeamMember[] =>
+  resolveCompressedTeam(compressed, masterList) ?? [];
+
+/** Null means a catalog refresh could supply a missing species; [] rejects the payload. */
+export const resolveCompressedTeam = (
+  compressed: string,
+  masterList: PokemonListItem[]
+): TeamMember[] | null => {
+  if (!compressed || !masterList) return [];
 
   // SECURITY: Limit compressed size to prevent DoS before decompression
   if (compressed.length > MAX_COMPRESSED_LENGTH) {
@@ -111,18 +126,23 @@ export const decompressTeam = (compressed: string, masterList: PokemonListItem[]
     const simplifiedTeam: CompressedTeamMember[] = JSON.parse(jsonString);
     if (!Array.isArray(simplifiedTeam)) return [];
 
-    if (simplifiedTeam.length > UI_CONSTANTS.MAX_TEAM_SIZE) {
+    if (simplifiedTeam.length > env.teamCapacity) {
       return [];
     }
 
+    // Reject invalid identities even when a preceding species is still loading.
+    const ids = new Set<number>();
+    for (const data of simplifiedTeam) {
+      if (!Number.isSafeInteger(data?.id) || data.id <= 0 || ids.has(data.id)) return [];
+      if (data.f !== undefined && !regionalForm(data.id, data.f)) return [];
+      ids.add(data.id);
+    }
     const team: TeamMember[] = [];
 
     for (const data of simplifiedTeam) {
       const original = masterList.find((p) => p.id === data.id);
       // Never offer a partial roster when the species list is incomplete.
-      if (!original) return [];
-      if (team.some((m) => m.id === data.id)) return [];
-      if (data.f !== undefined && !regionalForm(data.id, data.f)) return [];
+      if (!original) return null;
 
       // Clone basic Pokemon data
       // SECURITY: Sanitize all string inputs to prevent XSS

@@ -2,7 +2,11 @@ import React, { useState, useEffect, memo, useRef } from 'react';
 import { TeamMember } from '../../types';
 import { sanitizeString } from '../../utils/securityUtils';
 import { TIMEOUT_DELAYS } from '../../constants';
-import { usePokemonStore } from '../../store/usePokemonStore';
+import {
+  usePokemonStore,
+  useStorageConflict,
+  STORAGE_CONFLICT_MESSAGE,
+} from '../../store/usePokemonStore';
 import type { SavedTeamEntry } from '../../store/pokemonStoreTypes';
 import Modal from '../base/Modal';
 
@@ -12,7 +16,7 @@ interface SavedTeamsModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentTeam: TeamMember[];
-  onLoadTeam: (team: TeamMember[]) => void;
+  onLoadTeam: (team: TeamMember[]) => boolean | void;
   theme: 'dark' | 'light';
 }
 
@@ -77,7 +81,11 @@ const SavedTeamsModal: React.FC<SavedTeamsModalProps> = memo(
       };
 
       if (!saveTeamEntry(newTeam)) {
-        setError('Could not save the team. Check browser storage and try again.');
+        setError(
+          useStorageConflict.getState()
+            ? STORAGE_CONFLICT_MESSAGE
+            : 'Could not save the team. Check browser storage and try again.'
+        );
         return;
       }
       setNewTeamName('');
@@ -105,7 +113,10 @@ const SavedTeamsModal: React.FC<SavedTeamsModalProps> = memo(
     };
 
     const handleLoad = (team: TeamMember[]) => {
-      onLoadTeam(team);
+      if (onLoadTeam(team) === false) {
+        setError(STORAGE_CONFLICT_MESSAGE);
+        return;
+      }
       onClose();
     };
 

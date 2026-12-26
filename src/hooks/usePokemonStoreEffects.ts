@@ -1,9 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { usePokemonStore, isCyberpunkAccent, resolveTeamIds } from '../store/usePokemonStore';
-import { ACCENT_COLORS, AccentColor, UI_CONSTANTS } from '../constants';
+import {
+  checkStorageConflict,
+  usePokemonStore,
+  isCyberpunkAccent,
+  resolveTeamIds,
+} from '../store/usePokemonStore';
+import { ACCENT_COLORS, AccentColor } from '../constants';
+import { env } from '../config/env';
 import { fetchRegionalDexMap } from '../services/pokeapiService';
 import { applyFilters, applySort } from '../domain/pokemonList';
-import { decompressTeam } from '../utils/urlCompression';
+import { resolveCompressedTeam } from '../utils/urlCompression';
 import { PokemonListItem } from '../types';
 import { MAX_COMPRESSED_LENGTH } from '../utils/securityUtils';
 
@@ -12,7 +18,11 @@ function syncTeamUrl(ids: number[]) {
   if (ids.length) url.searchParams.set('team', ids.join(','));
   else url.searchParams.delete('team');
   url.searchParams.delete('team_data');
-  window.history.replaceState(window.history.state, '', url);
+  const state = window.history.state?.pendingTeamConsent
+    ? { ...window.history.state }
+    : window.history.state;
+  if (state?.pendingTeamConsent) delete state.pendingTeamConsent;
+  window.history.replaceState(state, '', url);
 }
 
 export const usePokemonStoreEffects = () => {
@@ -77,49 +87,83 @@ export const usePokemonStoreEffects = () => {
   }, []);
 
   // 2. Hydrate Team from URL when Master List Loads
+  const pendingDecision = useRef<(() => void) | null>(null);
   useEffect(() => {
-    const hydrate = () => {
-      const { masterPokemonList, team, teamCustomizations, setTeam } = store.getState();
+    let timer: number | undefined;
+    // Strict Mode can replay setup after the dialog but before its deferred check.
+    if (pendingDecision.current) {
+      timer = window.setTimeout(pendingDecision.current, 0);
+      return () => window.clearTimeout(timer);
+    }
+    const { team, teamCustomizations, setTeam } = store.getState();
+    const params = new URLSearchParams(window.location.search);
+    const encoded = params.get('team_data');
+    const simple = params.get('team');
+    if (!encoded && !simple) return;
+    const unchanged = () => {
+      const latest = store.getState();
       const params = new URLSearchParams(window.location.search);
-      const encoded = params.get('team_data');
-      const simple = params.get('team');
-      let incoming: PokemonListItem[];
+      return (
+        latest.team === team &&
+        latest.teamCustomizations === teamCustomizations &&
+        params.get('team_data') === encoded &&
+        params.get('team') === simple
+      );
+    };
+    const hydrate = (masterPokemonList: PokemonListItem[]) => {
+      if (!masterPokemonList.length) return;
+      if (!unchanged()) return unsub();
+      let incoming: PokemonListItem[] | null;
       if (encoded) {
-        if (encoded.length > MAX_COMPRESSED_LENGTH) return;
-        incoming = decompressTeam(encoded, masterPokemonList);
+        if (encoded.length > MAX_COMPRESSED_LENGTH) return unsub();
+        incoming = resolveCompressedTeam(encoded, masterPokemonList);
+        if (incoming === null) return;
       } else {
-        if (!simple || simple.length > 120 || !/^\d+(,\d+)*$/.test(simple)) return;
-        const ids = [...new Set(simple.split(',').map(Number))];
-        if (ids.length > UI_CONSTANTS.MAX_TEAM_SIZE) return;
+        if (!simple || simple.length > 120 || !/^\d+(,\d+)*$/.test(simple)) return unsub();
+        const slots = simple.split(',');
+        if (slots.length > env.teamCapacity) return unsub();
+        const ids = [...new Set(slots.map(Number))];
         // The automatic URL only records membership. Never replay it over slot edits.
-        if (ids.length === team.length && ids.every((id, i) => team[i] === id)) return;
+        if (ids.length === team.length && ids.every((id, i) => team[i] === id)) return unsub();
         incoming = resolveTeamIds(ids, masterPokemonList).map((member) => ({
           ...member,
           ...teamCustomizations[member.id],
         }));
         if (incoming.length !== ids.length) return;
       }
-      if (!incoming.length) return;
-      if (
-        !team.length ||
-        window.confirm('Replace your current team and its edits with the linked team?')
-      ) {
-        setTeam(incoming);
-      }
-      // Consume explicit links even when declined or loaded before URL sync subscribes.
-      syncTeamUrl(store.getState().team);
-    };
-    if (store.getState().masterPokemonList.length) {
-      hydrate();
-      return;
-    }
-    const unsub = store.subscribe((state) => {
-      if (!state.masterPokemonList.length) return;
       unsub();
-      hydrate();
+      if (!incoming.length || checkStorageConflict()) return;
+      const finish = (accepted: boolean) => {
+        if (!unchanged()) return;
+        if (accepted ? !setTeam(incoming) : checkStorageConflict()) return;
+        syncTeamUrl(store.getState().team);
+      };
+      if (!team.length && !window.history.state?.pendingTeamConsent) {
+        finish(true);
+        return;
+      }
+      const accepted = window.confirm(
+        team.length
+          ? 'Replace your current team and its edits with the linked team?'
+          : 'Load the linked team into your empty roster?'
+      );
+      // A native dialog blocks Chromium's storage updates. Recheck on a new
+      // task, after the renderer can receive changes queued during the prompt.
+      pendingDecision.current = () => {
+        pendingDecision.current = null;
+        finish(accepted);
+      };
+      timer = window.setTimeout(pendingDecision.current, 0);
+    };
+    const unsub = store.subscribe((state, previous) => {
+      if (state.masterPokemonList !== previous.masterPokemonList) hydrate(state.masterPokemonList);
     });
-    return unsub;
-  }, []);
+    hydrate(store.getState().masterPokemonList);
+    return () => {
+      unsub();
+      window.clearTimeout(timer);
+    };
+  }, [store]);
 
   // 3. Sync Theme/Accent to DOM
   useEffect(() => {
