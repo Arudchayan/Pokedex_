@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { expect, test, type Page } from './fixtures';
 import { skipWalkthroughOnboarding } from './helpers';
 import { species } from './pokeapi';
 
@@ -105,13 +105,7 @@ test('the animation request follows the selected form, including shiny regional 
   await expect(hero).toHaveAttribute('src', /showdown\/shiny\/10100\.gif$/);
 });
 
-test('320px through desktop keep a one-line brand and only animate visible artwork', async ({
-  page,
-}) => {
-  const urls: string[] = [];
-  page.on('request', (req) => {
-    if (gif.test(req.url())) urls.push(req.url());
-  });
+async function mockLongCatalog(page: Page) {
   await page.route('**/v1beta2', (route) =>
     route.fulfill({
       json: {
@@ -123,6 +117,43 @@ test('320px through desktop keep a one-line brand and only animate visible artwo
       },
     })
   );
+}
+
+test('resuming motion after scrolling skips previously visible cards', async ({ page }) => {
+  await mockLongCatalog(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const playing = page.locator('.dex-art img[src$=".gif"]');
+  await expect(playing).toHaveCount(8);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(playing).toHaveCount(0);
+  await page.evaluate(() => scrollTo({ top: 1000, behavior: 'instant' }));
+  // The original rows are still mounted in the virtualizer's overscan.
+  const previous = page.locator('[data-poke-id="8"]');
+  await expect(previous).toBeAttached();
+  await expect(previous).not.toBeInViewport();
+  const current = page.locator('[data-poke-id="13"] .dex-art img');
+  await expect(current).toBeInViewport();
+  await expect(current).toHaveJSProperty('complete', true);
+  const resumed: string[] = [];
+  page.on('request', (req) => {
+    if (gif.test(req.url())) resumed.push(req.url());
+  });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(current).toHaveAttribute('src', /showdown\/13\.gif$/);
+  await current.evaluate((img: HTMLImageElement) => img.decode());
+  expect(resumed.some((url) => url.endsWith('/13.gif'))).toBe(true);
+  expect(resumed.filter((url) => /\/[1-8]\.gif$/.test(url))).toEqual([]);
+});
+
+test('320px through desktop keep a one-line brand and only animate visible artwork', async ({
+  page,
+}) => {
+  const urls: string[] = [];
+  page.on('request', (req) => {
+    if (gif.test(req.url())) urls.push(req.url());
+  });
+  await mockLongCatalog(page);
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/');
   await expect(page.locator('[data-poke-id="1"] .dex-art img')).toHaveAttribute('src', gif);

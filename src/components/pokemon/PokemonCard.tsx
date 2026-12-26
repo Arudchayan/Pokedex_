@@ -94,13 +94,18 @@ const PokemonCard: React.FC<PokemonCardProps> = ({
     const card = cardRef.current;
     if (!animate || !card || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        setInView(entry.intersectionRatio >= 0.5);
+      (entries) => {
+        setInView(entries[entries.length - 1].intersectionRatio >= 0.5);
       },
       { threshold: 0.5 }
     );
     observer.observe(card);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      // The grid may scroll while paused. Wait for a fresh observation on resume.
+      observer.takeRecords();
+      setInView(false);
+    };
   }, [animate]);
   const gif =
     animate && (inView || typeof IntersectionObserver === 'undefined') && loadedStill === still
