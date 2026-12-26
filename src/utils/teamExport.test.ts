@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { compressTeam, decompressTeam } from './urlCompression';
 import { importFromShowdown, exportToShowdown, validateShowdownSet } from './teamExport';
 import { TeamMember, PokemonListItem } from '../types';
 
@@ -51,6 +52,37 @@ describe('teamExport', () => {
   ];
 
   describe('full-team Showdown validation', () => {
+    it('round-trips a shared lowercase nature through guarded import without editing the team', () => {
+      const link = compressTeam([{ ...mockMasterList[1], selectedNature: 'jolly' }]);
+      const team = decompressTeam(link, mockMasterList);
+      const text = exportToShowdown(team);
+      expect(text).toContain('\nJolly Nature');
+      expect(team[0].selectedNature).toBe('jolly');
+      const report = vi.fn();
+      expect(importFromShowdown(text, mockMasterList, report)).toMatchObject([
+        { id: 25, selectedNature: 'Jolly' },
+      ]);
+      expect(report).not.toHaveBeenCalled();
+    });
+
+    it('accepts mixed-case nature names in existing Showdown text', () => {
+      const report = vi.fn();
+      const team = importFromShowdown('Pikachu\n  jOLly   Nature', mockMasterList, report);
+      expect(report).not.toHaveBeenCalled();
+      expect(team[0].selectedNature).toBe('Jolly');
+    });
+
+    it.each(['Legacy', 'constructor', 'Jolly extra'])(
+      'keeps %s visible but rejects guarded import',
+      (selectedNature) => {
+        const text = exportToShowdown([{ ...mockMasterList[1], selectedNature }]);
+        expect(text).toContain(`\n${selectedNature} Nature`);
+        const report = vi.fn();
+        expect(importFromShowdown(text, mockMasterList, report)).toEqual([]);
+        expect(report).toHaveBeenCalledWith(expect.stringMatching(/valid nature/i));
+      }
+    );
+
     it.each([
       'IVs: 32 Atk',
       'IVs: 0 Atk / 31 Atk',

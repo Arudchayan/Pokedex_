@@ -150,6 +150,36 @@ describe('TeamMemberEditor', () => {
     );
   });
 
+  it('blocks an over-budget shared spread on both tabs until corrected to exactly 510', async () => {
+    const evs = { hp: 252, attack: 252, speed: 252 };
+    const [shared] = decompressTeam(compressTeam([{ ...mockMember, evs }]), [mockMember]);
+    const member = { ...shared, evs: { ...shared.evs, legacy: 55 } };
+    const { save } = await openStats(member);
+    const button = screen.getByText('Save Changes');
+    expect(screen.getByText('EVs (756/510)')).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent(/reduce the total to 510/i);
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    fireEvent.click(screen.getByText('Moves & Info'));
+    expect(screen.getByRole('alert')).toHaveTextContent(/Stats & EVs/);
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('Stats & EVs'));
+    const hp = screen.getByLabelText('hp EV value');
+    expect(hp).toHaveValue(252);
+    fireEvent.change(hp, { target: { value: '6' } });
+    expect(screen.getByText('EVs (510/510)')).toBeVisible();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(button).toBeEnabled();
+    fireEvent.click(screen.getByText('Moves & Info'));
+    fireEvent.click(button);
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ evs: { ...evs, hp: 6, legacy: 55 } })
+    );
+    expect(member.evs.hp).toBe(252);
+  });
+
   it('guards both backup maps and allows sparse preset edits at exactly 16 entries', async () => {
     const legacy = Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`legacy${i}`, i]));
     const ivs = { ...legacy, hp: 31, attack: 0 };

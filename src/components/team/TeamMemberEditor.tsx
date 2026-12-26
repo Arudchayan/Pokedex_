@@ -205,8 +205,8 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
     ivs: statsForSave(member.ivs, ivs, 31),
   };
   const unsupportedStats = !hasSupportedCollections(stats);
-  const saveBlocked = overLimit || pendingItem || unsupportedStats;
   const totalEVs = STAT_ORDER.reduce((sum, stat) => sum + evs[stat], 0);
+  const saveBlocked = overLimit || pendingItem || unsupportedStats || totalEVs > 510;
 
   const handleSave = () => {
     if (saveBlocked) return;
@@ -856,6 +856,12 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
       <div
         className={`p-6 border-t flex flex-wrap justify-end gap-3 shrink-0 ${theme === 'dark' ? 'border-white/10' : 'border-slate-200'}`}
       >
+        {totalEVs > 510 && (
+          <p role="alert" className="w-full text-sm">
+            This spread uses {totalEVs} EVs. In Stats &amp; EVs, reduce the total to 510 or less to
+            save.
+          </p>
+        )}
         {unsupportedStats && (
           <p role="alert" className="w-full text-sm">
             Backups allow 16 entries each for EVs and IVs, including legacy entries. Reset newly

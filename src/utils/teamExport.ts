@@ -1,5 +1,5 @@
 import { PokemonListItem, TeamMember } from '../types';
-import { NATURES } from '../constants';
+import { matchNature } from './nature';
 import { sanitizeString, MAX_INPUT_LENGTH } from './securityUtils';
 import { regionalData } from './regionalData';
 import { resolveRegionalMember } from './regionalForms';
@@ -92,7 +92,7 @@ export const exportToShowdown = (team: TeamMember[]): string => {
 
       // 5. Nature
       if (pokemon.selectedNature) {
-        exportText += `\n${pokemon.selectedNature} Nature`;
+        exportText += `\n${matchNature(pokemon.selectedNature) ?? pokemon.selectedNature} Nature`;
       }
 
       // 6. IVs
@@ -207,7 +207,7 @@ export function validateShowdownSet(block: string): string | undefined {
       }
       if (field === 'EVs' && total > 510) return location + 'Reduce total EVs to 510 or less.';
     } else if (line.endsWith(' Nature')) {
-      if (!Object.hasOwn(NATURES, line.slice(0, -7))) {
+      if (!matchNature(line.slice(0, -7))) {
         return location + 'Enter a valid nature, for example Timid Nature.';
       }
     } else {
@@ -387,7 +387,7 @@ export const importFromShowdown = (
       } else if (line.endsWith('Nature')) {
         // "Adamant Nature"
         const natureName = line.split(' ')[0];
-        member.selectedNature = sanitizeString(natureName);
+        member.selectedNature = matchNature(natureName) ?? sanitizeString(natureName);
       }
     }
 
