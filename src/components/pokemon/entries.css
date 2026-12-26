@@ -33,6 +33,10 @@
 .dex-sheet:has(.dex-details:hover) {
   border-color: var(--accent);
 }
+.dex-card {
+  border-radius: 16px;
+  transition: border-color 160ms ease;
+}
 .dex-sheet button {
   display: flex;
   justify-content: center;
@@ -58,7 +62,7 @@
   grid-template: 100% / 100%;
   place-items: center;
   background: color-mix(in srgb, var(--species) 16%, var(--paper));
-  height: clamp(116px, 65cqi, 144px);
+  height: clamp(120px, 71cqi, 162px);
   overflow: hidden;
 }
 .dex-art > * {
@@ -68,8 +72,19 @@
   min-height: 0;
   object-fit: contain;
 }
-.dex-plate {
-  color: color-mix(in srgb, var(--species) 32%, transparent);
+.dex-landscape {
+  pointer-events: none;
+}
+.dex-card .dex-art img {
+  height: 88%;
+  align-self: end;
+  margin-bottom: 3cqi;
+  transition: transform 230ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .dex-card:has(.dex-details:hover) .dex-art img {
+    transform: translateY(-2px) scale(1.05);
+  }
 }
 .dex-art img {
   position: relative;
@@ -83,9 +98,14 @@
 }
 .dex-card .dex-number {
   position: absolute;
-  top: 12px;
-  left: 12px;
-  color: var(--ink);
+  top: 10px;
+  left: 9px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: #fff9e6;
+  color: #192f31;
+  font: 700 12px/16px var(--guide-display, sans-serif);
+  letter-spacing: 0.025em;
 }
 .dex-sheet h3 {
   font-family: var(--guide-display, inherit);
@@ -98,7 +118,10 @@
   overflow: hidden;
 }
 .dex-card h3 {
-  margin: 8px 12px 4px;
+  margin: 9px 14px 5px;
+  font-size: 21px;
+  line-height: 26px;
+  letter-spacing: -0.035em;
 }
 .dex-types {
   display: flex;
@@ -106,9 +129,10 @@
   flex-wrap: wrap;
 }
 .dex-card .dex-types {
-  margin: 0 12px 10px;
+  margin: 0 14px 12px;
+  align-items: center;
 }
-.dex-types span {
+.dex-types > span {
   background: color-mix(in srgb, var(--badge) 22%, var(--paper));
   color: color-mix(in srgb, var(--badge) 13%, var(--ink));
   border-radius: 7px;
@@ -117,6 +141,17 @@
   line-height: 21px;
   font-weight: 700;
   text-transform: capitalize;
+}
+.dex-reading {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 700;
+}
+.dex-reading b {
+  font-size: 10px;
+  letter-spacing: 0.04em;
 }
 .dex-grip,
 .dex-actions,
@@ -135,8 +170,14 @@
 }
 .dex-card .dex-grip {
   position: absolute;
-  left: 4px;
-  top: 34px;
+  left: 6px;
+  top: 35px;
+  color: #193233;
+}
+.dex-card .dex-grip svg {
+  padding: 3px 1px;
+  background: #fff9e6;
+  border-radius: 4px;
 }
 .dex-star {
   width: 44px;
@@ -146,12 +187,25 @@
   position: absolute;
   top: 0;
   right: 0;
+  color: #193233;
+}
+.dex-card .dex-star svg {
+  width: 30px;
+  padding: 5px;
+  background: #fff9e6;
+  border-radius: 50%;
 }
 .dex-star svg {
   width: 20px;
 }
-.dex-star[aria-pressed='true'] {
+.dex-card .dex-star[aria-pressed='true'] svg {
+  color: #875006;
+}
+.dex-row .dex-star[aria-pressed='true'] {
   color: #965700;
+}
+.dex-entry[data-theme='dark'] .dex-row .dex-star[aria-pressed='true'] {
+  color: #ffda80;
 }
 .dex-actions {
   display: flex;
@@ -186,20 +240,36 @@
 }
 .dex-actions [aria-pressed='true'],
 .dex-actions button:enabled:hover,
-.dex-star:hover,
+.dex-row .dex-star:hover,
 .dex-nav button:enabled:hover {
   color: var(--accent, var(--guide-accent, #08786e));
   background: color-mix(in srgb, currentColor 9%, transparent);
 }
+.dex-card .dex-star:hover svg {
+  background: #ffdf82;
+}
+.dex-card .dex-star:focus-visible {
+  outline-color: #152c2e;
+  background: #fff9e6;
+}
+.dex-card .dex-details:focus-visible {
+  box-shadow: inset 0 0 0 5px var(--paper);
+}
+@container (max-width:236px) {
+  .dex-card .dex-types > span {
+    padding: 0 6px;
+  }
+}
 @container (max-width:210px) {
   .dex-card h3 {
-    font-size: 16px;
-    margin: 6px 6px 3px;
+    font-size: 17px;
+    line-height: 23px;
+    margin: 7px 8px 3px;
   }
   .dex-card .dex-types {
     margin: 0 6px 7px;
   }
-  .dex-types span {
+  .dex-card .dex-types > span {
     font-size: 11px;
     padding: 0 4px;
   }
@@ -211,13 +281,27 @@
     left: 7px;
     top: 7px;
     font-size: 11px;
+    padding: 1px 4px;
   }
-  .dex-card .dex-art {
-    padding-top: 18px;
+  .dex-card .dex-art img {
+    height: 80%;
   }
   .dex-card .dex-grip {
-    top: 26px;
-    left: 0;
+    top: 25px;
+    left: 2px;
+  }
+  .dex-card .dex-reading[data-ranked='false'] {
+    display: none;
+  }
+  .dex-card .dex-reading[data-ranked='true'] {
+    position: absolute;
+    right: 6px;
+    top: calc(clamp(120px, 71cqi, 162px) - 24px);
+    padding: 0 5px;
+    border-radius: 5px;
+    font-size: 11px;
+    background: #fff9e6;
+    color: #192f31;
   }
 }
 @container (max-width:184px) {

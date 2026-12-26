@@ -218,6 +218,41 @@ const AppHeader: React.FC<AppHeaderProps> = memo(({ onRandomPokemon, teamAnchorR
             <p>Field guide</p>
           </div>
         </div>
+        <div className="guide-search" data-tour="search-bar">
+          <SearchBar
+            id="main-search"
+            value={searchTerm}
+            onChange={handleSearchChange}
+            placeholder={isCyberpunk ? 'Scan database...' : 'Search by name or number'}
+            className="w-full min-w-0"
+            isCyberpunk={isCyberpunk}
+            theme={theme}
+            inputRef={searchInputRef}
+          />
+          <button
+            type="button"
+            onClick={onRandomPokemon}
+            className={`guide-random ${headerFocusRingClassName}`}
+            title="Random Pokemon (Shift + R)"
+            aria-label="Random Pokemon"
+          >
+            <svg
+              width="22"
+              height="22"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              aria-hidden="true"
+              strokeWidth="1.8"
+            >
+              <g transform="rotate(-13 12 12)">
+                <rect x="3" y="3" width="18" height="18" rx="4" />
+                <path strokeWidth="3" strokeLinecap="round" d="M8 8h0m8 0h0m-4 4h0m-4 4h0m8 0h0" />
+              </g>
+            </svg>
+            <span>Random</span>
+          </button>
+        </div>
         <div className="guide-nav flex">
           <span ref={teamAnchorRef} className="lg:hidden" />
           {/* Mobile drawer toggle - visible below md */}
@@ -579,40 +614,6 @@ const AppHeader: React.FC<AppHeaderProps> = memo(({ onRandomPokemon, teamAnchorR
               )}
             </button>
           </div>
-        </div>
-        <div className="guide-search" data-tour="search-bar">
-          <SearchBar
-            id="main-search"
-            value={searchTerm}
-            onChange={handleSearchChange}
-            placeholder={isCyberpunk ? 'Scan database...' : 'Search by name or number'}
-            className="w-full min-w-0"
-            isCyberpunk={isCyberpunk}
-            theme={theme}
-            inputRef={searchInputRef}
-          />
-          <button
-            type="button"
-            onClick={onRandomPokemon}
-            className={`guide-random ${headerFocusRingClassName}`}
-            title="Random Pokemon (Shift + R)"
-            aria-label="Random Pokemon"
-          >
-            <svg
-              className="w-6 h-6"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              aria-hidden="true"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M3 6h2c6 0 8 12 14 12h2m-3-3 3 3-3 3M3 18h2c2 0 3.5-1.5 5-3.5M14 9c1.5-2 3-3 5-3h2m-3-3 3 3-3 3"
-              />
-            </svg>
-          </button>
         </div>
       </div>
 

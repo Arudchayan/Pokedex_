@@ -25,6 +25,27 @@ describe('PokemonCard', () => {
   const onAddToTeam = vi.fn();
   const onToggleFavorite = vi.fn();
 
+  it('shows the selected base stat and only totals complete stat sets', () => {
+    const stats = [
+      { name: 'hp', value: 35 },
+      { name: 'attack', value: 55 },
+      { name: 'defense', value: 40 },
+      { name: 'special-attack', value: 50 },
+      { name: 'special-defense', value: 50 },
+      { name: 'speed', value: 90 },
+    ];
+    const props = { pokemon: { ...mockPokemon, stats }, onSelect, theme: 'light' };
+    const view = renderWithProvider(<PokemonCard {...props} />);
+    expect(screen.getByTitle('Base stat total')).toHaveTextContent('320');
+    view.rerender(<PokemonCard {...props} sortBy="speed" />);
+    expect(screen.getByTitle('Base speed')).toHaveTextContent('90');
+    expect(screen.queryByTitle('Base stat total')).toBeNull();
+    view.rerender(
+      <PokemonCard {...props} pokemon={{ ...mockPokemon, stats: stats.slice(0, 5) }} />
+    );
+    expect(screen.queryByTitle('Base stat total')).toBeNull();
+  });
+
   it('uses the small shiny sprite on limited data and falls back if it is unavailable', () => {
     const base = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
     const official = `${base}other/official-artwork/shiny/25.png`;
