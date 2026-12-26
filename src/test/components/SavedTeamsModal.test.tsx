@@ -101,6 +101,37 @@ describe('SavedTeamsModal', () => {
     expect(screen.getByLabelText('New team name')).toHaveValue('');
   });
 
+  it('finds the last of 50 rosters by team or species and loads the original members', () => {
+    const savedTeams = Array.from({ length: 50 }, (_, i) => ({
+      ...mockSavedTeams[0],
+      id: String(i),
+      name: `Squad ${i + 1}`,
+      team: i === 49 ? [{ ...mockTeam[0], name: 'pikachu', id: 25 }] : mockTeam,
+    }));
+    usePokemonStore.setState({ savedTeams });
+    const load = vi.fn();
+    render(
+      <SavedTeamsModal
+        isOpen
+        currentTeam={mockTeam}
+        onLoadTeam={load}
+        onClose={vi.fn()}
+        theme="dark"
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Show more teams' }));
+    expect(screen.getByText('Squad 16')).toBeVisible();
+    const search = screen.getByRole('searchbox', { name: 'Find a team or Pokémon' });
+    fireEvent.change(search, { target: { value: 'squad 50' } });
+    expect(screen.getByText('Squad 50')).toBeVisible();
+    fireEvent.change(search, { target: { value: 'missing' } });
+    expect(screen.getByText('No matching teams.')).toBeVisible();
+    fireEvent.change(search, { target: { value: 'PiKaChu' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Load' }));
+    expect(load).toHaveBeenCalledWith(savedTeams[49].team);
+    expect(usePokemonStore.getState().savedTeams).toBe(savedTeams);
+  });
+
   it('requires confirmation to delete a team', () => {
     render(
       <SavedTeamsModal
@@ -116,7 +147,7 @@ describe('SavedTeamsModal', () => {
 
     // First click: Should NOT delete, but change text
     fireEvent.click(deleteBtn);
-    expect(screen.getByText('Confirm?')).toBeDefined();
+    expect(screen.getByText('Confirm deletion')).toBeVisible();
 
     // Verify aria-label change
     expect(screen.getByLabelText('Confirm deletion')).toBeDefined();
