@@ -1,36 +1,35 @@
 import React from 'react';
 import { Skeleton } from './Skeleton';
+import { useCatalogLayout } from '../../hooks/useCatalogLayout';
+import '../pokemon/entries.css';
 
 // ---------------------------------------------------------------------------
 // PokemonCardSkeleton
 // ---------------------------------------------------------------------------
 
-/**
- * Skeleton matching the PokemonCard layout:
- * aspect-square container → image area → name → type badges.
- */
-export const PokemonCardSkeleton: React.FC<{ className?: string }> = ({ className }) => (
-  <div
-    aria-hidden="true"
-    className={`rounded-2xl overflow-hidden border bg-white dark:bg-slate-800/50 border-slate-200 dark:border-white/10 ${className ?? ''}`}
-  >
-    {/* Image area – 60 % of height */}
-    <div className="aspect-[1/0.6] w-full">
-      <Skeleton animation="wave" className="w-full h-full !rounded-none" />
-    </div>
-
-    {/* Text / badges area */}
-    <div className="p-4 space-y-3">
-      {/* Pokemon number */}
-      <Skeleton animation="wave" width="30%" height="0.75rem" rounded="md" />
-
-      {/* Pokemon name */}
-      <Skeleton animation="wave" width="66%" height="1.25rem" rounded="md" />
-
-      {/* Type badges */}
-      <div className="flex gap-2">
-        <Skeleton animation="wave" width="3.5rem" height="1.25rem" rounded="full" />
-        <Skeleton animation="wave" width="3.5rem" height="1.25rem" rounded="full" />
+export const PokemonCardSkeleton: React.FC<{ className?: string; row?: boolean }> = ({
+  className,
+  row,
+}) => (
+  <div aria-hidden="true" className={`dex-entry ${className ?? ''}`}>
+    <div className={`dex-sheet ${row ? 'dex-row' : 'dex-card'}`}>
+      <div className="dex-art">
+        <Skeleton rounded="none" className="opacity-30" />
+      </div>
+      <Skeleton className="dex-number" width={38} height={12} />
+      <h3>
+        <span className="inline-block h-4 w-2/3 rounded bg-slate-500/30" />
+      </h3>
+      <div className="dex-types">
+        <Skeleton width={46} height={21} />
+        <Skeleton width={46} height={21} />
+      </div>
+      {row && <Skeleton className="dex-stats" height={32} />}
+      <div className="dex-actions">
+        <div className="flex h-11 flex-1 items-center justify-around gap-2">
+          <Skeleton width={40} height={14} />
+          <Skeleton width={40} height={14} />
+        </div>
       </div>
     </div>
   </div>
@@ -160,20 +159,26 @@ CalculatorSkeleton.displayName = 'CalculatorSkeleton';
 export interface PokemonGridSkeletonProps {
   /** Number of card skeletons to render. @default 12 */
   count?: number;
+  viewMode?: 'grid' | 'list';
+  gridColumnsOverride?: number;
 }
 
 /**
  * Renders a responsive grid of PokemonCardSkeleton placeholders.
  */
-export const PokemonGridSkeleton: React.FC<PokemonGridSkeletonProps> = ({ count = 12 }) => (
-  <div
-    aria-hidden="true"
-    className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4"
-  >
-    {Array.from({ length: count }).map((_, i) => (
-      <PokemonCardSkeleton key={i} />
-    ))}
-  </div>
-);
+export const PokemonGridSkeleton: React.FC<PokemonGridSkeletonProps> = ({
+  count = 12,
+  viewMode = 'grid',
+  gridColumnsOverride,
+}) => {
+  const { style } = useCatalogLayout(viewMode, gridColumnsOverride);
+  return (
+    <div aria-hidden="true" style={style}>
+      {Array.from({ length: count }).map((_, i) => (
+        <PokemonCardSkeleton key={i} row={viewMode === 'list'} />
+      ))}
+    </div>
+  );
+};
 
 PokemonGridSkeleton.displayName = 'PokemonGridSkeleton';

@@ -5,6 +5,7 @@ import PokemonGridItem from './PokemonGridItem';
 import PokemonListRow from './PokemonListRow';
 import PaginationControls from '../layout/PaginationControls';
 import { POKEMON_PER_PAGE } from '../../constants';
+import { useCatalogLayout } from '../../hooks/useCatalogLayout';
 
 interface VirtualPokemonListProps {
   pokemonList: PokemonListItem[];
@@ -31,27 +32,6 @@ const GRID_ROW_HEIGHT = 274;
 const GRID_ROW_HEIGHT_MOBILE = 232;
 const LIST_ROW_HEIGHT = 102;
 
-const getGridColumns = (width: number) => {
-  if (width >= 1280) return 4;
-  if (width >= 1024) return 3;
-  if (width >= 640) return 2;
-  return 2;
-};
-
-const useGridColumns = () => {
-  const [columns, setColumns] = useState(() =>
-    typeof window === 'undefined' ? 4 : getGridColumns(window.innerWidth)
-  );
-
-  useEffect(() => {
-    const handleResize = () => setColumns(getGridColumns(window.innerWidth));
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
-
-  return columns;
-};
-
 const VirtualPokemonList: React.FC<VirtualPokemonListProps> = ({
   pokemonList,
   viewMode,
@@ -74,9 +54,7 @@ const VirtualPokemonList: React.FC<VirtualPokemonListProps> = ({
   const [requestedPage, setCurrentPage] = useState(1);
   const totalPages = Math.max(1, Math.ceil((pokemonList?.length || 0) / POKEMON_PER_PAGE));
   const currentPage = Math.min(requestedPage, totalPages);
-  const detectedGridColumns = useGridColumns();
-  const gridColumns = gridColumnsOverride ?? detectedGridColumns;
-  const columns = viewMode === 'grid' ? gridColumns : 1;
+  const { columns, isMobile, style } = useCatalogLayout(viewMode, gridColumnsOverride);
   const isVirtualized = !isPaginationEnabled;
 
   const itemsToRender = useMemo(() => {
@@ -91,7 +69,6 @@ const VirtualPokemonList: React.FC<VirtualPokemonListProps> = ({
 
   const rowCount = Math.ceil(itemsToRender.length / columns);
 
-  const isMobile = typeof window !== 'undefined' && window.innerWidth < 640;
   const virtualizer = useWindowVirtualizer({
     count: isVirtualized ? rowCount : 0,
     estimateSize: () =>
@@ -181,7 +158,6 @@ const VirtualPokemonList: React.FC<VirtualPokemonListProps> = ({
     const start = rowIndex * columns;
     const rowPokemon = itemsToRender.slice(start, start + columns);
     if (rowPokemon.length === 0) return null;
-    const gap = viewMode === 'list' ? 12 : isMobile ? 8 : 16;
 
     return (
       <div
@@ -194,10 +170,7 @@ const VirtualPokemonList: React.FC<VirtualPokemonListProps> = ({
           position: virtualRow ? 'absolute' : 'relative',
           top: virtualRow?.start,
           width: '100%',
-          paddingBottom: gap,
-          display: 'grid',
-          gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-          gap,
+          ...style,
         }}
       >
         {rowPokemon.map((pokemon) => {

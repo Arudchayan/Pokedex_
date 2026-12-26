@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { screen, fireEvent } from '@testing-library/react';
+import { act, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProvider } from '../../test/utils';
 import PokemonCard from './PokemonCard';
@@ -30,19 +30,30 @@ describe('PokemonCard', () => {
     const image = screen.getByAltText('pikachu');
     const media = vi.fn();
     vi.stubGlobal('matchMedia', media);
+    vi.useFakeTimers();
     try {
       media.mockReturnValue({ matches: false } as MediaQueryList);
       fireEvent.pointerEnter(image, { pointerType: 'mouse' });
+      act(() => vi.advanceTimersByTime(200));
       expect(image).toHaveAttribute('src', 'pikachu.png');
       media.mockReturnValue({ matches: true } as MediaQueryList);
       fireEvent.pointerEnter(image, { pointerType: 'touch' });
       fireEvent.mouseEnter(image);
+      act(() => vi.advanceTimersByTime(200));
       expect(image).toHaveAttribute('src', 'pikachu.png');
       fireEvent.pointerEnter(image, { pointerType: 'mouse' });
+      act(() => vi.advanceTimersByTime(150));
+      expect(image).toHaveAttribute('src', 'pikachu.png');
+      fireEvent.pointerLeave(image, { pointerType: 'mouse' });
+      act(() => vi.advanceTimersByTime(200));
+      expect(image).toHaveAttribute('src', 'pikachu.png');
+      fireEvent.pointerEnter(image, { pointerType: 'mouse' });
+      act(() => vi.advanceTimersByTime(175));
       expect(image).toHaveAttribute('src', 'pikachu-shiny.png');
       fireEvent.pointerLeave(image, { pointerType: 'mouse' });
       expect(image).toHaveAttribute('src', 'pikachu.png');
     } finally {
+      vi.useRealTimers();
       vi.unstubAllGlobals();
     }
   });

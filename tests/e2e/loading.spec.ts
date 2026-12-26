@@ -1,0 +1,73 @@
+import { test, expect, type Locator } from '@playwright/test';
+import { skipWalkthroughOnboarding } from './helpers';
+
+const pokemon = Array.from({ length: 60 }, (_, i) => ({
+  id: i + 1,
+  name: `pokemon-${i + 1}`,
+  pokemontypes: [{ type: { name: 'grass' } }, { type: { name: 'poison' } }],
+  pokemonstats: [],
+  pokemonabilities: [],
+}));
+
+const bounds = (entries: Locator) =>
+  entries.evaluateAll((nodes) =>
+    nodes.slice(0, 5).map((node) => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return { x, y, width, height };
+    })
+  );
+
+for (const width of [1440, 390, 768, 1100]) {
+  for (const mode of ['grid', 'list']) {
+    test(`${mode} loading at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await skipWalkthroughOnboarding(page);
+      let release!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route('https://graphql.pokeapi.co/v1beta2', async (route) => {
+        await pending;
+        await route.fulfill({ json: { data: { pokemon } } });
+      });
+      const images: string[] = [];
+      await page.route('**/sprites/pokemon/**', async (route) => {
+        images.push(route.request().url());
+        await route.fulfill({
+          contentType: 'image/svg+xml',
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"/>',
+        });
+      });
+      await page.goto('/', { waitUntil: 'domcontentloaded' });
+      if (mode === 'list') await page.getByRole('button', { name: 'List View' }).click();
+      const results = page.getByRole('region', { name: 'Pokemon results' });
+      await expect(results).toHaveAttribute('aria-busy', 'true');
+      const sheets = results.locator('.dex-sheet');
+      await expect(sheets.first()).toBeVisible();
+      const before = await bounds(sheets);
+      release();
+      await expect(results).toHaveAttribute('aria-busy', 'false');
+      await expect(results.locator('.dex-art img').first()).toHaveJSProperty('naturalWidth', 96);
+      const after = await bounds(sheets);
+      expect(after).toHaveLength(5);
+      after.forEach(({ y, ...box }, index) => {
+        const { y: top, ...placeholder } = before[index];
+        expect(box).toEqual(placeholder);
+        // The virtualizer rounds measured heights to whole pixels.
+        expect(Math.abs(y - top)).toBeLessThanOrEqual(1);
+      });
+      expect(images.length).toBeGreaterThan(0);
+      expect(images.length).toBeLessThanOrEqual(mode === 'grid' ? 16 : 10);
+      for (const url of images) {
+        expect(url.includes('/official-artwork/')).toBe(mode === 'grid');
+        expect(url).not.toContain('/shiny/');
+      }
+      const distant = results.locator('[data-poke-id="12"] .dex-art img');
+      const target =
+        mode === 'grid' ? results.locator('[data-poke-id="16"] .dex-art img') : distant;
+      await expect(target).not.toHaveAttribute('src', /.+/);
+      await target.scrollIntoViewIfNeeded();
+      await expect(target).toHaveJSProperty('naturalWidth', 96);
+    });
+  }
+}
