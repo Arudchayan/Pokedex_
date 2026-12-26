@@ -2,6 +2,15 @@
 
 Reference commit: `352603c`. Tests run on Windows with Node 24.19.0, npm 11.17.0 and Playwright Chromium. Use `npm ci` and the locked browser version. The product is a client-side reference and team planner for National Dex entries 1–1025. Local teams, shared URLs, saved preferences, the three theme styles, tools and optional tours must survive the changes.
 
+## Before and after
+
+- **Desktop, 1440×900:** [original](../assets/screenshots/before-1440.png) · [field guide](../assets/screenshots/home.png) · [light theme](../assets/screenshots/light.png). The first card moved from y=859 to y=260. Eight cards fit entirely on screen, up from zero.
+- **Phone, 390×844:** [original](../assets/screenshots/before-390.png) · [field guide](../assets/screenshots/home-390.png). The first card moved from y=333 to y=282. Four complete cards fit, up from two. The team shortcut moved into the header.
+- **Other widths:** [320px](../assets/screenshots/home-320.png) · [1024px](../assets/screenshots/home-1024.png). The catalog fits four and three complete cards respectively. No horizontal page overflow occurred at any of the four widths. The browser tests switch between Scroll and Pages with 1,025 favorites.
+- **Team planning:** [edited roster](../assets/screenshots/team-builder.png) · [recovery screen](../assets/screenshots/recovery.png). In a disposable browser profile, importing Galarian Weezing, saving the editor, removing URL state and reloading kept `Ability: Neutralizing Gas`. Appending `!` to the stored record paused writes. The original download and retained copy both matched the damaged text. Repair restored the exact export.
+
+The candidate screenshots and the Weezing recovery exercise used a local production build of the combined changes through [#186](https://github.com/Arudchayan/Pokedex_/pull/186) at `4f6100c`, [#188](https://github.com/Arudchayan/Pokedex_/pull/188), [#190](https://github.com/Arudchayan/Pokedex_/pull/190) and [#191](https://github.com/Arudchayan/Pokedex_/pull/191). The screenshots use the live service, with the service worker blocked to capture the layout without offline-ready notifications. The separate offline test requires an active service worker.
+
 ## Scoring method
 
 Ten dimensions worth ten points each. Each dimension starts with the stated credit for verified existing capabilities. The balance consists of named, independently testable improvements. Regressions lose the associated credit. This is a product review rubric; it does not certify accessibility, battle legality or field performance. Require at least 90 points, no known data-loss issue, no unresolved critical review finding, passing integrated build, tests and required CI before release.
@@ -56,9 +65,21 @@ npx playwright test --config=tests/live/playwright.config.ts --reporter=list
 
 To limit local resource contention, set `VITEST_MAX_WORKERS=2` before `npm run check`. Set `PLAYWRIGHT_PORT` to an unused port to isolate the browser tests from an existing development server. Neither setting changes assertions, timeouts or coverage thresholds.
 
-The first Playwright command exercises repeatable scenarios with local fixtures. The last command starts a production preview on port 4178 and needs internet access. It uses disposable browser contexts and has no retries. Its offline test checks both fonts, a full catalog, search, favorites and a team after removing URL state. It ages the cached catalog, reloads without a network, verifies a fresh response on reconnect, then opens and dismisses a detail view at phone width. The size tests record layout and image requests for both screen sizes with and without Save-Data, and require every visible illustration to decode. The preference is simulated; the public image responses are real. The regional team test covers the Raichu export described above. Use the HTML reporter for screenshot and request attachments.
+The first Playwright test command exercises repeatable scenarios with local fixtures. The last command starts a production preview on port 4178 and needs internet access. It uses disposable browser contexts and has no retries.
+
+- [Offline and reconnect](../tests/live/catalog.spec.ts) checks both fonts, a full catalog, search, favorites and a team after removing URL state. It ages the cached catalog, reloads without a network, verifies a fresh response on reconnect, then opens and dismisses a detail view at phone width.
+- [Image transfers](../tests/live/catalog-size.spec.ts) records layout and requests for both screen sizes with and without Save-Data, and requires every visible illustration to decode. The preference is simulated; the public image responses are real.
+- [Regional identity](../tests/live/teams.spec.ts) checks the exact Raichu export described above.
+- [Accessibility](../tests/live/accessibility.spec.ts) scans desktop and mobile catalogs, export, import, invalid input, moves, stats, details and both mobile team views in each theme. Violations fail the test. Use `--reporter=html` for screenshots, requests and axe results, including incomplete checks that need human review.
 
 To verify the release manually, use a separate browser profile. Save an edited team and export a backup. Restore the backup in a second tab, then try editing the first tab: it should surface the conflict and preserve the restored collection. Check that import confirmation can be canceled without losing the draft. Navigate the grid using arrows, Home and End, then Tab to the independent actions. Confirm that Escape dismisses the topmost open control and returns focus to its trigger. Check both themes and a 320px viewport. Automated scans alone cannot establish screen-reader or physical-device usability.
+
+## Limits and release checks
+
+- **Browser storage:** Persistence requires Web Locks and local storage on HTTPS or localhost. Browsers can suppress exit warnings. Older clients can bypass the lock. Back up before switching versions; keep any draft before reloading a stale tab. JSON restore is capped at 2,000,000 characters. Retained legacy and recovery records consume local storage. Automatic repair covers only the case where dropping one trailing character produces a supported record.
+- **Game data:** The planner supports 57 regional varieties and one form of each species per roster. It identifies unsupported varieties. Availability comes from PokéAPI version groups; transfer rules and competition restrictions require a separate check. A first visit needs a working service. An incomplete initial response has no older local catalog to fall back to.
+- **Scope of verification:** Tests cover Chromium at simulated viewport sizes. An axe pass does not certify WCAG conformance. Test with assistive technology and on physical phones before making broader claims. Local production previews do not verify host redirects, headers or service worker upgrades on the deployed origin.
+- **Deployment:** Require a successful hosting preview for the reviewed revision. Check `/`, `/pokemon/25`, an unknown URL, an existing local team, offline reload and reconnection in a disposable profile. Preserve the original records and pause edits if a rollback is needed. Older builds may not understand regional customizations.
 
 ## Priorities and references
 
