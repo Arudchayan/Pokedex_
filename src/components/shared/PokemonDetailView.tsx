@@ -27,8 +27,9 @@ import '../pokemon/entries.css';
 interface PokemonDetailViewProps {
   pokemonId: number;
   onClose: () => void;
-  onNext: () => void;
-  onPrevious: () => void;
+  navigationLabel?: string;
+  onNext?: () => void;
+  onPrevious?: () => void;
   onSelect?: (id: number) => void;
   onAddToTeam?: (pokemon: PokemonListItem) => void;
   onRemoveFromTeam?: (id: number) => void;
@@ -44,6 +45,7 @@ interface PokemonDetailViewProps {
 const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
   pokemonId,
   onClose,
+  navigationLabel,
   onNext,
   onPrevious,
   onSelect,
@@ -60,6 +62,19 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const focusedNavButton = useRef<HTMLButtonElement | null>(null);
+  React.useLayoutEffect(() => {
+    // Some browsers blur a newly disabled button before the layout effect runs.
+    const button = focusedNavButton.current;
+    if (
+      button?.disabled &&
+      (document.activeElement === button || document.activeElement === document.body)
+    ) {
+      button.parentElement
+        ?.querySelector<HTMLButtonElement>('button:enabled')
+        ?.focus({ preventScroll: true });
+    }
+  }, [onNext, onPrevious]);
   React.useLayoutEffect(() => {
     if (panelRef.current) panelRef.current.scrollTop = 0;
   }, [pokemonId]);
@@ -158,14 +173,10 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
             ))
         )
           return;
+        const navigate = e.key === 'ArrowLeft' ? onPreviousRef.current : onNextRef.current;
+        if (!navigate) return;
         e.preventDefault();
-      }
-      if (e.key === 'ArrowLeft') {
-        onPreviousRef.current();
-        return;
-      }
-      if (e.key === 'ArrowRight') {
-        onNextRef.current();
+        navigate();
         return;
       }
       if (e.key !== 'Tab') return;
@@ -331,8 +342,19 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="dex-nav">
-          <button onClick={onPrevious} aria-label="Previous Pokemon">
+        <div
+          className="dex-nav"
+          role="group"
+          aria-label={navigationLabel}
+          onFocus={(event) => {
+            if (event.target instanceof HTMLButtonElement) focusedNavButton.current = event.target;
+          }}
+          onBlur={(event) => {
+            if (!(event.target instanceof HTMLButtonElement && event.target.disabled))
+              focusedNavButton.current = null;
+          }}
+        >
+          <button onClick={onPrevious} disabled={!onPrevious} aria-label="Previous Pokemon">
             <svg
               xmlns="http://www.w3.org/2000/svg"
               className="h-12 w-12"
@@ -348,7 +370,7 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
               />
             </svg>
           </button>
-          <button onClick={onNext} aria-label="Next Pokemon">
+          <button onClick={onNext} disabled={!onNext} aria-label="Next Pokemon">
             <svg
               xmlns="http://www.w3.org/2000/svg"
               className="h-12 w-12"
@@ -359,6 +381,9 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
             </svg>
           </button>
+          <span className="ml-2 text-sm font-medium" aria-live="polite">
+            {navigationLabel}
+          </span>
           <button onClick={onClose} aria-label="Close">
             <svg
               xmlns="http://www.w3.org/2000/svg"

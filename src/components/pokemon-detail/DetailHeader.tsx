@@ -148,8 +148,8 @@ const DetailHeader: React.FC<DetailHeaderProps> = ({
             disabled={!isInTeam && teamIsFull}
             className={`rounded-full px-4 py-2 text-sm font-semibold uppercase tracking-wide transition focus:outline-none focus:ring-2 focus:ring-primary-400/60 ${
               isInTeam
-                ? 'border border-red-400/60 bg-red-500/20 text-red-500 hover:bg-red-500/30'
-                : 'border border-primary-400/60 bg-primary-500/20 text-primary-500 hover:bg-primary-500/30 disabled:cursor-not-allowed disabled:opacity-40'
+                ? 'border border-red-400/60 bg-red-50 text-red-800 hover:bg-red-100 dark:bg-red-950 dark:text-red-200 dark:hover:bg-red-900'
+                : 'border border-teal-600 bg-teal-700 text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60'
             }`}
           >
             {isInTeam ? 'Remove from team' : teamIsFull ? 'Team full' : 'Add to team'}
@@ -173,7 +173,7 @@ const DetailHeader: React.FC<DetailHeaderProps> = ({
         )}
       </div>
       {teamIsFull && !isInTeam && onAddToTeam && (
-        <p className="mt-2 text-xs font-semibold uppercase tracking-wide text-red-400">
+        <p className="mt-2 text-xs font-semibold uppercase tracking-wide text-red-800 dark:text-red-200">
           Team is full. Remove a Pokemon before adding another.
         </p>
       )}

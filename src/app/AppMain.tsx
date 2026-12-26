@@ -776,7 +776,7 @@ export default function AppMain({ controller, teamAnchor }: Props) {
                       ? 'text-slate-300 hover:bg-white/10 hover:text-white'
                       : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                   }`}
-                  aria-label="Close full team builder"
+                  aria-label="Done, close full team builder"
                 >
                   Done
                 </button>

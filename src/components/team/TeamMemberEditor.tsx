@@ -80,7 +80,11 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
   const [nature, setNature] = useState<string>('Hardy');
   const [item, setItem] = useState<string>('');
   const [itemSearch, setItemSearch] = useState('');
+  const pendingItem = itemSearch !== item;
+  const saveBlocked = overLimit || pendingItem;
   const [showItemDropdown, setShowItemDropdown] = useState(false);
+  const [activeItem, setActiveItem] = useState(-1);
+  const formId = React.useId();
   const [isShiny, setIsShiny] = useState(false);
 
   // Stats State
@@ -170,7 +174,7 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
   }, [member, queryClient]);
 
   const handleSave = () => {
-    if (overLimit) return;
+    if (saveBlocked) return;
     // Determine the correct image URL based on shiny state
     // We prefer the fresh data from details if available, otherwise fallback to member props
     let finalImageUrl = member.imageUrl;
@@ -274,6 +278,45 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
       .slice(0, 10);
   }, [items, itemSearch]);
 
+  const itemsOpen = showItemDropdown && filteredItems.length > 0;
+  const activeId = itemsOpen && activeItem >= 0 ? `${formId}-option-${activeItem}` : undefined;
+  useEffect(() => {
+    if (activeId) document.getElementById(activeId)?.scrollIntoView?.({ block: 'nearest' });
+  }, [activeId]);
+
+  const closeItems = () => {
+    setShowItemDropdown(false);
+    setActiveItem(-1);
+  };
+
+  const selectItem = (choice: Item) => {
+    setItem(choice.name);
+    setItemSearch(choice.name);
+    closeItems();
+  };
+
+  const handleItemKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    const { key } = event;
+    const count = filteredItems.length;
+    if (itemsOpen && key === 'Escape') {
+      event.preventDefault();
+      closeItems();
+    } else if (itemsOpen && key === 'Enter' && activeItem >= 0) {
+      event.preventDefault();
+      selectItem(filteredItems[activeItem]);
+    } else if (count && (key === 'ArrowDown' || key === 'ArrowUp')) {
+      event.preventDefault();
+      setShowItemDropdown(true);
+      setActiveItem(
+        key === 'ArrowDown'
+          ? (activeItem + 1) % count
+          : activeItem <= 0
+            ? count - 1
+            : activeItem - 1
+      );
+    }
+  };
+
   const totalEVs = (Object.values(evs) as number[]).reduce((a, b) => a + b, 0);
 
   if (loading) {
@@ -282,9 +325,11 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
 
   if (error) {
     return (
-      <div className="bg-white p-6 rounded-xl text-center">
-        <p className="text-red-500 font-bold mb-4">{error}</p>
-        <button onClick={onClose} className="px-4 py-2 bg-slate-200 rounded-lg">
+      <div className="bg-white dark:bg-slate-900 p-6 rounded-xl text-center">
+        <p role="alert" className="text-red-700 dark:text-red-300 font-bold mb-4">
+          {error}
+        </p>
+        <button onClick={onClose} className="px-4 py-2 bg-slate-200 text-slate-900 rounded-lg">
           Close
         </button>
       </div>
@@ -331,7 +376,7 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
         </div>
         <button
           onClick={onClose}
-          className="text-slate-400 hover:text-white"
+          className="rounded-lg p-1 text-[var(--guide-muted)] hover:text-[var(--guide-ink)] hover:bg-[var(--guide-soft)]"
           aria-label="Close editor"
           title="Close"
         >
@@ -357,7 +402,7 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
           aria-controls="panel-main"
           id="tab-main"
           onClick={() => setActiveTab('main')}
-          className={`flex-1 py-3 font-bold text-sm uppercase tracking-wide transition-colors ${activeTab === 'main' ? 'text-primary-500 border-b-2 border-primary-500 bg-primary-500/5' : 'text-slate-500 hover:text-slate-300'}`}
+          className="guide-dialog-tab flex-1 py-3 font-bold text-sm uppercase tracking-wide"
         >
           Moves & Info
         </button>
@@ -367,7 +412,7 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
           aria-controls="panel-stats"
           id="tab-stats"
           onClick={() => setActiveTab('stats')}
-          className={`flex-1 py-3 font-bold text-sm uppercase tracking-wide transition-colors ${activeTab === 'stats' ? 'text-primary-500 border-b-2 border-primary-500 bg-primary-500/5' : 'text-slate-500 hover:text-slate-300'}`}
+          className="guide-dialog-tab flex-1 py-3 font-bold text-sm uppercase tracking-wide"
         >
           Stats & EVs
         </button>
@@ -381,10 +426,14 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Ability */}
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider mb-2 opacity-70">
+                <label
+                  htmlFor={`${formId}-ability`}
+                  className="block text-xs font-bold uppercase tracking-wider mb-2 opacity-70"
+                >
                   Ability
                 </label>
                 <select
+                  id={`${formId}-ability`}
                   value={ability}
                   onChange={(e) => setAbility(e.target.value)}
                   className={`w-full p-3 rounded-lg border focus:outline-none focus:ring-2 focus:ring-primary-500 capitalize ${theme === 'dark' ? 'bg-black/20 border-white/10' : 'bg-slate-50 border-slate-200'}`}
@@ -399,10 +448,14 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
 
               {/* Nature */}
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider mb-2 opacity-70">
+                <label
+                  htmlFor={`${formId}-nature`}
+                  className="block text-xs font-bold uppercase tracking-wider mb-2 opacity-70"
+                >
                   Nature
                 </label>
                 <select
+                  id={`${formId}-nature`}
                   value={nature}
                   onChange={(e) => setNature(e.target.value)}
                   className={`w-full p-3 rounded-lg border focus:outline-none focus:ring-2 focus:ring-primary-500 ${theme === 'dark' ? 'bg-black/20 border-white/10' : 'bg-slate-50 border-slate-200'}`}
@@ -423,38 +476,55 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
 
               {/* Item */}
               <div className="md:col-span-2 relative">
-                <label className="block text-xs font-bold uppercase tracking-wider mb-2 opacity-70">
+                <label
+                  htmlFor={`${formId}-item`}
+                  className="block text-xs font-bold uppercase tracking-wider mb-2 opacity-70"
+                >
                   Held Item
                 </label>
                 <input
+                  id={`${formId}-item`}
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-describedby={pendingItem ? `${formId}-item-help` : undefined}
+                  aria-expanded={itemsOpen}
+                  aria-controls={itemsOpen ? `${formId}-items` : undefined}
+                  aria-activedescendant={activeId}
+                  autoComplete="off"
+                  onKeyDown={handleItemKey}
+                  onBlur={closeItems}
                   type="text"
                   value={itemSearch}
                   onChange={(e) => {
                     setItemSearch(e.target.value);
-                    setShowItemDropdown(true);
-                    if (e.target.value === '') setItem('');
+                    setActiveItem(-1);
+                    setShowItemDropdown(!!e.target.value);
+                    setItem('');
                   }}
-                  onFocus={() => setShowItemDropdown(true)}
+                  onFocus={() => setShowItemDropdown(!!itemSearch)}
+                  onClick={() => setShowItemDropdown(true)}
                   maxLength={MAX_INPUT_LENGTH}
                   placeholder="Search for an item..."
                   className={`w-full p-3 rounded-lg border focus:outline-none focus:ring-2 focus:ring-primary-500 capitalize ${theme === 'dark' ? 'bg-black/20 border-white/10' : 'bg-slate-50 border-slate-200'}`}
                 />
-                {showItemDropdown && itemSearch && (
+                {itemsOpen && (
                   <div
+                    id={`${formId}-items`}
+                    aria-label="Held item suggestions"
                     role="listbox"
                     className={`absolute z-20 w-full mt-1 max-h-48 overflow-y-auto rounded-lg shadow-xl border ${theme === 'dark' ? 'bg-slate-800 border-white/10' : 'bg-white border-slate-200'}`}
                   >
-                    {filteredItems.map((i) => (
+                    {filteredItems.map((i, index) => (
                       <button
                         type="button"
                         role="option"
                         key={i.id}
-                        onClick={() => {
-                          setItem(i.name);
-                          setItemSearch(i.name);
-                          setShowItemDropdown(false);
-                        }}
-                        className={`w-full text-left p-2 cursor-pointer flex items-center gap-2 hover:bg-primary-500/20 focus:bg-primary-500/20 focus:outline-none`}
+                        id={`${formId}-option-${index}`}
+                        tabIndex={-1}
+                        aria-selected={index === activeItem}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => selectItem(i)}
+                        className="w-full text-left p-2 cursor-pointer flex items-center gap-2 hover:bg-primary-500/20 aria-selected:bg-primary-500/20"
                       >
                         <img src={i.imageUrl} className="w-6 h-6" alt="" />
                         <span className="capitalize text-sm font-medium">
@@ -463,13 +533,6 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
                       </button>
                     ))}
                   </div>
-                )}
-                {/* Overlay to close dropdown */}
-                {showItemDropdown && (
-                  <div
-                    className="fixed inset-0 z-10"
-                    onClick={() => setShowItemDropdown(false)}
-                  ></div>
                 )}
               </div>
             </div>
@@ -624,10 +687,14 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
             {/* Controls */}
             <div className="flex flex-col md:flex-row gap-4 items-end justify-between">
               <div className="w-full md:w-auto">
-                <label className="block text-xs font-bold uppercase tracking-wider mb-1 opacity-70">
+                <label
+                  htmlFor={`${formId}-level`}
+                  className="block text-xs font-bold uppercase tracking-wider mb-1 opacity-70"
+                >
                   Level
                 </label>
                 <input
+                  id={`${formId}-level`}
                   type="number"
                   min="1"
                   max="100"
@@ -738,7 +805,7 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
 
                     {/* Total */}
                     <div
-                      className={`text-center font-mono font-bold ${isPlus ? 'text-green-500' : isMinus ? 'text-red-500' : ''}`}
+                      className={`text-center font-mono font-bold ${isPlus ? 'text-green-800 dark:text-green-300' : isMinus ? 'text-red-700 dark:text-red-300' : ''}`}
                       title={`Total ${stat.replace('-', ' ')} (${isPlus ? 'Boosted' : isMinus ? 'Hindered' : 'Neutral'})`}
                       aria-label={`Total ${stat.replace('-', ' ')} (${isPlus ? 'Boosted' : isMinus ? 'Hindered' : 'Neutral'})`}
                     >
@@ -748,7 +815,7 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
                 );
               })}
             </div>
-            <div className="text-xs text-center opacity-50">
+            <div className="text-xs text-center text-[var(--guide-muted)]">
               Values update automatically based on Level, Nature, IVs, and EVs.
             </div>
           </div>
@@ -757,8 +824,13 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
 
       {/* Footer */}
       <div
-        className={`p-6 border-t flex justify-end gap-3 shrink-0 ${theme === 'dark' ? 'border-white/10' : 'border-slate-200'}`}
+        className={`p-6 border-t flex flex-wrap justify-end gap-3 shrink-0 ${theme === 'dark' ? 'border-white/10' : 'border-slate-200'}`}
       >
+        {pendingItem && (
+          <p id={`${formId}-item-help`} role="status" className="w-full text-sm">
+            Select a held item from the suggestions or clear the field to save.
+          </p>
+        )}
         <button
           onClick={onClose}
           className={`px-4 py-2 rounded-lg font-bold transition-colors ${theme === 'dark' ? 'text-slate-400 hover:text-white hover:bg-white/5' : 'text-slate-600 hover:bg-slate-100'}`}
@@ -767,8 +839,8 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
         </button>
         <button
           onClick={handleSave}
-          disabled={overLimit}
-          className="px-6 py-2 bg-primary-600 enabled:hover:bg-primary-500 text-white rounded-lg font-bold disabled:opacity-50 disabled:cursor-not-allowed"
+          disabled={saveBlocked}
+          className="px-6 py-2 bg-teal-700 enabled:hover:bg-teal-800 text-white rounded-lg font-bold disabled:opacity-50 disabled:cursor-not-allowed"
         >
           Save Changes
         </button>

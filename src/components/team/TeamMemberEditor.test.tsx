@@ -6,6 +6,7 @@ import TeamMemberEditor from './TeamMemberEditor';
 import { TeamMember } from '../../types';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import userEvent from '@testing-library/user-event';
+import * as detailsQuery from '../../services/pokemonDetailsQuery';
 
 describe('TeamMemberEditor', () => {
   const mockMember: TeamMember = {
@@ -28,8 +29,36 @@ describe('TeamMemberEditor', () => {
   const onClose = vi.fn();
   const onSave = vi.fn();
 
-  it('traps focus above the mobile builder and restores the edit trigger on Escape', async () => {
-    setPokeapiServiceMock();
+  const items = ['choice-band', 'choice-scarf'].map((name, id) => ({
+    id,
+    name,
+    cost: 0,
+    flavorText: '',
+    imageUrl: `${name}.png`,
+  }));
+
+  it('pairs light and dark error text with contrasting backgrounds and a readable exit', async () => {
+    const details = vi.spyOn(detailsQuery, 'fetchPokemonDetailsQuery').mockResolvedValue(null);
+    const close = vi.fn();
+    try {
+      renderWithProvider(
+        <TeamMemberEditor member={mockMember} theme="dark" onSave={onSave} onClose={close} />
+      );
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveTextContent(/failed to load/i);
+      expect(alert).toHaveClass('text-red-700', 'dark:text-red-300');
+      expect(alert.parentElement).toHaveClass('bg-white', 'dark:bg-slate-900');
+      const exit = screen.getByRole('button', { name: 'Close' });
+      expect(exit).toHaveClass('bg-slate-200', 'text-slate-900');
+      fireEvent.click(exit);
+      expect(close).toHaveBeenCalledOnce();
+    } finally {
+      details.mockRestore();
+    }
+  });
+
+  it('dismisses suggestions, editor and mobile builder in order with Escape', async () => {
+    setPokeapiServiceMock({ fetchAllItems: items });
     const user = userEvent.setup();
     const closeBuilder = vi.fn();
     function MobileBuilder() {
@@ -61,12 +90,107 @@ describe('TeamMemberEditor', () => {
     expect(save).toHaveFocus();
     await user.tab();
     expect(within(editor).getByRole('checkbox', { name: 'Shiny' })).toHaveFocus();
+    const nature = within(editor).getByLabelText('Nature');
+    await user.selectOptions(nature, 'Timid');
+    const input = within(editor).getByRole('combobox', { name: 'Held Item' });
+    await user.type(input, 'choice');
+    await user.keyboard('{ArrowDown}');
+    expect(within(editor).getByRole('listbox')).toBeVisible();
+    await user.keyboard('{Escape}');
+    expect(within(editor).queryByRole('listbox')).toBeNull();
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue('choice');
+    expect(input).toHaveAttribute('aria-expanded', 'false');
+    expect(input).not.toHaveAttribute('aria-activedescendant');
+    expect(nature).toHaveValue('Timid');
+    expect(closeBuilder).not.toHaveBeenCalled();
     await user.keyboard('{Escape}');
     expect(editor).not.toBeInTheDocument();
     expect(closeBuilder).not.toHaveBeenCalled();
     expect(trigger).toHaveFocus();
     await user.keyboard('{Escape}');
     expect(closeBuilder).toHaveBeenCalledOnce();
+  });
+
+  it('navigates held items in both directions and saves the highlighted choice', async () => {
+    setPokeapiServiceMock({ fetchAllItems: items });
+    const user = userEvent.setup();
+    const save = vi.fn();
+    renderWithProvider(
+      <TeamMemberEditor member={mockMember} onClose={onClose} onSave={save} theme="dark" />
+    );
+    expect(await screen.findByLabelText('Ability')).toHaveValue('overgrow');
+    const input = screen.getByLabelText('Held Item');
+    await user.type(input, 'choice');
+    await user.keyboard('{ArrowDown}');
+    const list = screen.getByRole('listbox');
+    expect(input).toHaveAttribute('aria-controls', list.id);
+    expect(input).toHaveAttribute(
+      'aria-activedescendant',
+      within(list).getByRole('option', { name: 'choice band' }).id
+    );
+    await user.keyboard('{ArrowUp}');
+    expect(within(list).getByRole('option', { selected: true })).toHaveTextContent('choice scarf');
+    await user.keyboard('{Enter}');
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue('choice-scarf');
+    expect(list).not.toBeInTheDocument();
+    expect(save).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ selectedItem: 'choice-scarf' }));
+  });
+
+  it('reopens dismissed suggestions by click or ArrowDown without refocusing', async () => {
+    setPokeapiServiceMock({ fetchAllItems: items });
+    const user = userEvent.setup();
+    renderWithProvider(
+      <TeamMemberEditor member={mockMember} onClose={onClose} onSave={onSave} theme="dark" />
+    );
+    const input = await screen.findByLabelText('Held Item');
+    await user.type(input, 'choice');
+    await user.keyboard('{Escape}');
+    expect(input).toHaveFocus();
+    await user.click(input);
+    expect(screen.getByRole('listbox')).toBeVisible();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(input).toHaveValue('choice-band');
+  });
+
+  it.each(['select', 'clear'])('blocks saving an edited item until %s', async (action) => {
+    setPokeapiServiceMock({ fetchAllItems: items });
+    const user = userEvent.setup();
+    const save = vi.fn();
+    renderWithProvider(
+      <TeamMemberEditor
+        member={{ ...mockMember, selectedItem: 'choice-band' }}
+        onClose={onClose}
+        onSave={save}
+        theme="dark"
+      />
+    );
+    const input = await screen.findByLabelText('Held Item');
+    const button = screen.getByRole('button', { name: 'Save Changes' });
+    expect(input).toHaveValue('choice-band');
+    await user.click(input);
+    await user.keyboard('{Control>}a{/Control}scarf{Escape}');
+    expect(input).toHaveValue('scarf');
+    expect(input).toHaveAccessibleDescription(/select a held item/i);
+    expect(button).toBeDisabled();
+    await user.click(button);
+    expect(save).not.toHaveBeenCalled();
+    if (action === 'select') {
+      await user.click(input);
+      await user.click(screen.getByRole('option', { name: 'choice scarf' }));
+    } else {
+      await user.clear(input);
+    }
+    expect(button).toBeEnabled();
+    await user.click(button);
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ selectedItem: action === 'select' ? 'choice-scarf' : '' })
+    );
   });
 
   it('exposes all legacy moves and requires explicit correction before saving', async () => {
@@ -180,6 +304,7 @@ describe('TeamMemberEditor', () => {
     expect(statsTab).toHaveAttribute('aria-selected', 'false');
 
     fireEvent.click(statsTab);
+    expect(screen.getByLabelText('Level')).toHaveValue(100);
     expect(statsTab).toHaveAttribute('aria-selected', 'true');
 
     // Check for accessible inputs (this will fail before implementation)

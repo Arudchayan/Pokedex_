@@ -145,33 +145,39 @@ it('shows national order on regional failure and retries the active sort', async
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
-it('publishes cached results while offline, retains them after failure and refreshes on reconnect', async () => {
-  onlineManager.setOnline(false);
-  store.setState({ sortBy: 'id', masterPokemonList: [] });
-  const refresh = defer<typeof list>();
-  vi.mocked(fetchAllPokemons)
-    .mockImplementationOnce(async (_, publish) => {
-      await Promise.resolve();
-      publish?.(list);
-      return refresh.promise;
-    })
-    .mockResolvedValueOnce([list[1]]);
-  const client = new QueryClient();
-  render(
-    <QueryClientProvider client={client}>
-      <PokemonProvider>
-        <div />
-      </PokemonProvider>
-    </QueryClientProvider>
-  );
-  await waitFor(() => expect(ids()).toEqual([1, 2]));
-  await act(async () => refresh.reject(new Error('offline')));
-  await waitFor(() => expect(client.isFetching()).toBe(0));
-  expect(store.getState().error).toBeNull();
-  expect(ids()).toEqual([1, 2]);
-  onlineManager.setOnline(true);
-  await waitFor(() => expect(ids()).toEqual([2]));
-});
+it.each(['offline event', 'cold offline launch'])(
+  'retains a cached catalog and refreshes after %s',
+  async (scenario) => {
+    if (scenario === 'offline event') onlineManager.setOnline(false);
+    else vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    store.setState({ sortBy: 'id', masterPokemonList: [] });
+    const refresh = defer<typeof list>();
+    vi.mocked(fetchAllPokemons)
+      .mockImplementationOnce(async (_, publish) => {
+        await Promise.resolve();
+        publish?.(list);
+        return refresh.promise;
+      })
+      .mockResolvedValueOnce([list[1]]);
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <PokemonProvider>
+          <div />
+        </PokemonProvider>
+      </QueryClientProvider>
+    );
+    await waitFor(() => expect(ids()).toEqual([1, 2]));
+    await act(async () => refresh.reject(new Error('offline')));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(store.getState().error).toBeNull();
+    expect(ids()).toEqual([1, 2]);
+    vi.restoreAllMocks();
+    window.dispatchEvent(new Event('online'));
+    await waitFor(() => expect(ids()).toEqual([2]));
+    expect(fetchAllPokemons).toHaveBeenCalledTimes(2);
+  }
+);
 
 it('shows empty encounter copy only after a successful retry', async () => {
   vi.mocked(fetchEncounterLocations)
