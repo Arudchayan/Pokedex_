@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { importFromShowdown, exportToShowdown } from './teamExport';
+import { importFromShowdown, exportToShowdown, validateShowdownSet } from './teamExport';
 import { TeamMember, PokemonListItem } from '../types';
 
 describe('teamExport', () => {
@@ -50,6 +50,33 @@ describe('teamExport', () => {
     },
   ];
 
+  describe('full-team Showdown validation', () => {
+    it.each([
+      'IVs: 32 Atk',
+      'IVs: 0 Atk / 31 Atk',
+      'EVs: 252 HP / 252 Atk / 12 Def',
+      'EVs: 4 HP / 12xyz Spe',
+      'EVs: 4 HP / 12 Other',
+      'EVs: 4 HP extra',
+      'Ability:',
+      'Shiny: Maybe',
+      'Bad Nature',
+      '-',
+      '- <Surf>',
+    ])('flags discarded or malformed details: %s', (line) => {
+      expect(validateShowdownSet(`Pikachu\n${line}`)).toMatch(/^line 2:/);
+    });
+
+    it('rejects extra items and leaves permissive imports unchanged', () => {
+      expect(validateShowdownSet('Pikachu @ Berry @ Magnet')).toMatch(/one item/i);
+      const text = 'Pikachu\nTera Type: Fire\nEVs: 999 Atk / 4 HP\n- Surf';
+      expect(importFromShowdown(text, mockMasterList)[0]).toMatchObject({
+        evs: { hp: 4 },
+        selectedMoves: ['Surf'],
+      });
+    });
+  });
+
   describe('importFromShowdown', () => {
     it('rejects the entire import with an explanation if a member has a fifth move', () => {
       const input = 'Bulbasaur\n- Tackle\n\nPikachu\n- Thunder\n- Surf\n- Volt Switch\n- Growl';
@@ -97,6 +124,7 @@ IVs: 0 Atk
 - Focus Blast
         `.trim();
 
+      expect(validateShowdownSet(input)).toBeUndefined();
       const result = importFromShowdown(input, mockMasterList);
       expect(result).toHaveLength(1);
       const char = result[0];

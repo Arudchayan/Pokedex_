@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { env } from '../../config/env';
 import { TeamMember } from '../../types';
-import { exportToShowdown, importFromShowdown } from '../../utils/teamExport';
+import { exportToShowdown, importFromShowdown, validateShowdownSet } from '../../utils/teamExport';
 import { usePokemon } from '../../context/PokemonContext';
 import { usePokemonStore } from '../../store/usePokemonStore';
 import { useToast } from '../../context/ToastContext';
@@ -41,13 +41,21 @@ const TeamExportModal: React.FC<TeamExportModalProps> = ({ isOpen, onClose, team
 
     // The parser stops at six recognized sets, so validate the full paste first.
     const text = importText.trim().replace(/\r\n?/g, '\n');
-    const setCount = text.split(/\n\s*\n/).length;
+    const sets = text.split(/\n\s*\n/);
+    const setCount = sets.length;
     const capacity = Math.min(6, env.teamCapacity);
     if (setCount > capacity) {
       setImportError(`This team has ${setCount} sets. Import at most ${capacity} Pokemon.`);
       return;
     }
 
+    for (const [index, set] of sets.entries()) {
+      const error = validateShowdownSet(set);
+      if (error) {
+        setImportError(`Set ${index + 1}, ${error}`);
+        return;
+      }
+    }
     const importedTeam = importFromShowdown(text, masterPokemonList, setImportError);
 
     if (importedTeam.length === 0) {
@@ -116,6 +124,7 @@ const TeamExportModal: React.FC<TeamExportModalProps> = ({ isOpen, onClose, team
             </p>
           )}
           <textarea
+            aria-label="Showdown team to export"
             readOnly
             value={exportText}
             className={`w-full h-48 p-3 rounded-lg font-mono text-sm resize-none focus:outline-none focus:ring-2 focus:ring-primary-500 ${theme === 'dark' ? 'bg-black/30 text-slate-300' : 'bg-slate-100 text-slate-800'}`}
@@ -130,9 +139,11 @@ const TeamExportModal: React.FC<TeamExportModalProps> = ({ isOpen, onClose, team
       ) : (
         <div className="space-y-4">
           <p id="export-modal-desc" className="text-sm text-slate-400">
-            Paste a team (Showdown format) here to load it.
+            Paste a Showdown team with a blank line between Pokemon. Nicknames and gender markers
+            are not saved.
           </p>
           <textarea
+            aria-label="Showdown team to import"
             value={importText}
             aria-invalid={!!importError}
             aria-describedby={importError ? 'team-import-error' : undefined}

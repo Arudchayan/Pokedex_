@@ -34,8 +34,11 @@ async function prepareImport(text: string, team = [existing]) {
     expect(usePokemonStore.getState().masterPokemonList.length).toBeGreaterThan(0)
   );
   const previous = usePokemonStore.getState();
+  expect(screen.getByRole('textbox', { name: 'Showdown team to export' })).toHaveAttribute(
+    'readonly'
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Import' }));
-  const input = screen.getByRole('textbox');
+  const input = screen.getByRole('textbox', { name: 'Showdown team to import' });
   fireEvent.change(input, { target: { value: text } });
   const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Import Team' }));
   return { input, submit, confirm, previous, onClose };
@@ -49,6 +52,10 @@ it.each([
   ],
   ['Bulbasaur\n\nBud (Bulbasaur) @ Berry', /duplicate species/i],
   ['Bulbasaur\n\nUnknown', /not recognized/i],
+  ['Bulbasaur\nCharmander', /line 2:.*blank line/i],
+  ['Bulbasaur\nEVs: 999 Atk', /invalid EVs.*252/i],
+  ['Bulbasaur\n\nCharmander\nTera Type: Fire', /set 2, line 2:.*Tera Type: Fire/i],
+  ['Bulbasaur\nAbility: Overgrow\nAbility: Chlorophyll', /only one ability/i],
 ])('rejects an invalid roster without replacing the team: %s', async (text, error) => {
   const { input, submit, confirm, previous, onClose } = await prepareImport(text);
   submit();
