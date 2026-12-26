@@ -12,7 +12,9 @@ Open **Tools → Keyboard Shortcuts** to disable global character shortcuts or t
 
 Grid cards and profiles show animated GIF sprites. Use the pause button in either header to switch both to still illustrations. Use **Sprite Style** in a profile to see artwork from another generation.
 
-Three random Pokémon walk along the bottom of the screen on a first visit. You can tap through them. Open **Tools → Pokémon Walkers** to turn them off, choose a roster, enable dragging or move them **Above catalog**. Existing walker settings take precedence. Reduced motion, reduced data, Save-Data and connections reported as 3G or slower pause both kinds of motion.
+Three random Pokémon walk along the bottom of the screen on a first visit. You can tap through them. Open **Tools → Pokémon Walkers** to turn them off, choose a roster or move them **Above catalog**. Existing walker settings take precedence. With **Interactive** on, drag a walker, tap it and tap a destination, or use the arrow keys and Enter. Escape cancels the move.
+
+The GIF button also pauses roster previews. Walkers have their own on/off switch. Reduced motion, reduced data, Save-Data and connections reported as 3G or slower pause both kinds of motion.
 
 [Live site](https://pokedex.arudchayan.com/) · [Release checks and measurements](docs/field-guide.md)
 

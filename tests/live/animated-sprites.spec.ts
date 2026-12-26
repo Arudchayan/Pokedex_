@@ -31,6 +31,18 @@ for (const [width, height, visible] of [
     await gifs.evaluateAll((imgs) =>
       Promise.all(imgs.map((el) => (el as HTMLImageElement).decode()))
     );
+    const walkers = page.locator('img[src*="/media/"][src$="_8fps.gif"]');
+    await expect(walkers).toHaveCount(3);
+    const roster = await walkers.evaluateAll(async (imgs) =>
+      Promise.all(
+        imgs.map(async (el) => {
+          const img = el as HTMLImageElement;
+          await img.decode();
+          return img.alt;
+        })
+      )
+    );
+    expect(new Set(roster).size).toBe(3);
     await page.waitForLoadState('networkidle');
     const images = Array.from(requests.values());
     const bytes = (fragment: string) =>
@@ -40,6 +52,8 @@ for (const [width, height, visible] of [
       thumbnails: bytes('/official-artwork/'),
       gifs: bytes('/showdown/'),
       walkers: bytes('/media/'),
+      total: images.reduce((sum, image) => sum + image.bytes, 0),
+      roster,
     };
     console.log(JSON.stringify(sample));
     await testInfo.attach('Animated first screen', {
@@ -51,6 +65,9 @@ for (const [width, height, visible] of [
       contentType: 'image/png',
     });
     expect(images.filter((i) => i.url.includes('/showdown/'))).toHaveLength(visible);
+    expect(images.filter((i) => i.url.includes('/media/'))).toHaveLength(3);
+    expect(sample.walkers).toBeGreaterThan(0);
+    expect(sample.total).toBe(sample.thumbnails + sample.gifs + sample.walkers);
     expect(images.every((i) => i.bytes > 0)).toBe(true);
     expect(sample.thumbnails).toBeGreaterThan(0);
     expect(sample.thumbnails).toBeLessThanOrEqual((width === 1440 ? 256 : 128) * 1024);
