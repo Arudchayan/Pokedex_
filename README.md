@@ -87,10 +87,14 @@ Test your knowledge with "dle" style challenges:
 
 ### Installation
 
+The app defaults to the public PokéAPI GraphQL endpoint (`https://graphql.pokeapi.co/v1beta2`).
+No `.env` file or API key is required. To override defaults, copy `.env.example` to `.env`
+in the project root and restart Vite. Leave `NODE_ENV` unset so builds use production mode.
+
 ```bash
 # Clone the repository
-git clone https://github.com/yourusername/graphql-pokedex.git
-cd graphql-pokedex
+git clone https://github.com/Arudchayan/Pokedex_.git
+cd Pokedex_
 
 # Install dependencies
 npm ci

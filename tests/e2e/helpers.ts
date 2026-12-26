@@ -1,9 +1,7 @@
 import type { Page } from '@playwright/test';
-import { mockPokeApi } from './pokeapi';
 
 /** Seed walkthrough progress so the welcome modal does not auto-open in e2e. */
 export async function skipWalkthroughOnboarding(page: Page) {
-  await mockPokeApi(page);
   await page.addInitScript(() => {
     localStorage.setItem(
       'pokedex_walkthrough_v1',

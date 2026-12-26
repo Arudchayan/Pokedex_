@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { BrowserContext } from '@playwright/test';
 
 function species(id: number, name: string, ability: string, ...types: string[]) {
   return {
@@ -22,8 +22,9 @@ const pokemon = [
 ];
 
 // Page routes take precedence, so outage and layout tests can supply their own responses.
-export async function mockPokeApi(page: Page) {
-  await page.context().route('https://**/*', async (route) => {
+export async function mockPokeApi(context: BrowserContext, appOrigin: string) {
+  const external = (url: URL) => url.origin !== appOrigin;
+  await context.route(external, async (route) => {
     const request = route.request();
     if (request.url() !== 'https://graphql.pokeapi.co/v1beta2' || request.method() !== 'POST') {
       return route.abort();

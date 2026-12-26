@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { skipWalkthroughOnboarding } from './helpers';
 
 test('Full Team Builder Flow: Search, Add, DnD, Undo, Export', async ({ page }) => {

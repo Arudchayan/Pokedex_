@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { skipWalkthroughOnboarding } from './helpers';
 
 test('Search shortcut focuses input and clear resets query', async ({ page }) => {
