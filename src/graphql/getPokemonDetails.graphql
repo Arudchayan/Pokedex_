@@ -122,7 +122,7 @@ query getPokemonDetails($id: Int!) {
           name
         }
       }
-      pokemonabilities {
+      pokemonabilities(order_by: { slot: asc }) {
         ability {
           name
         }

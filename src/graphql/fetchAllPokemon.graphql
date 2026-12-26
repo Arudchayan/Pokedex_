@@ -22,7 +22,7 @@ query fetchAllPokemon($limit: Int!) {
         name
       }
     }
-    pokemonabilities {
+    pokemonabilities(order_by: { slot: asc }) {
       ability {
         name
       }
