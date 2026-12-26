@@ -93,6 +93,24 @@ body,
   font: 700 2rem/1 var(--guide-display);
   letter-spacing: -0.055em;
 }
+.guide-to-top {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  color: var(--guide-accent);
+  border-radius: 12px;
+  background: var(--guide-active);
+  border: 1px solid currentColor;
+}
+.guide-to-top:hover {
+  background: var(--guide-accent);
+  color: var(--guide-panel);
+}
+.guide-to-top:focus-visible {
+  outline: 2px solid var(--guide-ink);
+  outline-offset: 2px;
+}
 .guide-brand p {
   font:
     700 0.625rem/1.25 Inter,
@@ -568,7 +586,8 @@ body,
   .guide-brand h1 {
     font-size: 1.65rem;
   }
-  .guide-brand > svg {
+  .guide-brand > svg,
+  .guide-to-top {
     width: 36px;
   }
   .guide-search input {

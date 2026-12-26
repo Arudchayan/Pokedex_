@@ -1,6 +1,7 @@
 import React, { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import SearchBar from './SearchBar';
+import ScrollToTop from './ScrollToTop';
 import ThemeSelector from './ThemeSelector';
 import MobileDrawer from './MobileDrawer';
 import { openWalkthroughModal } from '../walkthrough/WalkthroughManager';
@@ -197,22 +198,24 @@ const AppHeader: React.FC<AppHeaderProps> = memo(({ onRandomPokemon, teamAnchorR
     <header className={`guide-header sticky top-0 z-sticky ${isCyberpunk ? 'cyber-header' : ''}`}>
       <div className="guide-header-inner">
         <div className="guide-brand">
-          <svg viewBox="0 0 44 44" width="42" height="42" aria-hidden="true">
-            <g transform="rotate(-22 22 22)">
-              <circle cx="22" cy="22" r="20" fill="#f6f7f3" />
-              <path d="M2 22a20 20 0 0 1 40 0Z" fill="#f25049" />
-              <path d="M3 22h38" stroke="#15272c" strokeWidth="4" />
-              <circle cx="22" cy="22" r="7" stroke="#15272c" strokeWidth="4" fill="#fff" />
-              <circle cx="22" cy="22" r="20" stroke="#15272c" strokeWidth="2" fill="none" />
-              <path
-                d="M11 13q3-4 8-5"
-                stroke="white"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                fill="none"
-              />
-            </g>
-          </svg>
+          <ScrollToTop>
+            <svg viewBox="0 0 44 44" width="42" height="42" aria-hidden="true">
+              <g transform="rotate(-22 22 22)">
+                <circle cx="22" cy="22" r="20" fill="#f6f7f3" />
+                <path d="M2 22a20 20 0 0 1 40 0Z" fill="#f25049" />
+                <path d="M3 22h38" stroke="#15272c" strokeWidth="4" />
+                <circle cx="22" cy="22" r="7" stroke="#15272c" strokeWidth="4" fill="#fff" />
+                <circle cx="22" cy="22" r="20" stroke="#15272c" strokeWidth="2" fill="none" />
+                <path
+                  d="M11 13q3-4 8-5"
+                  stroke="white"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  fill="none"
+                />
+              </g>
+            </svg>
+          </ScrollToTop>
           <div>
             <h1 className={`whitespace-nowrap ${isCyberpunk ? 'cyber-title' : ''}`}>Pokédex</h1>
             <p>Field guide</p>
