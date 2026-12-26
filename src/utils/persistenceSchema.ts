@@ -5,6 +5,7 @@ import { env } from '../config/env';
 import { sanitizeString } from './securityUtils';
 import { sanitizeFavoriteIds } from './favorites';
 import { validFormIdentity } from './regionalForms';
+import { hasSupportedMoves, isRosterList } from './rosterLimits';
 
 export const PERSISTENCE_VERSION = '1.0';
 // Full exports include 306 species records with stats, sprites and slot edits.
@@ -37,9 +38,6 @@ export type PersistenceParseResult =
 const isThemePreference = (value: unknown): value is ThemePreference =>
   value === 'dark' || value === 'light';
 
-const isStringArray = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.length <= 32 && value.every((entry) => typeof entry === 'string');
-
 const isStatMap = (value: unknown) =>
   value === undefined ||
   (value !== null &&
@@ -70,9 +68,9 @@ const isPokemonListItem = (value: unknown): value is PokemonListItem => {
     !!sanitizeString(record.name).trim() &&
     typeof record.imageUrl === 'string' &&
     typeof record.shinyImageUrl === 'string' &&
-    isStringArray(record.types) &&
-    (record.selectedMoves === undefined || isStringArray(record.selectedMoves)) &&
-    (record.abilities === undefined || isStringArray(record.abilities)) &&
+    isRosterList(record.types) &&
+    hasSupportedMoves(record) &&
+    (record.abilities === undefined || isRosterList(record.abilities)) &&
     (record.stats === undefined ||
       (Array.isArray(record.stats) &&
         record.stats.length <= 16 &&
