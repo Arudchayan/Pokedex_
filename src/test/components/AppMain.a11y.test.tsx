@@ -162,7 +162,8 @@ describe('AppMain Accessibility', () => {
 
   it('moves focus into the full team builder and restores it to the header on Escape', async () => {
     const user = userEvent.setup();
-    const { container: header } = render(<header />);
+    render(<header />);
+    const header = screen.getByRole('banner');
     render(<AppMain controller={mockController} teamAnchor={header} />);
 
     const trigger = within(header).getByRole('button', { name: /Team: 0\/6/i });

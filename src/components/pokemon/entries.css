@@ -203,11 +203,9 @@
     font-size: 11px;
     padding: 0 4px;
   }
-  .dex-card .dex-actions span {
-    display: none;
-  }
-  .dex-card .dex-actions svg {
-    width: 20px;
+  .dex-card .dex-actions button {
+    font-size: 12px;
+    gap: 4px;
   }
   .dex-card .dex-number {
     left: 7px;
@@ -220,6 +218,14 @@
   .dex-card .dex-grip {
     top: 26px;
     left: 0;
+  }
+}
+@container (max-width:184px) {
+  .dex-card .dex-actions span {
+    display: none;
+  }
+  .dex-card .dex-actions svg {
+    width: 20px;
   }
 }
 .dex-row {
