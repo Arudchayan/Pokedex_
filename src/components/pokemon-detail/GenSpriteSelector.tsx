@@ -36,11 +36,11 @@ const GenSpriteSelector: React.FC<GenSpriteSelectorProps> = ({
       <div className="flex items-center gap-3">
         <label
           htmlFor="sprite-style-select"
-          className={`text-[10px] font-bold uppercase tracking-wider opacity-60 whitespace-nowrap ${theme === 'dark' ? 'text-slate-400' : 'text-slate-600'}`}
+          className="text-xs font-semibold text-[var(--guide-ink)] whitespace-nowrap"
         >
           Sprite Style
         </label>
-        <div className="relative flex-1 max-w-xs">
+        <div className="relative min-w-0 flex-1 max-w-xs">
           <select
             id="sprite-style-select"
             value={selectedGen ?? ''}
