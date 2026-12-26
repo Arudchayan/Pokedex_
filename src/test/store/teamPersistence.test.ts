@@ -43,6 +43,37 @@ describe('team link hydration and migration', () => {
     history.replaceState(null, '', '/');
   });
 
+  it.each([
+    { types: Array(33).fill('grass') },
+    { abilities: Array(33).fill('overgrow') },
+    { stats: Array(17).fill({ name: 'hp', value: 1 }) },
+    { evs: Object.fromEntries(Array.from({ length: 17 }, (_, i) => [String(i), 1])) },
+    { ivs: { speed: NaN } },
+  ])('keeps existing backup data exportable after rejecting %o', async (fields) => {
+    const tab = store.getState();
+    const saved = { id: 'original', name: 'Original', team: list, updatedAt: 1 };
+    expect(await tab.saveTeamEntry(saved)).toBe(true);
+    tab.toggleFavorite(25);
+    const team = [{ ...list[0], ...fields }];
+    expect(tab.setTeam(team)).toBe(false);
+    expect(await tab.saveTeamEntry({ ...saved, id: 'bad', team })).toBe(false);
+    const { favorites, savedTeams } = store.getState();
+    expect(savedTeams).toEqual([saved]);
+    expect([...favorites]).toEqual([25]);
+    expect(
+      parsePersistenceBackup(
+        JSON.stringify({
+          version: PERSISTENCE_VERSION,
+          team: [],
+          favorites: [...favorites],
+          savedTeams,
+          theme: 'dark',
+          timestamp: new Date().toISOString(),
+        })
+      ).ok
+    ).toBe(true);
+  });
+
   it('refuses unsupported moves before a link, edit or saved roster can block backup', async () => {
     const selectedMoves = Array(33).fill('tackle');
     const link = LZString.compressToEncodedURIComponent(

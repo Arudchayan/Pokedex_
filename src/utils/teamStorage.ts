@@ -7,7 +7,7 @@ import { sanitizeString, validateSafeNumber, sanitizeUrl } from './securityUtils
 import { UI_CONSTANTS } from '../constants';
 import { logger } from './logger';
 import { resolveRegionalMember, validFormIdentity } from './regionalForms';
-import { hasSupportedMoves } from './rosterLimits';
+import { hasSupportedCollections } from './rosterLimits';
 
 /** @deprecated Prefer Zustand savedTeams; kept for legacy migration/tests. */
 const TEAM_KEY = 'pokedex_team';
@@ -50,7 +50,7 @@ const validateStatsObject = (data: any, maxVal: number): Record<string, number> 
 
 export const validateTeamMember = (data: any): TeamMember | null => {
   if (!data || typeof data !== 'object') return null;
-  if (!hasSupportedMoves(data)) return null;
+  if (!hasSupportedCollections(data)) return null;
   // Essential fields
   if (!Number.isSafeInteger(data.id) || data.id <= 0) return null;
   if (typeof data.name !== 'string') return null;
@@ -102,7 +102,7 @@ export const validateSavedTeam = (data: any): SavedTeam | null => {
   if (typeof data.id !== 'string') return null;
   if (typeof data.name !== 'string') return null;
   if (!Array.isArray(data.team)) return null;
-  if (!data.team.slice(0, UI_CONSTANTS.MAX_TEAM_SIZE).every(hasSupportedMoves)) return null;
+  if (!data.team.slice(0, UI_CONSTANTS.MAX_TEAM_SIZE).every(hasSupportedCollections)) return null;
   if (
     data.team
       .slice(0, UI_CONSTANTS.MAX_TEAM_SIZE)
