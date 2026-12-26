@@ -71,7 +71,7 @@ const PokemonWalkersSettingsModal: React.FC<PokemonWalkersSettingsModalProps> = 
                 : 'justify-start bg-[var(--guide-panel)] text-[var(--guide-muted)]'
             }`}
           >
-            <span className="h-5 w-5 rounded-full bg-current" />
+            <span className="h-5 w-5 rounded-full border-2 border-current bg-current" />
           </span>
         </button>
 
