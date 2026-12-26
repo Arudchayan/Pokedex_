@@ -325,9 +325,11 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
 
   if (error) {
     return (
-      <div className="bg-white p-6 rounded-xl text-center">
-        <p className="text-red-700 dark:text-red-300 font-bold mb-4">{error}</p>
-        <button onClick={onClose} className="px-4 py-2 bg-slate-200 rounded-lg">
+      <div className="bg-white dark:bg-slate-900 p-6 rounded-xl text-center">
+        <p role="alert" className="text-red-700 dark:text-red-300 font-bold mb-4">
+          {error}
+        </p>
+        <button onClick={onClose} className="px-4 py-2 bg-slate-200 text-slate-900 rounded-lg">
           Close
         </button>
       </div>
