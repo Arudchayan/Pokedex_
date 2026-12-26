@@ -30,6 +30,7 @@ export type WalkersRosterMode = 'random' | 'choose';
 
 export interface WalkersSettings {
   enabled: boolean;
+  placement: 'bottom' | 'catalog';
   pack: WalkersAssetPack;
   assetBaseUrl: string; // e.g. "https://raw.githubusercontent.com/Arudchayan/vscode-pokemon/main"
   playgroundHeightPx: number;
