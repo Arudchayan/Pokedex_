@@ -76,6 +76,9 @@ const VirtualPokemonList: React.FC<VirtualPokemonListProps> = ({
 
   const virtualizer = useWindowVirtualizer({
     count: isVirtualized ? rowCount : 0,
+    // A breakpoint can change both the column gap and the measured cards.
+    // Apply row measurements outside the resize observer's delivery cycle.
+    useAnimationFrameWithResizeObserver: true,
     estimateSize: () =>
       viewMode === 'grid' ? (isMobile ? GRID_ROW_HEIGHT_MOBILE : GRID_ROW_HEIGHT) : LIST_ROW_HEIGHT,
     overscan: 6,
