@@ -17,19 +17,16 @@ describe('AppHeader', () => {
     useModalStore.getState().closeAll();
   });
 
-  it('keeps the brand wordmark intact and hides the subtitle until large screens', () => {
+  it('keeps the brand intact and exposes name and number search', () => {
     renderWithProvider(<AppHeader onRandomPokemon={vi.fn()} />);
 
     const wordmark = screen.getByRole('heading', { level: 1, name: 'Pokédex' });
-    expect(wordmark).toHaveClass('whitespace-nowrap', 'sm:text-4xl', 'lg:text-5xl');
-
-    const brand = wordmark.parentElement?.parentElement;
-    expect(brand).toHaveClass('md:shrink-0', 'lg:shrink');
-
-    const subtitle = screen.getByText(
-      'Explore every species with instant filtering, encounter data, and team analytics.'
+    expect(wordmark).toHaveClass('whitespace-nowrap');
+    expect(wordmark.nextElementSibling).toHaveTextContent('Field guide');
+    expect(screen.getByRole('searchbox', { name: /name or number/i })).toHaveAttribute(
+      'id',
+      'main-search'
     );
-    expect(subtitle).toHaveClass('hidden', 'lg:block');
   });
 
   it('renders the Random Pokemon button with correct accessibility attributes', () => {

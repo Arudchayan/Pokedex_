@@ -67,6 +67,38 @@ const mockCatalogQuery = (page: Page) =>
 const failCatalogQuery = (page: Page) =>
   stubCatalogQuery(page, 500, JSON.stringify({ errors: [{ message: 'Mock catalog failure' }] }));
 
+test('a first visit supports number lookup, favorites and recovery without a tour', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await mockCatalogQuery(page);
+  await page.goto('/');
+  const search = page.locator('#main-search');
+  const favorites = page.getByRole('button', { name: 'Show favorites only' });
+  await expect(favorites).toHaveAccessibleName(/^Favorites 0 /);
+  const results = page.getByRole('region', { name: 'Pokemon results' });
+  const details = results.getByRole('button', { name: /^View details for/i });
+  await search.fill('#0004');
+  await expect(details).toHaveCount(1);
+  await expect(details).toHaveAccessibleName(/charmander/i);
+  await results.getByRole('button', { name: /add charmander to favorites/i }).click();
+  await expect(favorites).toHaveAccessibleName(/^Favorites 1 /);
+  await page.getByRole('button', { name: 'Clear search' }).click();
+  await expect(details).toHaveCount(8);
+  await favorites.click();
+  await expect(favorites).toHaveAttribute('aria-pressed', 'true');
+  await expect(details).toHaveCount(1);
+  await search.fill('squirtle');
+  await expect(details).toHaveCount(0);
+  await results.getByRole('button', { name: 'Clear Filters' }).click();
+  await expect(favorites).toHaveAttribute('aria-pressed', 'false');
+  await expect(details).toHaveCount(8);
+  await expect(search).toHaveValue('');
+  await expect(search).toBeFocused();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
+});
+
 async function loadHome(page: Page) {
   await skipWalkthroughOnboarding(page);
   await page.goto('/');

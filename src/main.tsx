@@ -19,6 +19,7 @@ import { env } from './config/env';
 import { ALL_TOURS } from './data/tours';
 import './index.css';
 import './styles/global.css';
+import './styles/guide.css';
 
 // Support `/pokemon/:id` entry links and filter state before the app reads the URL.
 normalizePokemonPathInLocation();

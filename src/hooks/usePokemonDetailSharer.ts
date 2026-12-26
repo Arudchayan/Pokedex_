@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { parsePokemonId } from '../utils/pokemonPath';
 
-export const DEFAULT_DOCUMENT_TITLE = 'Pokedex - Explore All Pokemon with Advanced Features';
-
 /**
  * Hydrate and sync Pokemon detail selection with `?pokemon=<id>`.
  * Preserves other query params (team, compare, etc.).
