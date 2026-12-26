@@ -72,6 +72,26 @@ describe('CoverageGrid', () => {
     expect(screen.queryAllByText('✓')).toHaveLength(count);
     expect(screen.queryByText('Type estimate')).toBeNull();
   });
+  it('distinguishes selected moves from estimates on a mixed team', async () => {
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <CoverageGrid
+          team={[
+            { ...member, selectedMoves: ['Scratch'] },
+            { ...member, id: 5, name: 'charmeleon' },
+          ]}
+          theme="dark"
+        />
+      </QueryClientProvider>
+    );
+    switchMode();
+    expect((await screen.findByText('Selected moves')).closest('li')).toHaveTextContent(
+      'charmander'
+    );
+    expect(screen.getByText('Type estimate').closest('li')).toHaveTextContent('charmeleon');
+    expect(screen.getByText('grass').closest('tr')).toHaveTextContent('grass–✓1');
+  });
   it('labels a same-type estimate when there are no selected moves', () => {
     show([]);
     switchMode();

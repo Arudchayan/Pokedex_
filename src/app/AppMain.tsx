@@ -770,7 +770,7 @@ export default function AppMain({ controller, teamAnchor }: Props) {
                     </div>
                   }
                 >
-                  <TeamBuilder {...teamBuilderProps} />
+                  <TeamBuilder {...teamBuilderProps} inMobileDialog />
                 </Suspense>
               </div>
             </div>,

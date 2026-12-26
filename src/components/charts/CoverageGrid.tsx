@@ -6,13 +6,13 @@ import { computeOffensiveCoverage } from '../../utils/teamCoverage';
 import './coverage-grid.css';
 
 const types = Object.keys(TYPE_RELATIONS);
-type Props = { team: TeamMember[]; theme: string };
+type Props = { team: TeamMember[]; theme: string; onEdit?: (member: TeamMember) => void };
 
 function defense(member: TeamMember, attack: string) {
   return member.types.reduce((damage, type) => damage * (TYPE_RELATIONS[attack][type] ?? 1), 1);
 }
 
-function CoverageGrid({ team, theme }: Props) {
+function CoverageGrid({ team, theme, onEdit }: Props) {
   const [offense, setOffense] = useState(false);
   const { members, movesByMember, message } = useTeamMoveCoverage(offense ? team : []);
   if (!team.length) return null;
@@ -51,8 +51,22 @@ function CoverageGrid({ team, theme }: Props) {
             {team.map((member, index) => (
               <li key={member.id}>
                 <b>{index + 1}</b>
-                <span>{member.name}</span>
-                {offense && !attacks.has(member) && <small>Type estimate</small>}
+                <span>
+                  {member.name}
+                  {offense && (
+                    <small>{attacks.has(member) ? 'Selected moves' : 'Type estimate'}</small>
+                  )}
+                </span>
+                {offense && onEdit && (
+                  <button
+                    type="button"
+                    aria-label={`Edit moves for ${member.name}`}
+                    aria-haspopup="dialog"
+                    onClick={() => onEdit(member)}
+                  >
+                    Edit moves
+                  </button>
+                )}
               </li>
             ))}
           </ol>

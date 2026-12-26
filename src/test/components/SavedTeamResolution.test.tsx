@@ -316,7 +316,7 @@ describe('saved team resolution', () => {
     renderWithProvider(<TeamBuilderHarness />);
 
     expect(await screen.findByText('Analytics unavailable')).toBeInTheDocument();
-    expect(screen.queryByText('Offensive Type Coverage')).not.toBeInTheDocument();
+    expect(screen.queryByText('Selected move coverage')).not.toBeInTheDocument();
     expect(screen.queryByText('No common weaknesses!')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Show Details/i })).not.toBeInTheDocument();
   });

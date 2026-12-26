@@ -40,6 +40,7 @@ const TeamChecklist = React.lazy(() => import('./TeamChecklist'));
 const EntryHazardAnalysis = React.lazy(() => import('../calculators/EntryHazardAnalysis'));
 
 interface TeamBuilderProps {
+  inMobileDialog?: boolean;
   team: TeamMember[];
   onRemove: (id: number) => void;
   onClear: () => void;
@@ -93,6 +94,7 @@ function lineupNote(team: TeamMember[], weaknesses: Record<string, number>, full
 }
 
 const TeamBuilder: React.FC<TeamBuilderProps> = ({
+  inMobileDialog = false,
   team,
   onRemove,
   onClear,
@@ -237,13 +239,14 @@ const TeamBuilder: React.FC<TeamBuilderProps> = ({
       ref={panelRef}
       tabIndex={-1}
       className="team-builder lg:sticky"
+      data-mobile-dialog={inMobileDialog || undefined}
       data-theme={theme}
       aria-label="Team builder"
       onDragOver={handleDragOver}
       onDrop={handleDrop}
     >
       <header>
-        <h2>{isCyberpunk ? 'Party' : 'Team builder'}</h2>
+        {!inMobileDialog && <h2>{isCyberpunk ? 'Party' : 'Team builder'}</h2>}
         <span aria-live="polite">
           <strong>
             {team.length}/{teamCapacity}
@@ -266,7 +269,9 @@ const TeamBuilder: React.FC<TeamBuilderProps> = ({
         <p className="team-note">{lineupNote(team, teamWeaknesses, isTeamFull)}</p>
       )}
       {isTeamFull && (
-        <p className="text-xs mt-1">Team is full. Remove a teammate to add another.</p>
+        <p className="text-xs mt-1">
+          {!inMobileDialog && 'Team is full. '}Remove a teammate to add another.
+        </p>
       )}
       {unavailableCount > 0 && (
         <p
@@ -467,7 +472,7 @@ const TeamBuilder: React.FC<TeamBuilderProps> = ({
                   }
                 >
                   {/* Coverage Grid */}
-                  <CoverageGrid team={analyzableTeam} theme={theme} />
+                  <CoverageGrid team={analyzableTeam} theme={theme} onEdit={setEditingMember} />
 
                   {/* Team Checklist */}
                   <TeamChecklist team={analyzableTeam} theme={theme} />

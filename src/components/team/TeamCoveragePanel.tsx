@@ -31,7 +31,9 @@ const ALL_TYPES = [
 
 export const TeamCoveragePanel: React.FC<TeamCoveragePanelProps> = ({ team, theme }) => {
   const { members, movesByMember, message: status } = useTeamMoveCoverage(team);
-  const message = members.length ? status : 'Choose moves to see offensive coverage.';
+  const message = members.length
+    ? status
+    : 'Choose moves in the team editor to see counts here. The Offensive grid below estimates attacks from each teammate’s types.';
   const summary = message ? null : computeOffensiveCoverage(members, movesByMember);
 
   const isDark = theme === 'dark';
@@ -39,7 +41,7 @@ export const TeamCoveragePanel: React.FC<TeamCoveragePanelProps> = ({ team, them
   return (
     <div className="mt-4 space-y-3">
       <h3 className="text-sm font-bold uppercase tracking-wide text-[var(--team-muted)]">
-        Offensive Type Coverage
+        Selected move coverage
       </h3>
       {!summary ? (
         <p role="status" className="text-sm">
@@ -48,9 +50,10 @@ export const TeamCoveragePanel: React.FC<TeamCoveragePanelProps> = ({ team, them
       ) : (
         <>
           <p className="text-xs text-[var(--team-muted)]">
-            Counts estimate how many selected moves are super effective against each single type.
-            Variable-power moves count regardless of strength. Status and fixed-damage moves are
-            excluded. Abilities, items and field effects can change matchups.
+            Counts show how many selected moves are super effective against each single type.
+            Teammates without moves are excluded here. Variable-power moves count regardless of
+            strength. Status and fixed-damage moves are excluded. Abilities, items and field effects
+            can change matchups.
           </p>
           <div
             className={`grid grid-cols-3 gap-1 rounded-xl p-2 text-xs ${
