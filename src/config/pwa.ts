@@ -56,14 +56,35 @@ export const pwaWorkbox = {
       },
     },
     {
-      // Core PokeAPI sprites (pokemon + items) for repeat visits / offline polish.
+      // Workbox uses the first matching route. Keep illustrations out of the sprite budget.
       urlPattern: ({ url }: { url: URL }) =>
         url.origin === 'https://raw.githubusercontent.com' &&
-        url.pathname.includes('/PokeAPI/sprites/'),
+        url.pathname.startsWith('/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/'),
+      handler: 'CacheFirst',
+      options: {
+        cacheName: 'pokeapi-artwork',
+        fetchOptions: { mode: 'cors', credentials: 'omit' },
+        cacheableResponse: { statuses: [200] },
+        expiration: { maxEntries: 60, maxAgeSeconds: 60 * 60 * 24 * 30 },
+        plugins: [
+          {
+            // Older workers stored illustrations alongside sprites. Read only on network failure.
+            handlerDidError: async ({ request }) =>
+              caches.match(request, { cacheName: 'pokeapi-sprites' }),
+          },
+        ],
+      },
+    },
+    {
+      // Upgrade network misses only: existing opaque sprites still work with ordinary <img>s.
+      urlPattern: ({ url }: { url: URL }) =>
+        url.origin === 'https://raw.githubusercontent.com' &&
+        url.pathname.startsWith('/PokeAPI/sprites/'),
       handler: 'CacheFirst',
       options: {
         cacheName: 'pokeapi-sprites',
-        cacheableResponse: { statuses: [0, 200] },
+        fetchOptions: { mode: 'cors', credentials: 'omit' },
+        cacheableResponse: { statuses: [200] },
         expiration: {
           maxEntries: 800,
           maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
