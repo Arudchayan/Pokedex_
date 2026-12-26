@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { createPokemonSearchMatcher } from '../../domain/pokemonList';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import type { PokemonListItem } from '../../types';
 import TypeBadge from '../charts/TypeBadge';
@@ -64,24 +65,22 @@ const TeamPokemonPicker: React.FC<TeamPokemonPickerProps> = ({
 
   useBodyScrollLock(true);
 
-  const normalizedQuery = query.trim().toLowerCase();
-
   const results = useMemo(() => {
-    const available = pokemonList.filter((pokemon) => !teamIds.has(pokemon.id));
-    if (!normalizedQuery) return available.slice(0, MAX_VISIBLE_RESULTS);
-
-    return available
-      .filter((pokemon) =>
-        (pokemon.nameLower ?? pokemon.name.toLowerCase()).includes(normalizedQuery)
-      )
-      .slice(0, MAX_VISIBLE_RESULTS);
-  }, [pokemonList, teamIds, normalizedQuery]);
+    const matchesSearch = createPokemonSearchMatcher(query);
+    const visible: PokemonListItem[] = [];
+    for (const pokemon of pokemonList) {
+      if (teamIds.has(pokemon.id) || !matchesSearch(pokemon)) continue;
+      visible.push(pokemon);
+      if (visible.length === MAX_VISIBLE_RESULTS) break;
+    }
+    return visible;
+  }, [pokemonList, teamIds, query]);
 
   // Reset the highlight whenever the query changes so Enter always targets a
   // visible option.
   useEffect(() => {
     setActiveIndex(0);
-  }, [normalizedQuery]);
+  }, [query]);
 
   const activeOptionIndex =
     results.length === 0 ? -1 : Math.min(Math.max(activeIndex, 0), results.length - 1);
@@ -242,7 +241,7 @@ const TeamPokemonPicker: React.FC<TeamPokemonPickerProps> = ({
               aria-label="Search Pokémon to add"
               autoComplete="off"
               spellCheck={false}
-              placeholder="Search Pokémon..."
+              placeholder="Search by name or Pokédex number"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={handleKeyDown}
@@ -302,7 +301,7 @@ const TeamPokemonPicker: React.FC<TeamPokemonPickerProps> = ({
               </p>
               <p className={`mt-1 text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                 {query.trim()
-                  ? `Nothing matches “${query.trim()}”. Try another name.`
+                  ? `Nothing matches “${query.trim()}”. Try another name or number.`
                   : 'Every Pokémon in the list is already on your team.'}
               </p>
             </div>
