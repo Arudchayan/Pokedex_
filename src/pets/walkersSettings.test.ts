@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { resolveEntryForSpecies, spriteUrlFor } from './walkersPack';
 import {
   DEFAULT_WALKERS_SETTINGS,
   loadWalkersSettings,
@@ -30,6 +31,22 @@ describe('walkersSettings', () => {
     localStorage.setItem(key, JSON.stringify(saved));
     expect(loadWalkersSettings()).toMatchObject(saved);
   });
+
+  it.each(['idle', 'walk'] as const)(
+    'resolves the missing Caterpie %s file for the default pack',
+    (animation) => {
+      const entry = resolveEntryForSpecies('caterpie')!;
+      const base = DEFAULT_WALKERS_SETTINGS.assetBaseUrl;
+      const path = `media/gen1/caterpie/default_${animation}_8fps.gif`;
+      expect(spriteUrlFor(base, entry, animation)).toBe(
+        `https://raw.githubusercontent.com/Arudchayan/vscode-pokemon/f0dfeb2aa6e307b9bddcb03e330fdeeef9c3f412/${path}`
+      );
+      expect(spriteUrlFor(base + '/custom', entry, animation)).toBe(`${base}/custom/${path}`);
+      expect(spriteUrlFor(base, resolveEntryForSpecies('mudkip')!, animation)).toBe(
+        `${base}/media/gen3/mudkip/default_${animation}_8fps.gif`
+      );
+    }
+  );
 
   it('keeps legacy walkers at the bottom until the user chooses a separate strip', () => {
     const key = 'pokedex_walkers_settings_v1';
