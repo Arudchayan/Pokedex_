@@ -88,7 +88,14 @@ export function teamShareUrl(team: TeamMember[]): string {
   return url.href;
 }
 
-export const decompressTeam = (compressed: string, masterList: PokemonListItem[]): TeamMember[] => {
+export const decompressTeam = (compressed: string, masterList: PokemonListItem[]): TeamMember[] =>
+  resolveCompressedTeam(compressed, masterList) ?? [];
+
+/** Null means a catalog refresh could supply a missing species; [] rejects the payload. */
+export const resolveCompressedTeam = (
+  compressed: string,
+  masterList: PokemonListItem[]
+): TeamMember[] | null => {
   if (!compressed || !masterList || masterList.length === 0) return [];
 
   // SECURITY: Limit compressed size to prevent DoS before decompression
@@ -119,7 +126,7 @@ export const decompressTeam = (compressed: string, masterList: PokemonListItem[]
     for (const data of simplifiedTeam) {
       const original = masterList.find((p) => p.id === data.id);
       // Never offer a partial roster when the species list is incomplete.
-      if (!original) return [];
+      if (!original) return null;
 
       // Clone basic Pokemon data
       // SECURITY: Sanitize all string inputs to prevent XSS
