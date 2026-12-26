@@ -83,6 +83,35 @@ describe('teamExport', () => {
       }
     );
 
+    it.each(['-Legacy', '  - Tackle', 'Ability: Legacy', ' Shiny: Yes', 'EVs: 4 HP', 'IVs: 0 Atk'])(
+      'never turns the shared nature %s into a different Showdown field',
+      (selectedNature) => {
+        const link = compressTeam([{ ...mockMasterList[1], selectedNature }]);
+        const team = decompressTeam(link, mockMasterList);
+        const text = exportToShowdown(team);
+        expect(team[0].selectedNature).toBe(selectedNature);
+        expect(text).toBe(`Pikachu\nUnrecognized nature: ${selectedNature}`);
+        const report = vi.fn();
+        expect(importFromShowdown(text, mockMasterList, report)).toEqual([]);
+        expect(report).toHaveBeenCalledWith(expect.stringMatching(/valid nature/i));
+        const [member] = importFromShowdown(text, mockMasterList);
+        expect(member.selectedMoves).toEqual([]);
+        expect(member.selectedAbility).toBeUndefined();
+        expect(member.isShiny).toBeFalsy();
+        expect(member.evs).toEqual({});
+        expect(member.ivs).toEqual({});
+      }
+    );
+
+    it('keeps a malformed nature on one line and rejects the entire paste', () => {
+      const selectedNature = 'Jolly\r\n- Surf\n\nBulbasaur';
+      const text = exportToShowdown([mockMasterList[2], { ...mockMasterList[1], selectedNature }]);
+      expect(text.split('\n')).toHaveLength(4);
+      const report = vi.fn();
+      expect(importFromShowdown(text, mockMasterList, report)).toEqual([]);
+      expect(report).toHaveBeenCalledWith(expect.stringMatching(/set 2, line 2:.*valid nature/i));
+    });
+
     it.each([
       'IVs: 32 Atk',
       'IVs: 0 Atk / 31 Atk',

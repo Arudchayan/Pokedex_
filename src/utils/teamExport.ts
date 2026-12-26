@@ -92,7 +92,14 @@ export const exportToShowdown = (team: TeamMember[]): string => {
 
       // 5. Nature
       if (pokemon.selectedNature) {
-        exportText += `\n${matchNature(pokemon.selectedNature) ?? pokemon.selectedNature} Nature`;
+        const raw = pokemon.selectedNature;
+        const nature = matchNature(raw);
+        // A leading dash or field name would turn a legacy value into a move or ability.
+        if (!nature && (raw.trimStart().startsWith('-') || /[:\r\n\u2028\u2029]/.test(raw))) {
+          exportText += `\nUnrecognized nature: ${raw.replace(/[\r\n\u2028\u2029]+/g, ' ')}`;
+        } else {
+          exportText += `\n${nature ?? raw} Nature`;
+        }
       }
 
       // 6. IVs
@@ -174,6 +181,9 @@ export function validateShowdownSet(block: string): string | undefined {
         return location + 'Use one item after @ or remove the @.';
       }
       continue;
+    }
+    if (line.startsWith('Unrecognized nature:')) {
+      return location + 'Enter a valid nature, for example Timid Nature.';
     }
     if (line.startsWith('-')) {
       if (!line.slice(1).trim()) return location + 'Enter a move after the dash.';

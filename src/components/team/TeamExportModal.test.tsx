@@ -44,6 +44,16 @@ async function prepareImport(text: string, team = [existing]) {
   return { input, submit, confirm, previous, onClose };
 }
 
+it('identifies the member whose nature needs correcting before Showdown export', async () => {
+  setPokeapiServiceMock();
+  const team = [{ ...existing, selectedNature: 'Ability: Legacy' }];
+  renderWithProvider(<TeamExportModal isOpen onClose={vi.fn()} team={team} />);
+  const output = screen.getByRole('textbox', { name: 'Showdown team to export' });
+  expect(output).toHaveAccessibleDescription(/choose a valid nature.*bulbasaur/i);
+  expect(output).toHaveValue('Bulbasaur @ Berry\nUnrecognized nature: Ability: Legacy');
+  expect(team[0].selectedNature).toBe('Ability: Legacy');
+});
+
 it.each(['before import', 'after confirmation'])(
   'keeps the draft when storage changes %s',
   async (when) => {
