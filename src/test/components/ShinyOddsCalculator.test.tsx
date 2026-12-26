@@ -358,10 +358,14 @@ describe('ShinyOddsCalculator', () => {
     if (charm) fireEvent.click(getCharmCheckbox());
     expect(screen.queryByText(/linear approximation/i)).not.toBeInTheDocument();
     const levels = ['Off', 'Lv. 1', 'Lv. 2', 'Lv. 3'] as const;
+    const random = screen.getByText('Random Encounters');
+    const method = screen.getByText(name);
+    if (name !== 'Masuda Method') fireEvent.click(method);
     levels.forEach((level, index) => {
-      fireEvent.click(screen.getByRole('button', { name: 'Random Encounters' }));
-      fireEvent.click(getSparklingButton(level));
-      fireEvent.click(screen.getByRole('button', { name }));
+      // Set Power on a wild encounter before switching to eggs, where it is disabled.
+      if (name === 'Masuda Method') fireEvent.click(random);
+      fireEvent.click(screen.getByText(level));
+      if (name === 'Masuda Method') fireEvent.click(method);
       const [denominator, percentage] = results[rolls[index] - 1];
       expect(screen.getByText(`1 in ${denominator}`)).toBeInTheDocument();
       expect(screen.getByText(percentage)).toBeInTheDocument();
