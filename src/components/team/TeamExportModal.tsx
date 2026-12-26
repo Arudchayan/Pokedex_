@@ -1,10 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { env } from '../../config/env';
 import { TeamMember } from '../../types';
 import { exportToShowdown, importFromShowdown, validateShowdownSet } from '../../utils/teamExport';
-import { usePokemon } from '../../context/PokemonContext';
+import { StorageConflictBanner, usePokemon } from '../../context/PokemonContext';
 import {
   checkStorageConflict,
+  useHasShowdownDraft,
+  useStorageConflict,
   STORAGE_CONFLICT_MESSAGE,
   usePokemonStore,
 } from '../../store/usePokemonStore';
@@ -23,6 +25,13 @@ const TeamExportModal: React.FC<TeamExportModalProps> = ({ isOpen, onClose, team
   const { addToast } = useToast();
   const [activeTab, setActiveTab] = useState<'export' | 'import'>('export');
   const [importText, setImportText] = useState('');
+  const conflict = useStorageConflict();
+  const hasDraft = isOpen && importText.length > 0;
+  useLayoutEffect(() => {
+    if (!hasDraft) return;
+    useHasShowdownDraft.setState(true);
+    return () => useHasShowdownDraft.setState(false);
+  }, [hasDraft]);
   const [importError, setImportError] = useState('');
   const exportText = exportToShowdown(team);
   const hasUnavailableMembers = team.some((member) => member.detailsUnavailable);
@@ -115,6 +124,7 @@ const TeamExportModal: React.FC<TeamExportModalProps> = ({ isOpen, onClose, team
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Export Team" size="md">
+      {conflict && hasDraft && <StorageConflictBanner inline />}
       <div
         className="flex gap-2 mb-4 border-b border-[var(--guide-line)]"
         role="group"

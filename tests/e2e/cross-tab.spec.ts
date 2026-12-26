@@ -353,6 +353,26 @@ test('a restore during Showdown confirmation keeps the draft open and the restor
   await expect(input).toHaveAccessibleDescription(/another tab changed/i);
   await expect(input).toHaveValue('Ivysaur @ Berry');
   await expect(other.getByText(/successfully imported/i)).toHaveCount(0);
+  const reload = other.getByRole('button', { name: 'Reload latest data' });
+  await expect(other.getByRole('alert').filter({ has: reload })).toContainText(
+    /reloading will discard any drafts/i
+  );
+  for (const choice of ['dismiss', 'accept'] as const) {
+    const prompt = other.waitForEvent('dialog');
+    const click = reload.click();
+    const warning = await prompt;
+    expect(warning.type()).toBe('confirm');
+    expect(warning.message()).toMatch(/discard.*Showdown draft/i);
+    await warning[choice]();
+    await click;
+    if (choice === 'dismiss') {
+      await expect(input).toHaveValue('Ivysaur @ Berry');
+      await expect(reload).toBeVisible();
+    }
+  }
+  await expect(builder).toContainText(/ivysaur/i);
+  await expect(input).toHaveCount(0);
+  await expect(reload).toHaveCount(0);
   expect(
     await other.evaluate(() => JSON.parse(localStorage.getItem('pokedex-storage')!).state)
   ).toMatchObject({
