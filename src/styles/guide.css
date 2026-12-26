@@ -256,8 +256,11 @@ body,
   outline-offset: 2px;
 }
 @media (max-width: 1130px) {
-  .guide-nav .sprite-toggle span {
-    display: none;
+  .guide-nav .sprite-toggle {
+    flex-direction: column;
+    gap: 1px;
+    padding-inline: 4px;
+    font-size: 0.7rem;
   }
 }
 @media (min-width: 768px) and (max-width: 879px) {

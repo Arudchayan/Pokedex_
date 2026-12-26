@@ -2,6 +2,8 @@ import React, { useState, useMemo } from 'react';
 import { resolveEntryForSpecies, spriteUrlFor } from '../../pets/walkersPack';
 import Input from '../base/Input';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
+import { useReducedData } from '../../hooks/useReducedData';
+import { useSpriteStore } from '../../store/useSpriteStore';
 
 interface PokemonGardenSelectorProps {
   value: string[];
@@ -18,6 +20,9 @@ const PokemonGardenSelector: React.FC<PokemonGardenSelectorProps> = ({
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const reducedMotion = usePrefersReducedMotion();
+  const reducedData = useReducedData();
+  const animated = useSpriteStore((s) => s.animated);
+  const showPreviews = animated && !reducedMotion && !reducedData;
 
   // Filter options based on search term
   const filteredOptions = useMemo(() => {
@@ -116,6 +121,25 @@ const PokemonGardenSelector: React.FC<PokemonGardenSelectorProps> = ({
             <p className="font-medium">No Pokemon found</p>
             <p className="text-sm mt-1">Try a different search term</p>
           </div>
+        ) : !showPreviews ? (
+          <div className="flex flex-wrap gap-2">
+            {filteredOptions.map((pokemon) => {
+              const selected = value.includes(pokemon);
+              return (
+                <button
+                  key={pokemon}
+                  type="button"
+                  aria-label={pokemon}
+                  aria-pressed={selected}
+                  onClick={() => toggleSelection(pokemon)}
+                  className="min-h-11 max-w-full break-words rounded-lg border border-slate-500 px-3 text-sm capitalize text-white aria-pressed:border-emerald-300 aria-pressed:bg-emerald-900"
+                >
+                  {selected && <span aria-hidden="true">✓ </span>}
+                  {pokemon}
+                </button>
+              );
+            })}
+          </div>
         ) : (
           <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3">
             {filteredOptions.map((pokemon) => {
@@ -139,7 +163,7 @@ const PokemonGardenSelector: React.FC<PokemonGardenSelectorProps> = ({
                 >
                   {/* Pokemon Sprite */}
                   <div className="w-full h-full flex items-center justify-center p-2">
-                    {entry && !reducedMotion ? (
+                    {entry ? (
                       <img
                         src={spriteUrl}
                         alt={pokemon}
