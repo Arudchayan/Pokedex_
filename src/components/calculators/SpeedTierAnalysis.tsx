@@ -1,6 +1,7 @@
 import React, { useMemo, memo } from 'react';
 import { TeamMember } from '../../types';
 import { calculateStat } from '../../utils/damageFormula';
+import { matchNature } from '../../utils/nature';
 import { abilityKey } from '../../utils/teamAbility';
 
 // Training items still reduce Speed when Klutz suppresses other held items.
@@ -89,6 +90,10 @@ const SpeedTierAnalysis: React.FC<SpeedTierAnalysisProps> = ({ team, theme }) =>
         speed,
         isBenchmark: false,
         imageUrl: member.imageUrl,
+        description:
+          member.selectedNature && !matchNature(member.selectedNature)
+            ? 'Unknown nature: assumed neutral'
+            : undefined,
       });
     });
 

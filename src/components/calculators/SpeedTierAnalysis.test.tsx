@@ -89,6 +89,18 @@ describe('SpeedTierAnalysis', () => {
     }
   );
 
+  it.each([
+    ['jolly', 306],
+    ['  JoLLy ', 306],
+    [' QUIET ', 251],
+    ['constructor', 279],
+  ] as const)('uses imported nature %s before item modifiers', (selectedNature, speed) => {
+    const member = { ...mockTeam[0], selectedNature, selectedItem: '' };
+    render(<SpeedTierAnalysis team={[member]} theme="light" />);
+    expect(screen.getByText(String(speed))).toBeVisible();
+    expect(Boolean(screen.queryByText(/assumed neutral/i))).toBe(speed === 279);
+  });
+
   it('does not render if team is empty', () => {
     const { container } = render(<SpeedTierAnalysis team={[]} theme="light" />);
     expect(container).toBeEmptyDOMElement();

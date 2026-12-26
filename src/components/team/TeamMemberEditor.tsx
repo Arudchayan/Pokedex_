@@ -8,6 +8,8 @@ import { fetchPokemonDetailsQuery } from '../../services/pokemonDetailsQuery';
 import { fetchPokemonMovesQuery } from '../../services/pokemonMovesQuery';
 import { NATURES, STAT_COLORS } from '../../constants';
 import { calculateStat } from '../../utils/damageFormula';
+import { matchNature } from '../../utils/nature';
+import { hasSupportedCollections } from '../../utils/rosterLimits';
 import { abilityLabel, matchAbility } from '../../utils/teamAbility';
 import { MAX_INPUT_LENGTH } from '../../utils/securityUtils';
 import TypeBadge from '../charts/TypeBadge';
@@ -95,10 +97,11 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
   const importedAbility = member.selectedAbility;
   const matchedAbility = importedAbility && matchAbility(importedAbility, abilityOptions);
   const [nature, setNature] = useState<string>('Hardy');
+  const matchedNature = matchNature(nature);
+  const natureMod = NATURES[matchedNature ?? 'Hardy'];
   const [item, setItem] = useState<string>('');
   const [itemSearch, setItemSearch] = useState('');
   const pendingItem = itemSearch !== item;
-  const saveBlocked = overLimit || pendingItem;
   const [saveFailed, setSaveFailed] = useState(false);
   const [showItemDropdown, setShowItemDropdown] = useState(false);
   const [activeItem, setActiveItem] = useState(-1);
@@ -197,6 +200,14 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
     };
   }, [member, queryClient]);
 
+  const stats = {
+    evs: statsForSave(member.evs, evs, 0),
+    ivs: statsForSave(member.ivs, ivs, 31),
+  };
+  const unsupportedStats = !hasSupportedCollections(stats);
+  const saveBlocked = overLimit || pendingItem || unsupportedStats;
+  const totalEVs = STAT_ORDER.reduce((sum, stat) => sum + evs[stat], 0);
+
   const handleSave = () => {
     if (saveBlocked) return;
     // Determine the correct image URL based on shiny state
@@ -217,8 +228,7 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
       selectedAbility: ability,
       selectedNature: nature,
       selectedItem: item,
-      evs: statsForSave(member.evs, evs, 0),
-      ivs: statsForSave(member.ivs, ivs, 31),
+      ...stats,
       isShiny,
       imageUrl: finalImageUrl,
     });
@@ -233,20 +243,8 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
   };
 
   const updateEV = (stat: string, value: number) => {
-    const val = Math.max(0, Math.min(252, value));
-    // Calculate total used EVs excluding current stat
-    const currentTotal = (Object.entries(evs) as Array<[string, number]>).reduce(
-      (sum, [k, v]) => (k === stat ? sum : sum + v),
-      0
-    );
-
-    if (currentTotal + val <= 510) {
-      setEvs((prev) => ({ ...prev, [stat]: val }));
-    } else {
-      // Cap at remaining
-      const remaining = 510 - currentTotal;
-      setEvs((prev) => ({ ...prev, [stat]: Math.max(0, remaining) }));
-    }
+    const remaining = 510 - (totalEVs - evs[stat]);
+    setEvs((prev) => ({ ...prev, [stat]: Math.max(0, Math.min(252, value, remaining)) }));
   };
 
   const updateIV = (stat: string, value: number) => {
@@ -341,8 +339,6 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
       );
     }
   };
-
-  const totalEVs = (Object.values(evs) as number[]).reduce((a, b) => a + b, 0);
 
   if (loading) {
     return <Loader message="Loading Editor..." />;
@@ -445,6 +441,11 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto p-3 sm:p-6 space-y-6">
+        {!matchedNature && (
+          <p className="text-sm">
+            Unknown nature. Calculations assume a neutral nature until you select a replacement.
+          </p>
+        )}
         {activeTab === 'main' && (
           <div role="tabpanel" id="panel-main" aria-labelledby="tab-main" className="space-y-6">
             {/* Ability & Nature & Item */}
@@ -484,10 +485,11 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
                 </label>
                 <select
                   id={`${formId}-nature`}
-                  value={nature}
+                  value={matchedNature ?? nature}
                   onChange={(e) => setNature(e.target.value)}
                   className={`w-full p-3 rounded-lg border focus:outline-none focus:ring-2 focus:ring-primary-500 ${theme === 'dark' ? 'bg-black/20 border-white/10' : 'bg-slate-50 border-slate-200'}`}
                 >
+                  {!matchedNature && <option value={nature}>{nature} (unknown)</option>}
                   {Object.keys(NATURES).map((natureName) => {
                     const n = NATURES[natureName];
                     const desc = n.up
@@ -779,7 +781,6 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
                 const iv = ivs[stat];
                 const total = calculateStat(stat, base, iv, ev, level, nature);
                 const color = STAT_COLORS[stat] || STAT_COLORS.hp;
-                const natureMod = NATURES[nature];
                 const isPlus = natureMod.up === stat;
                 const isMinus = natureMod.down === stat;
 
@@ -855,6 +856,12 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
       <div
         className={`p-6 border-t flex flex-wrap justify-end gap-3 shrink-0 ${theme === 'dark' ? 'border-white/10' : 'border-slate-200'}`}
       >
+        {unsupportedStats && (
+          <p role="alert" className="w-full text-sm">
+            Backups allow 16 entries each for EVs and IVs, including legacy entries. Reset newly
+            added EVs to 0 or IVs to 31 to save.
+          </p>
+        )}
         {saveFailed && (
           <p role="alert" className="w-full text-sm text-red-700 dark:text-red-300">
             Could not save changes. Your edits are still here. Review them and try again.
