@@ -54,5 +54,9 @@ export const regionalData: [number, number, string, string[], number[], string[]
   [706, 10242, 'goodra-hisui', ['steel', 'dragon'], [80, 100, 100, 110, 150, 60], ['sap-sipper', 'shell-armor', 'gooey']],
   [713, 10243, 'avalugg-hisui', ['ice', 'rock'], [95, 127, 184, 34, 36, 38], ['strong-jaw', 'ice-body', 'sturdy']],
   [724, 10244, 'decidueye-hisui', ['grass', 'fighting'], [88, 112, 80, 95, 95, 60], ['overgrow', 'scrappy']],
+  [555, 10177, 'darmanitan-galar-standard', ['ice'], [105, 140, 55, 30, 55, 95], ['gorilla-tactics', 'zen-mode']],
+  [128, 10250, 'tauros-paldea-combat-breed', ['fighting'], [75, 110, 105, 30, 70, 100], ['intimidate', 'anger-point', 'cud-chew']],
+  [128, 10251, 'tauros-paldea-blaze-breed', ['fighting', 'fire'], [75, 110, 105, 30, 70, 100], ['intimidate', 'anger-point', 'cud-chew']],
+  [128, 10252, 'tauros-paldea-aqua-breed', ['fighting', 'water'], [75, 110, 105, 30, 70, 100], ['intimidate', 'anger-point', 'cud-chew']],
   [194, 10253, 'wooper-paldea', ['poison', 'ground'], [55, 45, 45, 25, 25, 15], ['poison-point', 'water-absorb', 'unaware']],
 ];

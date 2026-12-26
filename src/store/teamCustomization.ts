@@ -59,8 +59,9 @@ export function extractTeamCustomization(
   // Identity is set only on add/replace. Editor updates cannot change species or form.
   if (source.formId !== undefined) {
     const form = regionalForm(speciesId ?? Number(source.id), source.formId);
-    if (!form) return null;
-    result.formId = form[1];
+    // Zero is not a PokeAPI ID. Keep unresolved slots and their edits through
+    // subsequent writes and roster reordering without exporting a base species.
+    result.formId = form?.[1] ?? 0;
     hasFields = true;
   }
 
@@ -83,7 +84,7 @@ export function mergeTeamCustomization(
   const next: TeamMemberCustomization = { ...(existing ?? {}) };
   for (const key of CUSTOMIZATION_KEYS) {
     if (!(key in updates)) continue;
-    if (key === 'imageUrl' && existing?.formId) continue;
+    if (key === 'imageUrl' && existing?.formId !== undefined) continue;
     const field = updates[key];
     if (!shouldStoreCustomizationValue(key, field)) continue;
     (next as Record<string, unknown>)[key] = field;

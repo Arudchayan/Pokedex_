@@ -269,13 +269,16 @@ function normalizeTeamCustomizations(
     if (!allowed.has(id)) return;
     if (raw && typeof raw === 'object' && 'formId' in raw) {
       const form = regionalForm(id, raw.formId);
-      if (!form) {
-        // Zero is never a PokeAPI variety. Keep the slot visibly unresolved across
-        // subsequent writes instead of turning a corrupt form into a base species.
-        result[id] = { formId: 0 };
-        return;
-      }
-      raw = validateTeamMember({ ...raw, id, name: form[2] });
+      // Validate the edits independently of a corrupt identity. Never trust stored artwork.
+      const member = validateTeamMember({
+        ...raw,
+        id,
+        name: form?.[2] ?? 'Unknown form',
+        formId: form?.[1],
+        imageUrl: '',
+      });
+      if (!member) return;
+      raw = { ...member, formId: form?.[1] ?? 0 };
     }
     const customization = extractTeamCustomization(raw, id);
     if (customization) result[id] = customization;

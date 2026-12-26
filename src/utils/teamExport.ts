@@ -4,6 +4,14 @@ import { sanitizeString, MAX_INPUT_LENGTH } from './securityUtils';
 import { regionalData } from './regionalData';
 import { resolveRegionalMember } from './regionalForms';
 
+// smogon/pokemon-showdown data/pokedex.ts omits the API's standard/breed suffixes.
+// Battle-only transformations (including Zen Mode) aren't selectable team forms.
+function showdownFormName(name: string) {
+  return name
+    .replace(/-(standard|breed)$/, '')
+    .replace(/(^|-)[a-z]/g, (part) => part.toUpperCase());
+}
+
 // Mapping from API stat names to Showdown stat names
 const STAT_NAME_MAP: Record<string, string> = {
   hp: 'HP',
@@ -44,7 +52,7 @@ export const exportToShowdown = (team: TeamMember[]): string => {
 
       // 1. Name & Item
       let header = pokemon.name.charAt(0).toUpperCase() + pokemon.name.slice(1);
-      if (pokemon.formId) header = header.replace(/-[a-z]/g, (part) => part.toUpperCase());
+      if (pokemon.formId) header = showdownFormName(pokemon.name);
       if (pokemon.selectedItem) {
         header += ` @ ${pokemon.selectedItem}`;
       }
@@ -140,7 +148,11 @@ const createPokemonMap = (masterList: PokemonListItem[]): Map<string, PokemonLis
   const byId = new Map(masterList.map((p) => [p.id, p]));
   for (const [id, formId, name] of regionalData) {
     const base = byId.get(id);
-    if (base) map.set(name.replaceAll('-', ''), resolveRegionalMember({ ...base, formId }));
+    if (base)
+      map.set(
+        showdownFormName(name).toLowerCase().replaceAll('-', ''),
+        resolveRegionalMember({ ...base, formId })
+      );
   }
   return map;
 };

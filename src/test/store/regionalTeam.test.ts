@@ -4,7 +4,7 @@ import LZString from 'lz-string';
 import { usePokemonStore as store, useTeamPokemon } from '../../store/usePokemonStore';
 import { buildPersistenceData, parsePersistenceBackup } from '../../utils/persistenceSchema';
 import { exportToShowdown, importFromShowdown } from '../../utils/teamExport';
-import { compressTeam, decompressTeam } from '../../utils/urlCompression';
+import { compressTeam, decompressTeam, resolveCompressedTeam } from '../../utils/urlCompression';
 import { validateSavedTeam } from '../../utils/teamStorage';
 
 const base = {
@@ -38,7 +38,9 @@ it('retains the variety through slot edits, history, saved teams, reload, links 
     selectedItem: 'Berry',
   });
   store.getState().undo();
-  store.getState().saveTeamEntry({ id: 'a', name: 'test', updatedAt: 1, team: [regional] });
+  expect(
+    await store.getState().saveTeamEntry({ id: 'a', name: 'test', updatedAt: 1, team: [regional] })
+  ).toBe(true);
   const saved = localStorage.getItem('pokedex-storage')!;
   store.setState({ team: [], teamCustomizations: {}, savedTeams: [] });
   localStorage.setItem('pokedex-storage', saved);
@@ -87,13 +89,52 @@ it('rejects mixed unsupported or duplicate varieties before replacing a team', (
 });
 
 it('never exports a corrupted persisted variety as the base species', async () => {
+  const edits = {
+    selectedMoves: ['Psychic'],
+    selectedItem: 'Specs',
+    evs: { speed: 252 },
+    ivs: { attack: 0 },
+  };
   store.setState({
     team: [26],
-    teamCustomizations: { 26: { formId: 10103, imageUrl: 'javascript:bad' } },
+    teamCustomizations: { 26: { ...edits, formId: 10103, imageUrl: 'javascript:bad' } },
   });
   await store.persist.rehydrate();
+  store.getState().updateTeamMember(26, { selectedNature: 'Timid' });
+  await store.persist.rehydrate();
   const { result } = renderHook(useTeamPokemon);
-  expect(result.current[0]).toMatchObject({ detailsUnavailable: true, imageUrl: '' });
+  expect(result.current[0]).toMatchObject({
+    ...edits,
+    selectedNature: 'Timid',
+    detailsUnavailable: true,
+    imageUrl: '',
+  });
   expect(exportToShowdown(result.current)).toBe('#26 (details unavailable)');
   expect(() => compressTeam(result.current)).toThrow(/unsupported/i);
 });
+
+it('retries absent catalog entries but rejects malformed varieties immediately', () => {
+  const missing = { ...base, id: 1, name: 'bulbasaur' };
+  const valid = compressTeam([missing, regional]);
+  expect(resolveCompressedTeam(valid, [base])).toBeNull();
+  expect(resolveCompressedTeam(valid, [missing, base])?.[1]).toMatchObject({ formId: 10100 });
+  const invalid = LZString.compressToEncodedURIComponent(
+    JSON.stringify([{ id: 1 }, { id: 26, f: 10103 }])
+  );
+  expect(resolveCompressedTeam(invalid, [base])).toEqual([]);
+});
+
+it.each([
+  [555, 'darmanitan-standard', 10177, 'Darmanitan-Galar', ['ice']],
+  [128, 'tauros', 10250, 'Tauros-Paldea-Combat', ['fighting']],
+  [128, 'tauros', 10251, 'Tauros-Paldea-Blaze', ['fighting', 'fire']],
+  [128, 'tauros', 10252, 'Tauros-Paldea-Aqua', ['fighting', 'water']],
+] as const)(
+  'round-trips variety %i %s %i using Showdown names',
+  (id, name, formId, label, types) => {
+    const list = [{ ...base, id, name }];
+    const team = importFromShowdown(label, list, vi.fn());
+    expect(team[0]).toMatchObject({ id, formId, types });
+    expect(exportToShowdown(decompressTeam(compressTeam(team), list))).toBe(label);
+  }
+);

@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
-import * as api from '../../services/pokeapiService';
+import { afterAll, expect, it, vi } from 'vitest';
 import {
+  defaultPokemonDetails as template,
   fetchPokemonMovesMock as moves,
   renderWithProvider,
   setPokeapiServiceMock,
@@ -9,9 +9,27 @@ import {
 import PokemonDetailView from '../../components/shared/PokemonDetailView';
 import TeamMemberEditor from '../../components/team/TeamMemberEditor';
 
+const network = vi.hoisted(() => {
+  const fetch = vi.fn(() => {
+    throw new Error('Regional team tests must use local fixtures');
+  });
+  vi.stubGlobal('fetch', fetch);
+  return fetch;
+});
+
+afterAll(() => {
+  vi.unstubAllGlobals();
+  expect(network).not.toHaveBeenCalled();
+});
+
 it('adds Alolan Raichu, uses its learnset in details and editor, and declines unsupported forms', async () => {
-  const template = (await api.fetchPokemonDetails(1))!;
-  const base = { ...template.forms[0], id: 26, name: 'raichu', types: ['electric'] };
+  const base = {
+    ...template.forms[0],
+    id: 26,
+    name: 'raichu',
+    types: ['electric'],
+    abilities: [{ name: 'static' }],
+  };
   const alola = {
     ...base,
     id: 10100,

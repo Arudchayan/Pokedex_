@@ -42,7 +42,7 @@ const defaultPokemonList: PokemonListItem[] = [
   },
 ];
 
-const defaultPokemonDetails: PokemonDetails = {
+export const defaultPokemonDetails: PokemonDetails = {
   id: 1,
   name: 'bulbasaur',
   types: ['grass', 'poison'],
