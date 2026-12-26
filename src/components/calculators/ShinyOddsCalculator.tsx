@@ -27,7 +27,10 @@ const ShinyOddsCalculator: React.FC<ShinyOddsCalculatorProps> = ({ onClose }) =>
   const charmDescriptionId = useId();
   const sparklingLabelId = useId();
   const sparklingDescriptionId = useId();
-  const charmAvailable = isShinyCharmAvailable(generation);
+  const selected = resolveShinyMethod(generation, method);
+  const charmAvailable =
+    isShinyCharmAvailable(generation) &&
+    (generation === 'gen9' || selected?.charmOdds !== undefined);
   const charmActive = charmAvailable && hasCharm;
 
   // Reset method when generation changes
@@ -44,12 +47,17 @@ const ShinyOddsCalculator: React.FC<ShinyOddsCalculatorProps> = ({ onClose }) =>
   const currentMethods = SHINY_METHODS[generation] || [];
   // A removed method id (for example a stale selection) falls back to the
   // generation's first method instead of leaving the calculator in limbo.
-  const activeMethod = resolveShinyMethod(generation, method)?.id ?? 'random';
+  const activeMethod = selected?.id ?? 'random';
   const sparklingPowerAvailable = generation === 'gen9' && activeMethod !== 'masuda';
   const sparklingPowerActive = sparklingPowerAvailable && sparklingPower > 0;
 
   const handleMethodChange = (nextMethod: string) => {
     setMethod(nextMethod);
+    if (
+      generation !== 'gen9' &&
+      resolveShinyMethod(generation, nextMethod)?.charmOdds === undefined
+    )
+      setHasCharm(false);
     // Sparkling Power only boosts wild encounters. Drop it for Masuda eggs so
     // the disabled control can never represent an ignored, applied bonus.
     if (nextMethod === 'masuda') setSparklingPower(0);
@@ -125,6 +133,7 @@ const ShinyOddsCalculator: React.FC<ShinyOddsCalculatorProps> = ({ onClose }) =>
               </button>
             ))}
           </div>
+          {selected?.note && <p className="mt-2 text-sm">{selected.note}</p>}
         </div>
 
         {/* Modifiers */}
@@ -160,9 +169,13 @@ const ShinyOddsCalculator: React.FC<ShinyOddsCalculatorProps> = ({ onClose }) =>
                 Shiny Charm
               </span>
               <span id={charmDescriptionId} className="text-xs opacity-60">
-                {charmAvailable
-                  ? 'Key Item that increases shiny odds drastically.'
-                  : 'Not available in this generation. The Shiny Charm was introduced in Generation 5 (Black/White).'}
+                {!isShinyCharmAvailable(generation)
+                  ? 'Not available in this generation. The Shiny Charm was introduced in Generation 5 (Black 2/White 2).'
+                  : !charmAvailable
+                    ? 'The Charm does not change this forced Shiny rate.'
+                    : generation === 'gen5'
+                      ? 'Available in Black 2 and White 2 only.'
+                      : 'Increases the chance of a Shiny encounter.'}
               </span>
             </div>
             <span className="text-2xl">🗝️</span>
@@ -235,7 +248,16 @@ const ShinyOddsCalculator: React.FC<ShinyOddsCalculatorProps> = ({ onClose }) =>
           <div className={`text-5xl font-black tracking-tight mb-2 ${getOddsColor()}`}>
             {result.text}
           </div>
-          <p className="text-sm font-mono opacity-50">{percentage}%</p>
+          {activeMethod !== 'wormhole' && (
+            <p className="text-sm font-mono opacity-50">{percentage}%</p>
+          )}
+          <p className="mt-2 text-xs">
+            Rounded estimates for eligible encounters only. Shiny locks and special events are
+            excluded.
+            {['gen4', 'gen5', 'gen9'].includes(generation) &&
+              activeMethod !== 'radar' &&
+              ' Multiple rolls use a linear approximation.'}
+          </p>
         </div>
       </div>
     </Modal>

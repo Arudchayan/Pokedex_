@@ -36,6 +36,23 @@ const getSparklingButton = (name: 'Off' | 'Lv. 1' | 'Lv. 2' | 'Lv. 3') =>
   within(getSparklingGroup()).getByRole('button', { name });
 
 describe('ShinyOddsCalculator', () => {
+  it('separates Brilliant aura odds from ordinary encounters and clears Charm for wormholes', () => {
+    renderWithProvider(<ShinyOddsCalculator onClose={vi.fn()} />);
+    selectGeneration('gen8');
+    expect(screen.getByText('1 in 4096')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Brilliant Pokémon/ }));
+    expect(screen.getByText('1 in 586')).toBeInTheDocument();
+    fireEvent.click(getCharmCheckbox());
+    expect(screen.getByText('1 in 456')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Random Encounters' }));
+    expect(screen.getByText('1 in 1366')).toBeInTheDocument();
+    selectGeneration('gen7');
+    fireEvent.click(screen.getByRole('button', { name: /Ultra Wormhole/ }));
+    expect(getCharmCheckbox()).toBeDisabled();
+    expect(getCharmCheckbox()).not.toBeChecked();
+    expect(screen.getByText('36%')).toBeInTheDocument();
+    expect(screen.getByText(/Legendaries and Ultra Beasts/)).toBeInTheDocument();
+  });
   it('renders correctly', () => {
     const handleClose = vi.fn();
     renderWithProvider(<ShinyOddsCalculator onClose={handleClose} />);
@@ -225,7 +242,7 @@ describe('ShinyOddsCalculator', () => {
 
     fireEvent.click(charmCheckbox);
     expect(charmCheckbox).toBeChecked();
-    expect(screen.getByText('1 in 2730')).toBeInTheDocument();
+    expect(screen.getByText('1 in 2731')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Masuda Method' }));
     expect(screen.getByText('1 in 1024')).toBeInTheDocument();
@@ -301,7 +318,7 @@ describe('ShinyOddsCalculator', () => {
 
     await user.keyboard(' ');
     expect(charmCheckbox).toBeChecked();
-    expect(screen.getByText('1 in 2730')).toBeInTheDocument();
+    expect(screen.getByText('1 in 2731')).toBeInTheDocument();
   });
 
   it('offers Sparkling Power once, with a single method-option removal', () => {

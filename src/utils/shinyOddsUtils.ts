@@ -30,7 +30,7 @@ export const SPARKLING_POWER_ROLLS: Record<SparklingPowerLevel, number> = {
 };
 
 /**
- * The Shiny Charm was introduced in Generation V (Pokémon Black/White).
+ * The Shiny Charm was introduced in Generation V (Black 2/White 2).
  * It does not exist in Generations 2-4, so it must not affect their odds.
  */
 const SHINY_CHARM_GENERATIONS: ReadonlySet<GenerationKey> = new Set<GenerationKey>([
@@ -51,39 +51,89 @@ export interface ShinyMethod {
   odds: number;
   /** Gen 9 shiny rolls out of 4096 before modifiers. Defaults to the base roll. */
   rolls?: number;
+  charmOdds?: number;
+  note?: string;
+}
+
+// https://bulbapedia.bulbagarden.net/wiki/Shiny_Pok%C3%A9mon
+const oneOrMore = (rolls: number) => 1 - (1 - 1 / 4096) ** rolls;
+
+function rolledMethod(id: string, name: string, rolls: number, note?: string): ShinyMethod {
+  return { id, name, odds: oneOrMore(rolls), charmOdds: oneOrMore(rolls + 2), note };
 }
 
 export const SHINY_METHODS: Record<GenerationKey, ShinyMethod[]> = {
-  gen2: [{ id: 'breeding', name: 'Breeding (Shiny Parent)', odds: 1 / 64 }],
+  gen2: [
+    {
+      id: 'breeding',
+      name: 'Breeding (Shiny Parent)',
+      odds: 1 / 64,
+      note: 'Best case with a Shiny Ditto. Other pairings depend on inherited stats and gender.',
+    },
+    { id: 'random', name: 'Random Encounters', odds: 1 / 8192 },
+  ],
   gen3: [{ id: 'random', name: 'Random Encounters', odds: 1 / 8192 }],
   gen4: [
     { id: 'random', name: 'Random Encounters', odds: 1 / 8192 },
     { id: 'masuda', name: 'Masuda Method', odds: 5 / 8192 }, // ~1/1638
-    { id: 'radar', name: 'Poke Radar (Chain of 40)', odds: 41 / 8192 }, // ~1/200
+    {
+      id: 'radar',
+      name: 'Poké Radar (Chain of 40)',
+      odds: 1 / 200,
+      note: 'DPPt: chance per grass patch.',
+    },
   ],
   gen5: [
-    { id: 'random', name: 'Random Encounters', odds: 1 / 8192 },
-    { id: 'masuda', name: 'Masuda Method', odds: 6 / 8192 }, // ~1/1365
+    { id: 'random', name: 'Random Encounters', odds: 1 / 8192, charmOdds: 3 / 8192 },
+    { id: 'masuda', name: 'Masuda Method', odds: 6 / 8192, charmOdds: 8 / 8192 },
   ],
   gen6: [
-    { id: 'random', name: 'Random Encounters', odds: 1 / 4096 },
-    { id: 'masuda', name: 'Masuda Method', odds: 1 / 683 },
-    { id: 'radar', name: 'Poke Radar (Chain of 40)', odds: 1 / 200 }, // Approx
-    { id: 'chain_fishing', name: 'Chain Fishing (Chain of 20+)', odds: 1 / 100 }, // Approx
-    { id: 'friend_safari', name: 'Friend Safari', odds: 1 / 512 },
-    { id: 'dexnav', name: 'DexNav (Search Level 999)', odds: 1 / 173 }, // Complex formula, approx
+    rolledMethod('random', 'Random Encounters', 1),
+    rolledMethod('masuda', 'Masuda Method', 6),
+    {
+      id: 'radar',
+      name: 'Poké Radar (Chain of 40)',
+      odds: 1 / 100,
+      note: 'XY: chance of sparkling grass per patch.',
+    },
+    rolledMethod('chain_fishing', 'Chain Fishing (Chain of 20+)', 41),
+    rolledMethod('friend_safari', 'Friend Safari', 5),
+    {
+      id: 'dexnav',
+      name: 'DexNav (Search Level 999)',
+      odds: 0.0016,
+      charmOdds: 1 - (1 - 0.0016) ** 3,
+      note: 'ORAS: approximate forced Shiny checks only. Excludes natural rolls, random bonuses and chain milestones.',
+    },
   ],
   gen7: [
-    { id: 'random', name: 'Random Encounters', odds: 1 / 4096 },
-    { id: 'masuda', name: 'Masuda Method', odds: 1 / 683 },
-    { id: 'sos', name: 'SOS Battle (Chain of 31+)', odds: 13 / 4096 }, // ~1/315
-    { id: 'wormhole', name: 'Ultra Wormhole (Max)', odds: 1 / 100 }, // Varies greatly
+    rolledMethod('random', 'Random Encounters', 1),
+    rolledMethod('masuda', 'Masuda Method', 6),
+    rolledMethod('sos', 'SOS Battle (Chain of 31+)', 13),
+    // https://bulbapedia.bulbagarden.net/wiki/Ultra_Space_Wilds
+    {
+      id: 'wormhole',
+      name: 'Ultra Wormhole (Non-Legendary Max)',
+      odds: 0.36,
+      note: 'USUM: 3 rings, 5,000+ light-years, after catching all eligible Legendaries of that color. For Legendaries and Ultra Beasts, use Random Encounters.',
+    },
   ],
   gen8: [
-    { id: 'random', name: 'Random Encounters', odds: 1 / 4096 },
-    { id: 'masuda', name: 'Masuda Method', odds: 1 / 683 },
-    { id: 'battle_count', name: 'Battle Count (500+ battles)', odds: 1 / 683 }, // Only with charm effectively? (Buggy in SwSh) - simplified
-    { id: 'dynamax_adventures', name: 'Dynamax Adventures', odds: 1 / 300 },
+    rolledMethod(
+      'random',
+      'Random Encounters',
+      1,
+      'Ordinary encounters get no battle-count bonus, even after 500 battles.'
+    ),
+    rolledMethod('masuda', 'Masuda Method', 6),
+    // https://bulbapedia.bulbagarden.net/wiki/Brilliant_Pok%C3%A9mon
+    rolledMethod(
+      'battle_count',
+      'Brilliant Pokémon (500+ battles)',
+      7,
+      'Yellow aura only, after catching or defeating 500 of this species. Seven rolls, or nine with the Charm. Excludes the chance of finding the aura.'
+    ),
+    { id: 'dynamax_adventures', name: 'Dynamax Adventures', odds: 1 / 300, charmOdds: 1 / 100 },
   ],
   gen9: [
     { id: 'random', name: 'Random Encounters', odds: 1 / 4096, rolls: 1 },
@@ -102,11 +152,6 @@ export function resolveShinyMethod(gen: GenerationKey, methodId: string): ShinyM
   if (!methods) return undefined;
   return methods.find((m) => m.id === methodId) ?? methods[0];
 }
-
-// Modifiers
-// Charm adds 2 extra rolls usually.
-// Gen 5: Charm increases odds from 1/8192 -> 1/2730 (roughly 3 rolls)
-// Gen 6+: Charm increases odds from 1/4096 -> 1/1365 (roughly 3 rolls)
 
 export function calculateShinyOdds(
   gen: GenerationKey,
@@ -135,44 +180,8 @@ export function calculateShinyOdds(
     return { odds, text: `1 in ${Math.round(1 / odds)}` };
   }
 
-  let odds = method.odds;
-
-  // Gen 2 breeding odds are fixed and unaffected by later-generation items.
-  if (gen === 'gen2') return { odds, text: `1 in ${Math.round(1 / odds)}` };
-
-  // --- Charm Handling (Gen 5+ only) ---
-  if (charmActive) {
-    // In Gen 5+, Shiny Charm usually adds 2 extra rolls for standard encounters/eggs
-    if (['random', 'masuda', 'friend_safari', 'outbreak'].includes(id)) {
-      if (gen === 'gen5') {
-        // Gen 5 Charm: 1/8192 -> ~1/2730 (2 extra rolls if simple, but actually it's complicated)
-        // Masuda Gen 5: 6/8192 -> 8/8192 with charm
-        if (id === 'masuda')
-          odds = 8 / 8192; // 1/1024
-        else odds = 1 / 2730;
-      } else if (parseInt(gen.replace('gen', '')) >= 6) {
-        // Gen 6+: Base 1/4096. Charm adds 2 rolls usually.
-        // Random: 1/4096 -> 3/4096 (~1/1365)
-        // Masuda: 1/683 (6/4096) -> 1/512 (8/4096)
-        if (id === 'masuda') odds = 1 / 512;
-        else if (id === 'random')
-          odds = 3 / 4096; // 1/1365
-        else if (id === 'friend_safari')
-          odds = 1 / 512 + 2 / 4096; // Roughly 1/512 still fixed? Actually FS is fixed 1/512, charm might not affect it or brings it to 1/273? Conflicting data. Generally FS is 1/512 flat.
-        // Let's stick to standard formula for random/outbreak
-        else if (id === 'outbreak') {
-          // SV Outbreak 60+: 1/1365 (3 rolls). With Charm: 1/819 (5 rolls)
-          odds = 5 / 4096; // 1/819
-        }
-      }
-    }
-
-    // Special cases
-    if (gen === 'gen8' && id === 'dynamax_adventures') {
-      odds = 1 / 100; // 1/300 -> 1/100 with charm
-    }
-  }
-
+  const odds = charmActive ? (method.charmOdds ?? method.odds) : method.odds;
+  if (id === 'wormhole') return { odds, text: `${odds * 100}%` };
   const denom = Math.round(1 / odds);
   return { odds, text: `1 in ${denom}` };
 }

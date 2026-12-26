@@ -22,6 +22,27 @@ describe('isShinyCharmAvailable', () => {
 });
 
 describe('calculateShinyOdds with the Shiny Charm', () => {
+  it.each([false, true])(
+    'keeps the USUM maximum separate from normal rolls (Charm: %s)',
+    (charm) => {
+      expect(calculateShinyOdds('gen7', 'wormhole', charm)).toEqual({ odds: 0.36, text: '36%' });
+      expect(calculateShinyOdds('gen7', 'random', charm).odds).toBeCloseTo(
+        charm ? 0.000732243 : 1 / 4096,
+        9
+      );
+    }
+  );
+
+  it.each([
+    ['gen8', 'random', 1, 3],
+    ['gen8', 'battle_count', 7, 9],
+    ['gen7', 'sos', 13, 15],
+    ['gen6', 'friend_safari', 5, 7],
+    ['gen6', 'chain_fishing', 41, 43],
+  ] as const)('uses the right rolls for %s %s', (gen, id, base, boosted) => {
+    expect(calculateShinyOdds(gen, id, false).odds).toBeCloseTo(1 - (4095 / 4096) ** base, 12);
+    expect(calculateShinyOdds(gen, id, true).odds).toBeCloseTo(1 - (4095 / 4096) ** boosted, 12);
+  });
   it('ignores the Shiny Charm in generations where it does not exist', () => {
     for (const gen of UNSUPPORTED_GENERATIONS) {
       for (const method of SHINY_METHODS[gen]) {
@@ -49,19 +70,19 @@ describe('calculateShinyOdds with the Shiny Charm', () => {
 
   it('applies the existing Charm bonus from Generation 5 onwards', () => {
     expect(calculateShinyOdds('gen5', 'random', true)).toEqual({
-      odds: 1 / 2730,
-      text: '1 in 2730',
+      odds: 3 / 8192,
+      text: '1 in 2731',
     });
     expect(calculateShinyOdds('gen5', 'masuda', true)).toEqual({
       odds: 8 / 8192,
       text: '1 in 1024',
     });
     expect(calculateShinyOdds('gen6', 'random', true)).toEqual({
-      odds: 3 / 4096,
-      text: '1 in 1365',
+      odds: 1 - (4095 / 4096) ** 3,
+      text: '1 in 1366',
     });
     expect(calculateShinyOdds('gen6', 'masuda', true)).toEqual({
-      odds: 1 / 512,
+      odds: 1 - (4095 / 4096) ** 8,
       text: '1 in 512',
     });
     expect(calculateShinyOdds('gen8', 'dynamax_adventures', true)).toEqual({

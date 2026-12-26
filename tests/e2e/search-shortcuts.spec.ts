@@ -15,7 +15,7 @@ test('Search shortcut focuses input and clear resets query', async ({ page }) =>
   }
 
   await page
-    .locator('div[role="button"]')
+    .locator('[data-poke-id]')
     .filter({ hasText: 'Bulbasaur' })
     .first()
     .waitFor({ state: 'visible', timeout: 30000 });

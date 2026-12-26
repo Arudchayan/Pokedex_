@@ -31,7 +31,13 @@ export default defineConfig(() => {
       react(),
       VitePWA({
         registerType: 'prompt',
-        includeAssets: ['favicon.ico', 'favicon.png', 'apple-touch-icon.png', 'mask-icon.svg'],
+        includeAssets: [
+          'favicon.ico',
+          'favicon.png',
+          'apple-touch-icon.png',
+          'mask-icon.svg',
+          'fonts/**/*.woff2',
+        ],
         workbox: pwaWorkbox,
         manifest: pwaManifest,
       }),

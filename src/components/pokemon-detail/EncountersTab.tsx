@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { fetchEncounterLocations } from '../../services/pokeapiService';
 import { PokemonEncounter } from '../../types';
 
@@ -32,26 +33,25 @@ const formatVersionName = (name: string) =>
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join(' ');
 
-const EncountersTab: React.FC<EncountersTabProps> = ({ pokemonId, theme }) => {
-  const [encounters, setEncounters] = useState<PokemonEncounter[]>([]);
-  const [loading, setLoading] = useState(true);
+const EncountersTab: React.FC<EncountersTabProps> = (props) => (
+  <EncounterResults key={props.pokemonId} {...props} />
+);
+
+const EncounterResults: React.FC<EncountersTabProps> = ({ pokemonId, theme }) => {
+  const {
+    data: encounters = [],
+    isFetching,
+    isError,
+    refetch,
+  } = useQuery({
+    queryKey: ['encounters', pokemonId],
+    queryFn: () => fetchEncounterLocations(pokemonId),
+    networkMode: 'always',
+    retry: false,
+  });
   const [selectedGame, setSelectedGame] = useState<string>('all');
 
   const isDark = theme === 'dark';
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    fetchEncounterLocations(pokemonId).then((data) => {
-      if (!cancelled) {
-        setEncounters(data);
-        setLoading(false);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [pokemonId]);
 
   const gameVersions = useMemo(() => {
     const seen = new Set<string>();
@@ -95,13 +95,24 @@ const EncountersTab: React.FC<EncountersTabProps> = ({ pokemonId, theme }) => {
     </button>
   );
 
-  if (loading) {
+  if (isFetching && !encounters.length) {
     return (
       <div className="flex items-center justify-center py-10">
         <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary-500 border-t-transparent" />
         <span className={`ml-3 text-sm ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
           Loading encounter data…
         </span>
+      </div>
+    );
+  }
+
+  if (isError && !encounters.length) {
+    return (
+      <div role="alert" className="p-6 text-center text-sm">
+        Unable to load encounter data.{' '}
+        <button type="button" className="font-semibold underline" onClick={() => void refetch()}>
+          Retry
+        </button>
       </div>
     );
   }

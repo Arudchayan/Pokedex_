@@ -52383,12 +52383,16 @@ export type FetchAllPokemonQuery = {
   }>;
 };
 
-export type FetchItemDexQueryVariables = Exact<{ [key: string]: never }>;
+export type FetchItemDexQueryVariables = Exact<{
+  after: Scalars['Int']['input'];
+  limit: Scalars['Int']['input'];
+}>;
 
 export type FetchItemDexQuery = {
   __typename?: 'query_root';
   item: Array<{
     __typename?: 'item';
+    id: number;
     name: string;
     itemcategory?: { __typename?: 'itemcategory'; name: string } | null;
     itemeffecttexts: Array<{ __typename?: 'itemeffecttext'; effect: string }>;

@@ -23,6 +23,7 @@ import { TYPE_COLORS_HEX } from '../../constants';
 import { calculateTypeEffectiveness } from '../../domain/typeEffectiveness';
 import { usePokemon } from '../../context/PokemonContext';
 import { DEFAULT_DOCUMENT_TITLE } from '../../hooks/usePokemonDetailSharer';
+import '../pokemon/entries.css';
 
 interface PokemonDetailViewProps {
   pokemonId: number;
@@ -59,6 +60,10 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
 }) => {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    if (panelRef.current) panelRef.current.scrollTop = 0;
+  }, [pokemonId]);
   const previousFocusRef = useRef<Element | null>(null);
   const { theme, isShiny: globalShiny } = usePokemon();
   const [selectedForm, setSelectedForm] = useState<PokemonForm | null>(null);
@@ -137,9 +142,24 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
       ).filter(isVisibleFocusable);
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing) return;
       if (e.key === 'Escape') {
         onCloseRef.current();
         return;
+      }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        if (
+          e.altKey ||
+          e.metaKey ||
+          e.ctrlKey ||
+          e.shiftKey ||
+          (e.target instanceof Element &&
+            e.target.closest(
+              'input,select,textarea,[contenteditable],[role="combobox"],[role="slider"],[role="tablist"]'
+            ))
+        )
+          return;
+        e.preventDefault();
       }
       if (e.key === 'ArrowLeft') {
         onPreviousRef.current();
@@ -171,12 +191,9 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
     document.addEventListener('keydown', handleKeyDown);
 
     const closeButton = dialog.querySelector<HTMLElement>('button[aria-label="Close"]');
-    const timer = window.setTimeout(() => {
-      (closeButton && isVisibleFocusable(closeButton) ? closeButton : getFocusable()[0])?.focus();
-    }, 50);
+    closeButton?.focus({ preventScroll: true });
 
     return () => {
-      window.clearTimeout(timer);
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, []);
@@ -295,7 +312,7 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
   return (
     <div
       ref={dialogRef}
-      className={`fixed inset-0 backdrop-blur-sm flex items-end sm:items-center justify-center z-[1050] sm:p-4 ${
+      className={`fixed inset-0 flex items-end sm:items-center justify-center z-[1050] sm:p-4 ${
         theme === 'dark' ? 'bg-black/70' : 'bg-slate-500/50'
       }`}
       onClick={onClose}
@@ -307,78 +324,63 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
         : { 'aria-label': 'Pokemon details' })}
     >
       <div
-        className={`backdrop-blur-2xl w-full max-w-4xl overflow-y-auto relative shadow-2xl border rounded-t-2xl sm:rounded-2xl max-h-[95vh] sm:max-h-[90vh] ${
+        ref={panelRef}
+        className={`w-full max-w-4xl overflow-y-auto relative shadow-2xl border rounded-t-[14px] sm:rounded-[14px] max-h-[95dvh] sm:max-h-[90dvh] ${
           theme === 'dark'
-            ? 'bg-black/40 shadow-black/50 border-white/20'
-            : 'bg-white/90 shadow-slate-400/50 border-slate-200'
+            ? 'bg-[#24292c] text-slate-100 border-white/20'
+            : 'bg-[#fffdf9] text-slate-800 border-slate-200'
         }`}
+        style={{
+          backgroundColor: `var(--guide-panel, ${theme === 'dark' ? '#24292c' : '#fffdf9'})`,
+        }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Mobile drag indicator */}
-        <div className="sm:hidden flex justify-center pt-2 pb-0 sticky top-0 z-30">
-          <div
-            className={`w-10 h-1 rounded-full ${theme === 'dark' ? 'bg-white/30' : 'bg-slate-300'}`}
-          />
+        <div className="dex-nav">
+          <button onClick={onPrevious} aria-label="Previous Pokemon">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              className="h-12 w-12"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M15 19l-7-7 7-7"
+              />
+            </svg>
+          </button>
+          <button onClick={onNext} aria-label="Next Pokemon">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              className="h-12 w-12"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+          <button onClick={onClose} aria-label="Close">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              className="h-6 w-6 sm:h-8 sm:w-8"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M6 18L18 6M6 6l12 12"
+              />
+            </svg>
+          </button>
         </div>
-
-        {/* Navigation arrows - hidden on mobile to save space */}
-        <button
-          onClick={onPrevious}
-          className={`hidden sm:block fixed left-4 top-1/2 -translate-y-1/2 transition-transform hover:scale-110 z-10 ${theme === 'dark' ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'}`}
-          aria-label="Previous Pokemon"
-        >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            className="h-12 w-12"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M15 19l-7-7 7-7"
-            />
-          </svg>
-        </button>
-        <button
-          onClick={onNext}
-          className={`hidden sm:block fixed right-4 top-1/2 -translate-y-1/2 transition-transform hover:scale-110 z-10 ${theme === 'dark' ? 'text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'}`}
-          aria-label="Next Pokemon"
-        >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            className="h-12 w-12"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-          </svg>
-        </button>
-        <button
-          onClick={onClose}
-          className={`absolute top-2 right-2 sm:top-4 sm:right-4 p-1.5 rounded-lg transition-colors z-20 ${theme === 'dark' ? 'text-slate-300 hover:text-white hover:bg-white/10' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'}`}
-          aria-label="Close"
-        >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            className="h-6 w-6 sm:h-8 sm:w-8"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M6 18L18 6M6 6l12 12"
-            />
-          </svg>
-        </button>
-
-        {(loading || !pokemon || !selectedForm) && (
+        {!error && (loading || !pokemon || !selectedForm) && (
           <div className="flex justify-center items-center h-96">
             <Loader size="h-16 w-16" />
           </div>
