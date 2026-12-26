@@ -40,6 +40,7 @@ test('character shortcuts stay off after reload and can be restored from Tools',
   await expect(toggle).not.toBeChecked();
   await toggle.press('Space');
   await page.keyboard.press('Escape');
+  await expect(tools).toBeFocused();
   await page.keyboard.press('/');
   await expect(page.locator('#main-search')).toBeFocused();
 });

@@ -197,7 +197,11 @@ const AppHeader: React.FC<AppHeaderProps> = memo(({ onRandomPokemon, teamAnchorR
   });
   const menuItemClassName = `directory-item ${getFocusRingClassName({ theme })}`;
   const groups = toolGroups({
-    keyboard: useShortcutStore.getState().openHelp,
+    keyboard: () => {
+      // The menu item unmounts. Give the dialog a stable focus return target.
+      menuButtonRef.current?.focus({ preventScroll: true });
+      useShortcutStore.getState().openHelp();
+    },
     move: openMoveDex,
     ability: openAbilityDex,
     item: openItemDex,
