@@ -127,23 +127,27 @@ for (const preference of ['Save-Data', 'reduced data', 'reduced motion']) {
   });
 }
 
-async function visitWithLegacySettings(page: Page) {
-  await page.addInitScript((storageKey) => {
-    if (!localStorage.getItem(storageKey)) {
-      localStorage.setItem(
-        storageKey,
-        JSON.stringify({
-          enabled: true,
-          rosterMode: 'choose',
-          chosenSpecies: ['mudkip'],
-          count: 1,
-          speedPxPerSec: 10,
-          spriteSizePx: 96,
-          interactive: false,
-        })
-      );
-    }
-  }, key);
+async function visitWithLegacySettings(page: Page, height?: number) {
+  await page.addInitScript(
+    ({ storageKey, height }) => {
+      if (!localStorage.getItem(storageKey)) {
+        localStorage.setItem(
+          storageKey,
+          JSON.stringify({
+            enabled: true,
+            rosterMode: 'choose',
+            chosenSpecies: ['mudkip'],
+            count: 1,
+            speedPxPerSec: 10,
+            spriteSizePx: 96,
+            playgroundHeightPx: height,
+            interactive: false,
+          })
+        );
+      }
+    },
+    { storageKey: key, height }
+  );
   await page.goto('/');
 }
 
@@ -164,10 +168,11 @@ test('legacy GIFs stay at the bottom, let taps through and follow reduced motion
   await expect(sprite).toBeVisible();
 });
 
-async function enableInteractive(page: Page, catalog = false) {
-  await visitWithLegacySettings(page);
+async function enableInteractive(page: Page, catalog = false, height?: number, size?: number) {
+  await visitWithLegacySettings(page, height);
   const dialog = await openSettings(page);
   if (catalog) await dialog.getByLabel('Placement').selectOption('catalog');
+  if (size) await dialog.getByLabel('Sprite size (px)').fill(String(size));
   await dialog.getByRole('checkbox', { name: 'Interactive' }).check();
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   return page.getByRole('button', { name: 'Move mudkip' });
@@ -201,13 +206,100 @@ test('keyboard movement stays bounded, Escape restores and Enter resumes', async
 
 test.describe('touch placement', () => {
   test.use({ hasTouch: true });
+  test('a maximum-height strip leaves room for notifications in landscape and on resize', async ({
+    page,
+  }) => {
+    const button = await enableInteractive(page, false, 260);
+    const strip = button.locator('..');
+    const saved = page.getByText('Pokemon Walkers settings saved.', { exact: true });
+    const stack = page.locator('.guide-notifications').filter({ has: saved });
+    await expect(saved).toBeVisible();
+    await stack.getByRole('button', { name: 'Dismiss notification' }).focus();
+    for (const [width, height, expected] of [
+      [800, 360, 260],
+      [800, 300, 236],
+      [390, 844, 100],
+      [800, 360, 260],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await expect(strip).toHaveCSS('height', `${expected}px`);
+      await expect(stack).toHaveCSS('bottom', `${expected + 8}px`);
+      const rect = (await stack.boundingBox())!;
+      expect(rect.y).toBeGreaterThanOrEqual(0);
+      expect(rect.y + rect.height).toBeLessThanOrEqual((await strip.boundingBox())!.y);
+    }
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(strip).toHaveCount(0);
+    await expect(stack).toHaveCSS('bottom', '16px');
+    await stack.getByRole('button', { name: 'Dismiss notification' }).click();
+    await expect(saved).toHaveCount(0);
+  });
+  test('top-row taps reach a small walker on a short landscape screen', async ({ page }) => {
+    const button = await enableInteractive(page, false, 260, 24);
+    const strip = button.locator('..');
+    const saved = page.getByText('Pokemon Walkers settings saved.', { exact: true });
+    await page.getByRole('button', { name: 'Dismiss notification' }).focus();
+    await page.setViewportSize({ width: 800, height: 300 });
+    await expect(button).toHaveCSS('height', '24px');
+    await button.press('Space');
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    const x = (await button.boundingBox())!.x > 400 ? 300 : 500;
+    const y = (await strip.boundingBox())!.y + 12;
+    await expect(saved).toBeVisible();
+    await page.touchscreen.tap(x, y);
+    await expect(button).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(async () => (await button.boundingBox())!.y).toBe(y - 12);
+    await expect(saved).toBeVisible();
+    await page.touchscreen.tap(x, y);
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+  });
+  test('oversized walkers fit above the screen edge and regain their saved size', async ({
+    page,
+  }) => {
+    const button = await enableInteractive(page, false, 260, 256);
+    const stack = page.locator('.guide-notifications');
+    await stack.getByRole('button', { name: 'Dismiss notification' }).focus();
+    for (const [width, height, size] of [
+      [800, 300, 236],
+      [568, 240, 176],
+      [800, 360, 256],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await expect(button).toHaveCSS('width', `${size}px`);
+      await expect(button.locator('img')).toHaveCSS('height', `${size}px`);
+      await expect
+        .poll(async () => {
+          const toast = (await stack.boundingBox())!;
+          const walker = (await button.boundingBox())!;
+          return (
+            toast.y >= 0 &&
+            toast.y + toast.height + 8 <= walker.y &&
+            walker.y + walker.height <= height
+          );
+        })
+        .toBe(true);
+    }
+    await stack.getByRole('button', { name: 'Dismiss notification' }).tap();
+    await expect(stack).toHaveCount(0);
+  });
   test('tap to select, cancel and place without dragging', async ({ page }) => {
     const button = await enableInteractive(page);
     const area = button.locator('..');
     await expect(button).toBeVisible();
+    const saved = page.getByText('Pokemon Walkers settings saved.', { exact: true });
+    await expect(saved).toBeVisible();
+    const toast = saved.locator('xpath=ancestor::*[@data-toast-id]');
+    const notification = (await toast.boundingBox())!;
+    expect(notification.y + notification.height).toBeLessThanOrEqual((await area.boundingBox())!.y);
     const tapWalker = async () => {
-      const box = (await button.boundingBox())!;
-      await page.touchscreen.tap(box.x + 48, box.y + 48);
+      const point = await button.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const x = r.x + r.width / 2;
+        const y = r.y + r.height / 2;
+        return { x, y, hit: el.contains(document.elementFromPoint(x, y)) };
+      });
+      expect(point.hit).toBe(true);
+      await page.touchscreen.tap(point.x, point.y);
     };
     await tapWalker();
     await expect(button).toHaveAttribute('aria-pressed', 'true');

@@ -27,7 +27,25 @@
   --guide-header: 76px;
   --guide-width: 1400px;
   --guide-gutter: clamp(1rem, 3vw, 2.75rem);
+  /* Keep one dismissible notification above the interactive bottom strip. */
+  --toast-room: 3.5rem;
+  --walker-gap: 8px;
+  --walker-limit: max(0px, 100dvh - var(--toast-room) - var(--walker-gap));
   scroll-padding-top: calc(var(--guide-header) + 1rem);
+}
+.guide-notifications {
+  --toast-offset: max(1rem, env(safe-area-inset-bottom));
+  --toast-bottom: min(
+    calc(100dvh - var(--toast-room)),
+    max(var(--toast-offset), var(--walker-height, 0px) + var(--walker-gap))
+  );
+  bottom: var(--toast-bottom);
+  max-height: min(45dvh, calc(100dvh - var(--toast-bottom) - 0.5rem));
+}
+@media (width < 40rem) {
+  .guide-notifications {
+    --toast-offset: calc(5.5rem + env(safe-area-inset-bottom));
+  }
 }
 :root.dark {
   color-scheme: dark;
