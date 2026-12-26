@@ -57,6 +57,14 @@ const PokemonWalkersOverlay = ({ settings }: { settings: WalkersSettings }) => {
 
     const rect = container.getBoundingClientRect();
     const world = { width: rect.width, height: rect.height };
+    // Toasts live in a body portal. Keep the save confirmation off the touch targets.
+    const reserveSpace = settings.interactive && settings.placement === 'bottom';
+    const updateClearance = () => {
+      if (reserveSpace) {
+        document.documentElement.style.setProperty('--walker-clearance', `${world.height + 8}px`);
+      }
+    };
+    updateClearance();
     const engine = new WalkersEngine({
       ...settings,
       spreadAlongBottom:
@@ -70,6 +78,7 @@ const PokemonWalkersOverlay = ({ settings }: { settings: WalkersSettings }) => {
         : new ResizeObserver(([entry]) => {
             world.width = entry.contentRect.width;
             world.height = entry.contentRect.height;
+            updateClearance();
           });
     resize?.observe(container);
 
@@ -103,6 +112,7 @@ const PokemonWalkersOverlay = ({ settings }: { settings: WalkersSettings }) => {
     return () => {
       cancelAnimationFrame(frame);
       resize?.disconnect();
+      if (reserveSpace) document.documentElement.style.removeProperty('--walker-clearance');
       dragRef.current = null;
     };
   }, [settings]);

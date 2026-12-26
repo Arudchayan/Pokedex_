@@ -50,7 +50,7 @@ const ToastContainer: React.FC = () => {
   return ReactDOM.createPortal(
     <div
       data-inert-exempt
-      className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] sm:bottom-[max(1rem,env(safe-area-inset-bottom))] inset-x-4 mx-auto z-notification flex flex-col gap-2 max-w-sm max-h-[45dvh] overflow-y-auto overscroll-contain pointer-events-none"
+      className="guide-notifications fixed inset-x-4 mx-auto z-notification flex flex-col gap-2 max-w-sm overflow-y-auto overscroll-contain pointer-events-none"
       onFocus={(event) => {
         // Another alert in this stack may expire before the focused alert is dismissed.
         const from = event.relatedTarget;

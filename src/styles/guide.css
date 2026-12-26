@@ -29,6 +29,17 @@
   --guide-gutter: clamp(1rem, 3vw, 2.75rem);
   scroll-padding-top: calc(var(--guide-header) + 1rem);
 }
+.guide-notifications {
+  --toast-offset: max(1rem, env(safe-area-inset-bottom));
+  --toast-bottom: max(var(--toast-offset), min(60dvh, var(--walker-clearance, 0px)));
+  bottom: var(--toast-bottom);
+  max-height: min(45dvh, calc(100dvh - var(--toast-bottom) - 1rem));
+}
+@media (width < 40rem) {
+  .guide-notifications {
+    --toast-offset: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+}
 :root.dark {
   color-scheme: dark;
   --guide-paper: #101b1d;

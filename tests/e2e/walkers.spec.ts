@@ -205,8 +205,19 @@ test.describe('touch placement', () => {
     const button = await enableInteractive(page);
     const area = button.locator('..');
     await expect(button).toBeVisible();
+    const saved = page.getByText('Pokemon Walkers settings saved.', { exact: true });
+    await expect(saved).toBeVisible();
+    const toast = saved.locator('xpath=ancestor::*[@data-toast-id]');
+    const notification = (await toast.boundingBox())!;
+    expect(notification.y + notification.height).toBeLessThanOrEqual((await area.boundingBox())!.y);
     const tapWalker = async () => {
       const box = (await button.boundingBox())!;
+      expect(
+        await button.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        })
+      ).toBe(true);
       await page.touchscreen.tap(box.x + 48, box.y + 48);
     };
     await tapWalker();
