@@ -1,13 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { WalkersEngine } from '../../pets/walkersEngine';
-import type { WalkerInstance } from '../../pets/walkersTypes';
-import { loadWalkersSettings } from '../../pets/walkersSettings';
+import type { WalkerInstance, WalkersSettings } from '../../pets/walkersTypes';
 import { resolveEntryForSpecies, spriteUrlFor, VSCODE_POKEMON_INDEX } from '../../pets/walkersPack';
-import { onWalkersSettingsChanged } from '../../pets/walkersEvents';
-
-function prefersReducedMotion() {
-  return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
 
 type DragState = {
   walkerId: string;
@@ -16,16 +10,12 @@ type DragState = {
   offsetY: number;
 };
 
-const PokemonWalkersOverlay: React.FC = () => {
+const PokemonWalkersOverlay = ({ settings }: { settings: WalkersSettings }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const engineRef = useRef<WalkersEngine | null>(null);
   const walkerElsRef = useRef<Map<string, HTMLImageElement>>(new Map());
-  const walkersRef = useRef<WalkerInstance[]>([]);
-  const rafRef = useRef<number | null>(null);
   const dragRef = useRef<DragState | null>(null);
 
   const [renderWalkers, setRenderWalkers] = useState<WalkerInstance[]>([]);
-  const [settingsRev, setSettingsRev] = useState(0);
 
   const applyWalkerStyle = (
     el: HTMLImageElement,
@@ -38,9 +28,7 @@ const PokemonWalkersOverlay: React.FC = () => {
     el.style.height = `${spriteSizePx}px`;
     el.style.imageRendering = 'pixelated';
     el.style.willChange = 'transform';
-    el.style.pointerEvents = 'auto';
     el.style.userSelect = 'none';
-    el.style.touchAction = 'none';
 
     const entry = resolveEntryForSpecies(w.species);
     if (!entry) return;
@@ -51,39 +39,13 @@ const PokemonWalkersOverlay: React.FC = () => {
     }
   };
 
-  const spawnFromSettings = () => {
-    if (prefersReducedMotion()) {
-      walkersRef.current = [];
-      setRenderWalkers((prev) => (prev.length > 0 ? [] : prev));
-      return;
-    }
-
-    const settings = loadWalkersSettings();
-    if (!settings.enabled || settings.count <= 0) {
-      walkersRef.current = [];
-      setRenderWalkers((prev) => (prev.length > 0 ? [] : prev));
-      return;
-    }
-
+  useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
     const rect = container.getBoundingClientRect();
     const world = { width: rect.width, height: rect.height };
-
-    if (!engineRef.current) {
-      engineRef.current = new WalkersEngine({
-        playgroundHeightPx: settings.playgroundHeightPx,
-        speedPxPerSec: settings.speedPxPerSec,
-        spriteSizePx: settings.spriteSizePx,
-      });
-    } else {
-      engineRef.current.setConfig({
-        playgroundHeightPx: settings.playgroundHeightPx,
-        speedPxPerSec: settings.speedPxPerSec,
-        spriteSizePx: settings.spriteSizePx,
-      });
-    }
+    const engine = new WalkersEngine(settings);
 
     const chosen = settings.rosterMode === 'choose' ? settings.chosenSpecies : [];
 
@@ -95,98 +57,33 @@ const PokemonWalkersOverlay: React.FC = () => {
     const spawnStrategy =
       settings.rosterMode === 'choose' ? 'uniqueThenCycle' : 'randomWithReplacement';
 
-    const spawned = engineRef.current.spawnFromEntries(
-      settings.count,
-      entries,
-      world,
-      spawnStrategy
-    );
-    engineRef.current.setWalkers(spawned);
-    walkersRef.current = spawned;
+    const spawned = engine.spawnFromEntries(settings.count, entries, world, spawnStrategy);
+    engine.setWalkers(spawned);
     setRenderWalkers(spawned);
-  };
 
-  useEffect(() => {
-    // Initial spawn (covers the case where settings were already enabled on load).
-    spawnFromSettings();
-
-    // Important: when enabling from "disabled", this component renders `null` (no container),
-    // so `spawnFromSettings()` can't read container bounds yet. We force a rerender on settings
-    // change, then spawn in a follow-up effect once the container ref exists.
-    return onWalkersSettingsChanged(() => setSettingsRev((x) => x + 1));
-  }, []);
-
-  useEffect(() => {
-    if (settingsRev === 0) return;
-    spawnFromSettings();
-  }, [settingsRev]);
-
-  useEffect(() => {
-    const onResize = () => {
-      // Keep current walkers, just clamp on next tick
-      // If enabled count changed, settings change event will respawn.
-    };
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-
-  const settings = loadWalkersSettings();
-  const enabled = settings.enabled && !prefersReducedMotion();
-
-  useEffect(() => {
-    if (!enabled) {
-      if (rafRef.current) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
-      return;
-    }
-
+    let frame: number;
     const loop = (ts: number) => {
-      const container = containerRef.current;
-      const engine = engineRef.current;
-      if (!container || !engine) {
-        // Container/engine not ready yet (e.g. first enable frame) — retry briefly.
-        rafRef.current = requestAnimationFrame(loop);
-        return;
-      }
-
-      const liveSettings = loadWalkersSettings();
-      if (!liveSettings.enabled || prefersReducedMotion()) {
-        rafRef.current = null;
-        return;
-      }
-
-      engine.setConfig({
-        playgroundHeightPx: liveSettings.playgroundHeightPx,
-        speedPxPerSec: liveSettings.speedPxPerSec,
-        spriteSizePx: liveSettings.spriteSizePx,
-      });
-
       const rect = container.getBoundingClientRect();
       engine.tick(ts, { width: rect.width, height: rect.height });
 
-      const baseUrl = liveSettings.assetBaseUrl;
-      const spriteSizePx = liveSettings.spriteSizePx;
-      for (const w of walkersRef.current) {
+      for (const w of spawned) {
         const el = walkerElsRef.current.get(w.id);
         if (!el) continue;
-        applyWalkerStyle(el, w, baseUrl, spriteSizePx);
+        applyWalkerStyle(el, w, settings.assetBaseUrl, settings.spriteSizePx);
       }
 
-      rafRef.current = requestAnimationFrame(loop);
+      frame = requestAnimationFrame(loop);
     };
 
-    rafRef.current = requestAnimationFrame(loop);
+    frame = requestAnimationFrame(loop);
     return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
+      cancelAnimationFrame(frame);
+      dragRef.current = null;
     };
-  }, [enabled, settingsRev]);
+  }, [settings]);
 
   const onPointerDown = (w: WalkerInstance) => (e: React.PointerEvent<HTMLImageElement>) => {
-    const settings = loadWalkersSettings();
-    if (!settings.enabled || !settings.interactive) return;
+    if (!settings.interactive || dragRef.current) return;
     const container = containerRef.current;
     if (!container) return;
 
@@ -195,6 +92,7 @@ const PokemonWalkersOverlay: React.FC = () => {
     const py = e.clientY - rect.top;
 
     w.dragging = true;
+    w.anim = 'idle';
     dragRef.current = {
       walkerId: w.id,
       pointerId: e.pointerId,
@@ -217,10 +115,10 @@ const PokemonWalkersOverlay: React.FC = () => {
     const px = e.clientX - rect.left;
     const py = e.clientY - rect.top;
 
-    const w = walkersRef.current.find((x) => x.id === drag.walkerId);
+    const w = renderWalkers.find((x) => x.id === drag.walkerId);
     if (!w) return;
 
-    const sprite = Math.max(1, loadWalkersSettings().spriteSizePx || 48);
+    const sprite = settings.spriteSizePx;
     w.x = Math.max(0, Math.min(rect.width - sprite, px - drag.offsetX));
     w.y = Math.max(0, Math.min(rect.height - sprite, py - drag.offsetY));
     w.anim = 'idle';
@@ -229,8 +127,7 @@ const PokemonWalkersOverlay: React.FC = () => {
 
     const el = walkerElsRef.current.get(w.id);
     if (el) {
-      const s = loadWalkersSettings();
-      applyWalkerStyle(el, w, s.assetBaseUrl, s.spriteSizePx);
+      applyWalkerStyle(el, w, settings.assetBaseUrl, sprite);
     }
   };
 
@@ -239,10 +136,9 @@ const PokemonWalkersOverlay: React.FC = () => {
     if (!drag) return;
     if (e.pointerId !== drag.pointerId) return;
 
-    const w = walkersRef.current.find((x) => x.id === drag.walkerId);
+    const w = renderWalkers.find((x) => x.id === drag.walkerId);
     if (w) {
       w.dragging = false;
-      const settings = loadWalkersSettings();
       const dir = Math.random() < 0.5 ? -1 : 1;
       w.vx = dir * settings.speedPxPerSec;
       w.facing = w.vx >= 0 ? 1 : -1;
@@ -252,18 +148,18 @@ const PokemonWalkersOverlay: React.FC = () => {
     dragRef.current = null;
   };
 
-  if (!enabled) return null;
-
-  // Keep this overlay below modals and FAB (z-30 < FAB z-55).
-  // Walkers walk behind the FAB on mobile — FAB remains clickable.
-  const isMobile = typeof window !== 'undefined' && window.innerWidth < 640;
-  const mobileHeight = Math.min(settings.playgroundHeightPx, 100);
+  const inline = settings.placement === 'catalog';
   return (
     <div
       ref={containerRef}
-      className="fixed bottom-0 left-0 right-0 z-30"
+      className={
+        inline
+          ? 'relative overflow-hidden bg-[var(--guide-soft)]'
+          : 'fixed bottom-0 left-0 right-0 z-30 max-sm:max-h-[100px]'
+      }
       style={{
-        height: isMobile ? mobileHeight : settings.playgroundHeightPx,
+        height: settings.playgroundHeightPx,
+        minHeight: settings.spriteSizePx,
         pointerEvents: 'none',
       }}
     >
@@ -278,8 +174,7 @@ const PokemonWalkersOverlay: React.FC = () => {
             }
             walkerElsRef.current.set(w.id, el);
             // Apply a first style so they don't flash at 0,0.
-            const s = loadWalkersSettings();
-            applyWalkerStyle(el, w, s.assetBaseUrl, s.spriteSizePx);
+            applyWalkerStyle(el, w, settings.assetBaseUrl, settings.spriteSizePx);
           }}
           alt={w.species}
           draggable={false}
@@ -287,13 +182,15 @@ const PokemonWalkersOverlay: React.FC = () => {
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
+          onLostPointerCapture={onPointerUp}
           style={{
             position: 'absolute',
             left: 0,
             top: 0,
-            pointerEvents: loadWalkersSettings().interactive ? 'auto' : 'none',
+            pointerEvents: settings.interactive ? 'auto' : 'none',
+            touchAction: settings.interactive ? 'none' : 'auto',
           }}
-          title={`${w.species} (drag me)`}
+          title={settings.interactive ? `${w.species} (drag me)` : undefined}
           onError={(e) => {
             // If an asset is missing, hide this walker rather than spam network.
             (e.currentTarget as HTMLImageElement).style.display = 'none';
@@ -304,4 +201,4 @@ const PokemonWalkersOverlay: React.FC = () => {
   );
 };
 
-export default PokemonWalkersOverlay;
+export default React.memo(PokemonWalkersOverlay);

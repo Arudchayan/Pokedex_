@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { resolveEntryForSpecies, spriteUrlFor } from '../../pets/walkersPack';
 import Input from '../base/Input';
+import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
 
 interface PokemonGardenSelectorProps {
   value: string[];
@@ -16,6 +17,7 @@ const PokemonGardenSelector: React.FC<PokemonGardenSelectorProps> = ({
   placeholder = 'Search Pokemon...',
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
+  const reducedMotion = usePrefersReducedMotion();
 
   // Filter options based on search term
   const filteredOptions = useMemo(() => {
@@ -46,6 +48,8 @@ const PokemonGardenSelector: React.FC<PokemonGardenSelectorProps> = ({
       {/* Search Input */}
       <Input
         type="text"
+        aria-label="Search walker species"
+        className="bg-slate-800"
         value={searchTerm}
         onChange={(e) => setSearchTerm(e.target.value)}
         placeholder={placeholder}
@@ -75,7 +79,7 @@ const PokemonGardenSelector: React.FC<PokemonGardenSelectorProps> = ({
           type="button"
           onClick={selectAll}
           disabled={filteredOptions.length === 0}
-          className="flex-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-medium text-white hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed transition"
+          className="flex-1 rounded-lg border border-[var(--guide-line)] bg-[var(--guide-soft)] px-3 py-2 text-sm font-medium hover:bg-[var(--guide-active)] disabled:opacity-50 disabled:cursor-not-allowed transition"
         >
           Select All {filteredOptions.length > 0 && `(${filteredOptions.length})`}
         </button>
@@ -83,7 +87,7 @@ const PokemonGardenSelector: React.FC<PokemonGardenSelectorProps> = ({
           type="button"
           onClick={clearAll}
           disabled={value.length === 0}
-          className="flex-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm font-medium text-white hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed transition"
+          className="flex-1 rounded-lg border border-[var(--guide-line)] bg-[var(--guide-soft)] px-3 py-2 text-sm font-medium hover:bg-[var(--guide-active)] disabled:opacity-50 disabled:cursor-not-allowed transition"
         >
           Clear All {value.length > 0 && `(${value.length})`}
         </button>
@@ -123,6 +127,8 @@ const PokemonGardenSelector: React.FC<PokemonGardenSelectorProps> = ({
                 <button
                   key={pokemon}
                   type="button"
+                  aria-label={pokemon}
+                  aria-pressed={isSelected}
                   onClick={() => toggleSelection(pokemon)}
                   className={`group relative aspect-square rounded-xl border-2 transition-all duration-300 overflow-hidden ${
                     isSelected
@@ -133,7 +139,7 @@ const PokemonGardenSelector: React.FC<PokemonGardenSelectorProps> = ({
                 >
                   {/* Pokemon Sprite */}
                   <div className="w-full h-full flex items-center justify-center p-2">
-                    {entry ? (
+                    {entry && !reducedMotion ? (
                       <img
                         src={spriteUrl}
                         alt={pokemon}
@@ -142,7 +148,7 @@ const PokemonGardenSelector: React.FC<PokemonGardenSelectorProps> = ({
                         style={{ imageRendering: 'pixelated' }}
                       />
                     ) : (
-                      <div className="w-12 h-12 rounded-full bg-white/10 animate-pulse" />
+                      <span className="truncate text-xs text-white">{pokemon}</span>
                     )}
                   </div>
 
@@ -184,14 +190,14 @@ const PokemonGardenSelector: React.FC<PokemonGardenSelectorProps> = ({
       </div>
 
       {/* Helper Text */}
-      <p className="text-xs text-slate-400 flex items-center justify-between">
+      <p className="text-xs text-[var(--guide-muted)] flex flex-wrap items-center justify-between">
         <span>
           {value.length === 0
             ? 'Click Pokemon to select them for your garden'
             : `${value.length} Pokemon selected`}
         </span>
         {filteredOptions.length > 0 && searchTerm && (
-          <span className="text-slate-500">
+          <span>
             Showing {filteredOptions.length} of {options.length}
           </span>
         )}
