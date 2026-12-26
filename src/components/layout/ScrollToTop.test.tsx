@@ -1,14 +1,6 @@
-import React from 'react';
 import { render, fireEvent, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ScrollToTop from './ScrollToTop';
-
-// Mock the context
-vi.mock('../context/PokemonContext', () => ({
-  usePokemon: () => ({
-    theme: 'light',
-  }),
-}));
 
 describe('ScrollToTop', () => {
   beforeEach(() => {
@@ -19,8 +11,22 @@ describe('ScrollToTop', () => {
   });
 
   it('is hidden initially', () => {
-    const { queryByRole } = render(<ScrollToTop />);
+    const { queryByRole, getByText } = render(<ScrollToTop>Logo</ScrollToTop>);
+    expect(getByText('Logo')).toBeVisible();
     expect(queryByRole('button')).toBeNull();
+  });
+
+  it('handles an already scrolled page and sends focus to the main content', () => {
+    window.scrollY = 450;
+    const { getByRole, queryByText } = render(
+      <>
+        <ScrollToTop>Logo</ScrollToTop>
+        <main id="main-content" tabIndex={-1} />
+      </>
+    );
+    expect(queryByText('Logo')).toBeNull();
+    fireEvent.click(getByRole('button', { name: 'Scroll to top' }));
+    expect(getByRole('main')).toHaveFocus();
   });
 
   it('becomes visible after scrolling down', () => {
@@ -33,6 +39,18 @@ describe('ScrollToTop', () => {
 
     const button = queryByRole('button');
     expect(button).not.toBeNull();
+  });
+
+  it('retains focus if entering the sticky header moves the page above the threshold', () => {
+    window.scrollY = 520;
+    const { getByRole, queryByRole } = render(<ScrollToTop />);
+    const control = getByRole('button');
+    control.focus();
+    window.scrollY = 162;
+    fireEvent.scroll(window);
+    expect(control).toHaveFocus();
+    act(() => control.blur());
+    expect(queryByRole('button')).toBeNull();
   });
 
   it('scrolls to top when clicked', () => {

@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import AppHeader from '../components/layout/AppHeader';
 import KeyboardShortcuts from '../components/layout/KeyboardShortcuts';
-import ScrollToTop from '../components/layout/ScrollToTop';
 import CommandPalette from '../components/layout/CommandPalette';
 import AppMain from './AppMain';
 import AppModals from './AppModals';
@@ -158,7 +157,6 @@ export default function AppShell() {
         </div>
       )}
 
-      <ScrollToTop />
       <WalkersHost />
       <AppModals controller={controller} />
       <ComparisonBar />
