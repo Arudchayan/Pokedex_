@@ -194,6 +194,50 @@ for (const touch of [true, false]) {
   });
 }
 
+test.describe('Narrow touch cards', () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  for (const width of [320, 360, 390]) {
+    test(`action labels fit the same row at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      await mockCatalogQuery(page);
+      await page.goto('/?team=1,2,3,4,5');
+      const rows = page.getByRole('gridcell').locator('.dex-actions');
+      const checkRow = async (row: Locator, labels: string[]) => {
+        await expect(row.locator('span')).toHaveText(labels);
+        const buttons = row.locator('button');
+        for (const button of await buttons.all()) {
+          await expect(button.locator('span')).toBeVisible();
+          await expect(button).toHaveCSS('height', '44px');
+          expect(
+            await button.evaluate((el) => {
+              const box = el.getBoundingClientRect();
+              const text = el.querySelector('span')!.getBoundingClientRect();
+              return (
+                box.width >= 44 &&
+                text.left >= box.left &&
+                text.right <= box.right &&
+                text.top >= box.top &&
+                text.bottom <= box.bottom
+              );
+            })
+          ).toBe(true);
+        }
+      };
+
+      await checkRow(rows.nth(5), ['Team', 'Compare']);
+      await checkRow(rows.first(), ['Remove', 'Compare']);
+      await rows.nth(5).getByText('Team').tap();
+      for (let i = 0; i < 4; i++) {
+        await rows.nth(i).getByText('Compare').tap();
+      }
+      await checkRow(rows.first(), ['Remove', 'Added']);
+      await checkRow(rows.nth(6), ['Full', 'Full']);
+      await expectNoHorizontalOverflow(page);
+    });
+  }
+});
+
 async function loadHome(page: Page) {
   await skipWalkthroughOnboarding(page);
   await page.goto('/');
