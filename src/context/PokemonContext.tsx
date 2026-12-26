@@ -46,19 +46,12 @@ const usePokemonQuerySync = () => {
   } = useQuery({
     queryKey: ['pokemonList'],
     networkMode: 'always', // IndexedDB is available even when the browser is offline.
-    queryFn: ({ signal, client, queryKey }) => {
-      // Tools can retry before the snapshot request triggers another render.
-      const snapshot = client.getQueryState(snapshotKey);
-      return fetchAllPokemons(
-        signal,
-        (cached) => {
-          if (!client.getQueryData(queryKey)) {
-            client.setQueryData(queryKey, cached, { updatedAt: 1 });
-          }
-        },
-        snapshot?.fetchStatus === 'fetching' || snapshot?.data !== undefined
-      );
-    },
+    queryFn: ({ signal, client, queryKey }) =>
+      fetchAllPokemons(signal, (cached) => {
+        if (!client.getQueryData(queryKey)) {
+          client.setQueryData(queryKey, cached, { updatedAt: 1 });
+        }
+      }),
     staleTime: 24 * 60 * 60 * 1000,
     // fetchAllPokemons already performs the bounded 3-attempt cycle with backoff.
     // React Query must not add another retry chain on top of it, and a terminal

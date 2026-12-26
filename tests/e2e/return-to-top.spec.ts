@@ -1,17 +1,13 @@
 import { expect, test } from './fixtures';
+import { species } from './pokeapi';
 
 test('return to top stays inside the header and restores focus without motion', async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  // Five default entries fit on a desktop without reaching the 300px threshold.
-  const pokemon = Array.from({ length: 40 }, (_, i) => ({
-    id: i + 1,
-    name: `pokemon-${i + 1}`,
-    pokemontypes: [{ type: { name: 'grass' } }],
-    pokemonstats: [],
-    pokemonabilities: [],
-  }));
+  const pokemon = Array.from({ length: 1025 }, (_, i) =>
+    species(i + 1, `pokemon-${i + 1}`, 'overgrow', 'grass')
+  );
   await page.route('https://graphql.pokeapi.co/v1beta2', (route) =>
     route.request().postData()?.includes('fetchAllPokemon')
       ? route.fulfill({ json: { data: { pokemon } } })

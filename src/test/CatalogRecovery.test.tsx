@@ -6,6 +6,7 @@ import { CatalogBackup } from '../context/CatalogBackup';
 import EncountersTab from '../components/pokemon-detail/EncountersTab';
 import { usePokemonStoreEffects } from '../hooks/usePokemonStoreEffects';
 import { usePokemonStore as store } from '../store/usePokemonStore';
+import { cachedCatalog } from '../../tests/fixtures/catalog';
 import {
   fetchAllPokemons,
   fetchCatalogSnapshot,
@@ -20,16 +21,12 @@ vi.mock('../services/pokeapiService', () => ({
   fetchEncounterLocations: vi.fn(),
 }));
 
-const list = [1, 2].map((id) => ({
-  id,
-  name: `mon-${id}`,
-  imageUrl: '',
-  shinyImageUrl: '',
-  flavorText: '',
-  stats: [],
-  abilities: [],
-  types: [],
-}));
+// The same search matches two cached species and one refreshed species.
+const list = cachedCatalog();
+list[0].name = 'mon-1';
+list[1].name = 'mon-2';
+const liveRows = cachedCatalog();
+liveRows[1].name = 'mon-2';
 const reversed = new Map([
   [1, 2],
   [2, 1],
@@ -55,7 +52,7 @@ beforeEach(() => {
     sortBy: 'regional-dex',
     selectedPokedex: 'kanto',
     sortOrder: 'asc',
-    searchTerm: '',
+    searchTerm: 'mon',
     error: null,
   });
 });
@@ -157,7 +154,7 @@ it.each(['backup first', 'live first'])(
     vi.mocked(fetchCatalogSnapshot).mockReturnValue(snapshot.promise);
     vi.mocked(fetchAllPokemons)
       .mockRejectedValueOnce(new Error('Unavailable'))
-      .mockResolvedValue([list[1]]);
+      .mockResolvedValue(liveRows);
     render(
       <QueryClientProvider client={client}>
         <PokemonProvider>
@@ -169,7 +166,7 @@ it.each(['backup first', 'live first'])(
     );
     await waitFor(() => expect(store.getState().error).toBeTruthy());
     expect(fetchCatalogSnapshot).not.toHaveBeenCalled();
-    expect(vi.mocked(fetchAllPokemons).mock.calls[0][2]).toBe(false);
+    expect(client.getQueryData(['pokemonList'])).toBeUndefined();
     fireEvent.click(screen.getByText('Backup'));
     expect(fetchCatalogSnapshot).toHaveBeenCalledOnce();
     if (order === 'backup first') {
@@ -190,9 +187,8 @@ it.each(['backup first', 'live first'])(
     await waitFor(() => expect(ids()).toEqual([2]));
     expect(store.getState().error).toBeNull();
     expect(fetchAllPokemons).toHaveBeenCalledTimes(2);
-    // Other tools can retry the live request before the snapshot has finished downloading.
-    // Both orderings must require the complete catalog before publishing or caching it.
-    expect(vi.mocked(fetchAllPokemons).mock.calls[1][2]).toBe(true);
+    expect(client.getQueryData(['pokemonList'])).toEqual(liveRows);
+    expect(store.getState().masterPokemonList).toEqual(liveRows);
   }
 );
 
@@ -209,7 +205,7 @@ it.each(['offline event', 'cold offline launch'])(
         publish?.(list);
         return refresh.promise;
       })
-      .mockResolvedValueOnce([list[1]]);
+      .mockResolvedValueOnce(liveRows);
     const client = new QueryClient();
     render(
       <QueryClientProvider client={client}>

@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures';
 import { skipWalkthroughOnboarding } from './helpers';
-import { species } from './pokeapi';
+import { catalog, species } from './pokeapi';
 
 test.beforeEach(async ({ page }) => {
   await page.route('https://graphql.pokeapi.co/v1beta2', (route) =>
@@ -16,6 +16,7 @@ test('the sidebar shows all matchups and switches modes by keyboard', async ({ p
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Team builder', exact: true })).toBeVisible();
   for (const id of [1, 4, 6, 7, 25]) {
+    if (id === 25) await page.locator('#main-search').fill('#25');
     await page
       .locator(`[data-poke-id="${id}"]`)
       .getByRole('button', { name: /add to team/i })
@@ -45,14 +46,14 @@ test('the sidebar shows all matchups and switches modes by keyboard', async ({ p
 test('the narrow builder focuses one title and shows all six teammates', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await skipWalkthroughOnboarding(page);
-  const pokemon = [
+  const pokemon = catalog([
     ...['bulbasaur', 'ivysaur', 'venusaur'].map((name, i) =>
       species(i + 1, name, 'overgrow', 'grass', 'poison')
     ),
     species(4, 'charmander', 'blaze', 'fire'),
     species(5, 'charmeleon', 'blaze', 'fire'),
     species(6, 'charizard', 'blaze', 'fire', 'flying'),
-  ];
+  ]);
   await page.route('https://graphql.pokeapi.co/v1beta2', (route) =>
     route.request().postData()?.includes('fetchAllPokemon')
       ? route.fulfill({ json: { data: { pokemon } } })

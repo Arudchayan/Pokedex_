@@ -78,6 +78,9 @@ test('a short desktop sidebar can reach the saved library without losing the ros
     .click();
   await expect(team).toContainText('2 weak to Water by type.');
   await expect(trainerCard).toBeVisible();
+  // Leave exactly Bulbasaur, Squirtle and Pikachu available for the three additions.
+  await page.locator('#main-search').fill('u');
+  await expect(page.getByRole('gridcell')).toHaveCount(3);
   await team.getByRole('button', { name: 'Random team members for empty slots' }).click();
   await expect(team).toContainText('5/6');
   const last = team.getByRole('button', { name: 'Show Details' });

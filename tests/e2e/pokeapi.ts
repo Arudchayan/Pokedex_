@@ -1,25 +1,15 @@
 import type { BrowserContext } from '@playwright/test';
 
-export function species(id: number, name: string, ability: string, ...types: string[]) {
-  return {
-    id,
-    name,
-    pokemontypes: types.map((name) => ({ type: { name } })),
-    pokemonabilities: [{ ability: { name: ability } }],
-    pokemonspecy: { pokemonspeciesflavortexts: [{ flavor_text: `${name} description` }] },
-    pokemonstats: ['hp', 'attack', 'defense', 'special-attack', 'special-defense', 'speed'].map(
-      (name) => ({ stat: { name }, base_stat: 60 })
-    ),
-  };
-}
+import { catalog, species } from '../fixtures/catalog';
+export { catalog, species };
 
-const pokemon = [
+const pokemon = catalog([
   species(1, 'bulbasaur', 'overgrow', 'grass', 'poison'),
   species(4, 'charmander', 'blaze', 'fire'),
   species(6, 'charizard', 'blaze', 'fire', 'flying'),
   species(7, 'squirtle', 'torrent', 'water'),
   species(25, 'pikachu', 'static', 'electric'),
-];
+]);
 
 // Page routes take precedence, so outage and layout tests can supply their own responses.
 export async function mockPokeApi(context: BrowserContext, appOrigin: string) {

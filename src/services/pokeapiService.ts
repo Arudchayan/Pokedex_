@@ -252,34 +252,29 @@ const isFresh = (timestamp: unknown) => {
   return age >= 0 && age < CACHE_TTL;
 };
 
+async function readCatalog(key: string) {
+  const cached = await get<unknown>(key);
+  if (!Array.isArray(cached) || cached.length !== MAX_POKEMON_ID) return;
+  // Older entries may include quotes or control characters in flavor text.
+  const list = cached.map((p) => {
+    if (typeof p?.flavorText !== 'string' || isSafeString(p.flavorText)) return p;
+    const flavorText = sanitizeString(p.flavorText);
+    return { ...p, flavorText, flavorTextLower: flavorText.toLowerCase() };
+  });
+  return isCompleteCatalog(list) ? list : undefined;
+}
+
 export const fetchAllPokemons = async (
   signal?: AbortSignal,
-  onStale?: (list: PokemonListItem[]) => void,
-  requireComplete = false
+  onStale?: (list: PokemonListItem[]) => void
 ): Promise<PokemonListItem[]> => {
   let stale: PokemonListItem[] | undefined;
   try {
     // v2 had no guaranteed ability order. Keep it available offline, but never
     // let its timestamp postpone an upgrade or a reconnect refresh.
-    const current = await get(CACHE_KEY);
-    const cached = current ?? (await get(LEGACY_CATALOG_KEY));
-    const cachedTimestamp = current ? await get(CACHE_TIMESTAMP_KEY) : undefined;
-    if (Array.isArray(cached) && cached.length) {
-      // Older entries may include quotes or control characters in flavor text.
-      const list = cached.map((p) => {
-        if (typeof p?.flavorText !== 'string' || isSafeString(p.flavorText)) return p;
-        const flavorText = sanitizeString(p.flavorText);
-        return { ...p, flavorText, flavorTextLower: flavorText.toLowerCase() };
-      });
-      if (
-        list.every(isPokemonListItemValid) &&
-        new Set(list.map((p) => p.id)).size === list.length &&
-        (!requireComplete || isCompleteCatalog(list))
-      ) {
-        if (isFresh(cachedTimestamp)) return list;
-        stale = list;
-      }
-    }
+    stale = await readCatalog(CACHE_KEY);
+    if (stale && isFresh(await get(CACHE_TIMESTAMP_KEY))) return stale;
+    stale ??= await readCatalog(LEGACY_CATALOG_KEY);
   } catch (e) {
     console.warn('Failed to load pokemon list from cache', e);
   }
@@ -287,7 +282,7 @@ export const fetchAllPokemons = async (
   signal?.throwIfAborted();
   if (stale) onStale?.(stale);
   try {
-    return await refreshCatalog(signal, stale, requireComplete);
+    return await refreshCatalog(signal, stale ? 1 : 3);
   } catch (error) {
     // React Query retains published data on refresh failure and retries on reconnect.
     if (stale && !onStale && !signal?.aborted) return stale;
@@ -295,11 +290,7 @@ export const fetchAllPokemons = async (
   }
 };
 
-const refreshCatalog = async (
-  signal?: AbortSignal,
-  stale?: PokemonListItem[],
-  requireComplete = false
-) => {
+const refreshCatalog = async (signal: AbortSignal | undefined, attempts: number) => {
   const data = await retryApiCall(
     () =>
       queryPokeAPI<FetchAllPokemonQuery>(
@@ -307,15 +298,12 @@ const refreshCatalog = async (
         { limit: MAX_POKEMON_ID },
         { signal }
       ),
-    stale ? 1 : 3,
+    attempts,
     2000, // start with 2s delay
     signal
   );
 
-  const processed = processCatalog(data.pokemon, stale);
-  if (requireComplete && !isCompleteCatalog(processed)) {
-    throw new Error('Incomplete live catalog');
-  }
+  const processed = processCatalog(data.pokemon);
   signal?.throwIfAborted();
   scheduleIdleTask(async () => {
     try {
@@ -328,28 +316,31 @@ const refreshCatalog = async (
   return processed;
 };
 
-// A partial refresh must not displace the complete snapshot or enter the live cache.
-function isCompleteCatalog(list: PokemonListItem[]) {
+// The live response, both cache versions and the backup cover the same National Dex.
+function isCompleteCatalog(list: unknown[]): list is PokemonListItem[] {
+  if (list.length !== MAX_POKEMON_ID) return false;
   const stats = new Set(['hp', 'attack', 'defense', 'special-attack', 'special-defense', 'speed']);
-  return (
-    list.length === MAX_POKEMON_ID &&
-    new Set(list.map(({ name }) => name)).size === MAX_POKEMON_ID &&
-    list.every(
-      (entry, index) =>
-        entry.id === index + 1 &&
-        entry.stats.length === stats.size &&
-        new Set(entry.stats.map(({ name }) => name)).size === stats.size &&
-        entry.stats.every(
-          ({ name, value }) =>
-            stats.has(name) && Number.isInteger(value) && value > 0 && value <= MAX_STAT_VALUE
-        ) &&
-        entry.abilities.length > 0 &&
-        entry.abilities.every((ability) => ability !== 'unknown' && /^[a-z0-9-]+$/.test(ability)) &&
-        entry.types.length > 0 &&
-        entry.types.length <= 2 &&
-        entry.types.every((type) => Object.hasOwn(TYPE_RELATIONS, type))
+  const names = new Set<string>();
+  for (const [index, entry] of list.entries()) {
+    if (!isPokemonListItemValid(entry) || entry.id !== index + 1 || names.has(entry.name))
+      return false;
+    names.add(entry.name);
+    if (
+      entry.stats.length !== stats.size ||
+      new Set(entry.stats.map(({ name }) => name)).size !== stats.size ||
+      entry.stats.some(
+        ({ name, value }) =>
+          !stats.has(name) || !Number.isInteger(value) || value <= 0 || value > MAX_STAT_VALUE
+      ) ||
+      !entry.abilities.length ||
+      entry.abilities.some((ability) => ability === 'unknown' || !/^[a-z0-9-]+$/.test(ability)) ||
+      !entry.types.length ||
+      entry.types.length > 2 ||
+      entry.types.some((type) => !Object.hasOwn(TYPE_RELATIONS, type))
     )
-  );
+      return false;
+  }
+  return true;
 }
 
 /** The optional snapshot must never refresh the live catalog's IndexedDB timestamp. */
@@ -368,25 +359,23 @@ export async function fetchCatalogSnapshot(signal: AbortSignal) {
   signal.throwIfAborted();
   if (lines.length !== MAX_POKEMON_ID) throw new Error('Incomplete catalog snapshot');
   const rows: FetchAllPokemonQuery['pokemon'] = lines.map((line) => JSON.parse(line));
-  const catalog = processCatalog(rows);
-  if (!isCompleteCatalog(catalog)) throw new Error('Invalid catalog snapshot');
-  return catalog;
+  return processCatalog(rows);
 }
 
-function processCatalog(rows: FetchAllPokemonQuery['pokemon'], stale?: PokemonListItem[]) {
-  const ids = new Set<number>();
+function processCatalog(rows: FetchAllPokemonQuery['pokemon']) {
+  if (!Array.isArray(rows) || rows.length !== MAX_POKEMON_ID) {
+    throw new Error('Invalid or incomplete Pokémon catalog');
+  }
   const processed = rows.map((p) => {
     if (
       !p ||
       !isSafeString(p.name) ||
       !Array.isArray(p.pokemontypes) ||
       !Array.isArray(p.pokemonstats) ||
-      !Array.isArray(p.pokemonabilities) ||
-      ids.has(p.id)
+      !Array.isArray(p.pokemonabilities)
     ) {
-      throw new Error('Invalid or duplicate Pokémon catalog row');
+      throw new Error('Invalid Pokémon catalog row');
     }
-    ids.add(p.id);
     // Compact sprites are used in List View and on limited connections.
     const genericSprite = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${p.id}.png`;
     const genericShinySprite = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/${p.id}.png`;
@@ -420,13 +409,7 @@ function processCatalog(rows: FetchAllPokemonQuery['pokemon'], stale?: PokemonLi
     };
   });
 
-  // This query covers the entire national catalog. Never replace it with a subset,
-  // even if every returned row is valid or new IDs conceal missing ones.
-  if (
-    !processed.length ||
-    !processed.every(isPokemonListItemValid) ||
-    stale?.some(({ id }) => !ids.has(id))
-  ) {
+  if (!isCompleteCatalog(processed)) {
     throw new Error('Invalid or incomplete Pokémon catalog');
   }
   return processed;

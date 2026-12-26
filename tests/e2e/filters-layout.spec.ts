@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from './fixtures';
 import { skipWalkthroughOnboarding } from './helpers';
+import { catalog } from './pokeapi';
 
 const GRAPHQL_URL = 'https://graphql.pokeapi.co/v1beta2';
 const STAT_NAMES = ['hp', 'attack', 'defense', 'special-attack', 'special-defense', 'speed'];
@@ -24,7 +25,7 @@ const makePokemon = (id: number, name: string, types: string[]): MockPokemon => 
   pokemonabilities: [{ ability: { name: 'overgrow' } }],
 });
 
-const POKEMON_FIXTURE = [
+const POKEMON_FIXTURE = catalog([
   makePokemon(1, 'bulbasaur', ['grass', 'poison']),
   makePokemon(2, 'ivysaur', ['grass', 'poison']),
   makePokemon(3, 'venusaur', ['grass', 'poison']),
@@ -33,7 +34,7 @@ const POKEMON_FIXTURE = [
   makePokemon(6, 'charizard', ['fire', 'flying']),
   makePokemon(7, 'squirtle', ['water']),
   makePokemon(8, 'wartortle', ['water']),
-];
+]);
 
 /**
  * Serve catalog and matching species details locally. Abort unrelated GraphQL calls.
@@ -135,13 +136,22 @@ test('a first visit supports number lookup, favorites and recovery without a tou
   }
   const results = page.getByRole('region', { name: 'Pokemon results' });
   const details = results.getByRole('button', { name: /^View details for/i });
+  const expectFullCatalog = async () => {
+    await expect(page.locator('.guide-total')).toContainText('1,025');
+    await expect(results.getByRole('grid')).toHaveAttribute('aria-rowcount', '513');
+    for (const { name, id } of POKEMON_FIXTURE.slice(0, 8)) {
+      await expect(details.nth(id - 1)).toHaveAccessibleName(
+        new RegExp(`View details for ${name}`, 'i')
+      );
+    }
+  };
   await search.fill('#0004');
   await expect(details).toHaveCount(1);
   await expect(details).toHaveAccessibleName(/charmander/i);
   await results.getByRole('button', { name: /add charmander to favorites/i }).click();
   await expect(favorites).toHaveAccessibleName(/^Favorites 1 /);
   await page.getByRole('button', { name: 'Clear search' }).click();
-  await expect(details).toHaveCount(8);
+  await expectFullCatalog();
   await favorites.click();
   await expect(favorites).toHaveAttribute('aria-pressed', 'true');
   await expect(details).toHaveCount(1);
@@ -149,7 +159,7 @@ test('a first visit supports number lookup, favorites and recovery without a tou
   await expect(details).toHaveCount(0);
   await results.getByRole('button', { name: 'Clear Filters' }).click();
   await expect(favorites).toHaveAttribute('aria-pressed', 'false');
-  await expect(details).toHaveCount(8);
+  await expectFullCatalog();
   await expect(search).toHaveValue('');
   await expect(search).toBeFocused();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -677,7 +687,9 @@ test('desktop layout at 1440 still stacks filters above results', async ({ page 
   if (!filterBox || !resultsBox) return;
   expect(resultsBox.y).toBeGreaterThanOrEqual(filterBox.y + filterBox.height);
   await expectTopWithinViewport(page, page.locator('[aria-label^="View details for"]').first());
-  const rows = page.getByRole('grid', { name: 'Pokemon list' }).getByRole('row');
+  const grid = page.getByRole('grid', { name: 'Pokemon list' });
+  await expect(grid).toHaveAttribute('aria-rowcount', '257');
+  const rows = grid.locator('[role="row"]:is([aria-rowindex="1"], [aria-rowindex="2"])');
   await expect(rows).toHaveCount(2);
   for (const row of await rows.all()) {
     await expect(row.getByRole('gridcell')).toHaveCount(4);
