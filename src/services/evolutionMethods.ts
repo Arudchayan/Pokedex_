@@ -117,6 +117,17 @@ function triggerFor(species: Species, route: Route, requirements: string[]) {
   return specialTriggers[name] ?? words(name);
 }
 
+function exampleGame(route: Route) {
+  const group = route.versiongroup?.name;
+  if (!group || route.evolutiontrigger?.name === 'meltan-candies') return;
+  // The upstream record predates Dusk Form's debut in the Ultra games.
+  if (group === 'sun-moon' && route.targetForm?.name === 'lycanroc-dusk')
+    return gameName('ultra-sun-ultra-moon');
+  // BDSP has no obtainable Ice Stone. Keep the separate Route 217 example.
+  if (group === 'brilliant-diamond-shining-pearl' && route.item?.name === 'ice-stone') return;
+  return gameName(group);
+}
+
 export function evolutionMethods(species: Species): EvolutionMethod[] {
   if (!species.evolves_from_species_id) return [];
   const unique = new Map<string, EvolutionMethod>();
@@ -139,8 +150,8 @@ export function evolutionMethods(species: Species): EvolutionMethod[] {
     const key = JSON.stringify(method);
     const entry = unique.get(key) ?? method;
     // Version groups are examples of a method, not an exhaustive availability list.
-    if (route.versiongroup && route.evolutiontrigger?.name !== 'meltan-candies') {
-      const game = gameName(route.versiongroup.name);
+    const game = exampleGame(route);
+    if (game) {
       entry.games ??= [];
       if (!entry.games.includes(game)) entry.games.push(game);
     }

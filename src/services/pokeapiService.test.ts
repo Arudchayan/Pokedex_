@@ -257,6 +257,39 @@ describe('pokeapiService transformations', () => {
       });
     });
 
+    it('distinguishes Dusk Lycanroc from the original Sun and Moon forms', async () => {
+      const common = { min_level: 25, versiongroup: { name: 'sun-moon' } };
+      const result = await resolve(
+        745,
+        method('level-up', { ...common, targetForm: { name: 'lycanroc-midday' } }),
+        method('level-up', {
+          ...common,
+          targetForm: { name: 'lycanroc-dusk' },
+          sourceForm: { name: 'rockruff-own-tempo' },
+        })
+      );
+      expect(result.games).toEqual(['Sun / Moon']);
+      expect(result.alternatives?.[0]).toMatchObject({
+        games: ['Ultra Sun / Ultra Moon'],
+        conditions: ['From Rockruff Own Tempo', 'Form: Lycanroc Dusk'],
+      });
+    });
+
+    it('keeps the BDSP location for Glaceon without recommending an unavailable stone', async () => {
+      const bdsp = { name: 'brilliant-diamond-shining-pearl' };
+      const item = { name: 'ice-stone' };
+      const result = await resolve(
+        471,
+        method('use-item', { item, versiongroup: bdsp }),
+        method('use-item', { item, versiongroup: { name: 'sword-shield' } }),
+        method('level-up', { location: { name: 'sinnoh-route-217' }, versiongroup: bdsp })
+      );
+      expect(result.games).toEqual(['Sword / Shield']);
+      expect(result.alternatives).toMatchObject([
+        { location: 'Sinnoh Route 217', games: ['Brilliant Diamond / Shining Pearl'] },
+      ]);
+    });
+
     it('includes Beauty and Prism Scale without recommending a Meteorite', async () => {
       const result = await resolve(
         350,
