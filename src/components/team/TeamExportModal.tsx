@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { env } from '../../config/env';
 import { TeamMember } from '../../types';
+import { matchNature } from '../../utils/nature';
 import { exportToShowdown, importFromShowdown, validateShowdownSet } from '../../utils/teamExport';
 import { StorageConflictBanner, usePokemon } from '../../context/PokemonContext';
 import {
@@ -26,6 +27,9 @@ const TeamExportModal: React.FC<TeamExportModalProps> = ({ isOpen, onClose, team
   const [importError, setImportError] = useState('');
   const exportText = exportToShowdown(team);
   const hasUnavailableMembers = team.some((member) => member.detailsUnavailable);
+  const unknownNatures = team
+    .filter(({ selectedNature }) => selectedNature && !matchNature(selectedNature))
+    .map(({ name }) => name);
   const pending = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(pending.current), []);
 
@@ -148,8 +152,15 @@ const TeamExportModal: React.FC<TeamExportModalProps> = ({ isOpen, onClose, team
               unavailable&rdquo; and will not import as a species.
             </p>
           )}
+          {unknownNatures.length > 0 && (
+            <p id="export-nature-warning" className="text-sm font-medium text-[var(--guide-ink)]">
+              Choose a valid nature in the team editor for {unknownNatures.join(', ')} before
+              importing this text into Showdown. Your saved values are unchanged.
+            </p>
+          )}
           <textarea
             aria-label="Showdown team to export"
+            aria-describedby={unknownNatures.length ? 'export-nature-warning' : undefined}
             readOnly
             value={exportText}
             className={`w-full h-48 p-3 rounded-lg font-mono text-sm resize-none focus:outline-none focus:ring-2 focus:ring-primary-500 ${theme === 'dark' ? 'bg-black/30 text-slate-300' : 'bg-slate-100 text-slate-800'}`}

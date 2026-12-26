@@ -8,6 +8,7 @@ import { TeamMember } from '../../types';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import userEvent from '@testing-library/user-event';
 import * as detailsQuery from '../../services/pokemonDetailsQuery';
+import { compressTeam, decompressTeam } from '../../utils/urlCompression';
 
 describe('TeamMemberEditor', () => {
   const mockMember: TeamMember = {
@@ -16,6 +17,7 @@ describe('TeamMemberEditor', () => {
     imageUrl: 'img1.png',
     shinyImageUrl: '',
     types: ['grass', 'poison'],
+    abilities: [],
     flavorText: '',
     stats: [
       { name: 'hp', value: 45 },
@@ -86,6 +88,116 @@ describe('TeamMemberEditor', () => {
     } finally {
       usePokemonStore.setState({ team: [], teamCustomizations: {}, history: [], future: [] });
     }
+  });
+
+  async function openStats(member: TeamMember) {
+    setPokeapiServiceMock();
+    const save = vi.fn();
+    renderWithProvider(
+      <TeamMemberEditor member={member} onClose={vi.fn()} onSave={save} theme="dark" />
+    );
+    const nature = await screen.findByLabelText('Nature');
+    fireEvent.click(screen.getByText('Stats & EVs'));
+    return { save, nature };
+  }
+
+  it('applies a lowercase shared nature to both stats without rewriting the link value', async () => {
+    const link = compressTeam([{ ...mockMember, selectedNature: 'jolly' }]);
+    const [member] = decompressTeam(link, [mockMember]);
+    const { save, nature } = await openStats(member);
+    expect(nature).toHaveValue('Jolly');
+    expect(screen.getByLabelText('Total speed (Boosted)')).toBeVisible();
+    expect(screen.getByLabelText('Total special attack (Hindered)')).toBeVisible();
+    fireEvent.click(screen.getByText('Save Changes'));
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ selectedNature: 'jolly' }));
+  });
+
+  it.each([false, true])(
+    'keeps an unknown nature unless explicitly replaced (%s)',
+    async (replace) => {
+      const selectedNature = '  Legacy Nature  ';
+      const { save } = await openStats({ ...mockMember, selectedNature });
+      expect(screen.getByText(/assume a neutral nature/i)).toBeVisible();
+      expect(screen.getAllByLabelText(/Total .* \(Neutral\)/)).toHaveLength(6);
+      fireEvent.click(screen.getByText('Moves & Info'));
+      const select = screen.getByLabelText('Nature');
+      expect(select).toHaveValue(selectedNature);
+      if (replace) {
+        fireEvent.change(select, { target: { value: 'Hardy' } });
+        expect(screen.queryByText(/assume a neutral nature/i)).toBeNull();
+      }
+      fireEvent.click(screen.getByText('Save Changes'));
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({ selectedNature: replace ? 'Hardy' : selectedNature })
+      );
+    }
+  );
+
+  it('budgets only real stats and saves both max EVs with all legacy entries', async () => {
+    const legacy = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`legacy${i}`, i]));
+    const evs = { ...legacy, hp: 0, attack: 12 };
+    const { save } = await openStats({ ...mockMember, evs, ivs: legacy });
+    expect(screen.getByText('EVs (12/510)')).toBeVisible();
+    fireEvent.change(screen.getByLabelText('attack EV value'), { target: { value: '252' } });
+    fireEvent.change(screen.getByLabelText('speed EV slider'), { target: { value: '252' } });
+    expect(screen.getByText('EVs (504/510)')).toBeVisible();
+    fireEvent.change(screen.getByLabelText('hp EV value'), { target: { value: '12' } });
+    expect(screen.getByLabelText('hp EV value')).toHaveValue(6);
+    fireEvent.change(screen.getByLabelText('hp EV value'), { target: { value: '0' } });
+    fireEvent.click(screen.getByText('Save Changes'));
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ evs: { ...evs, attack: 252, speed: 252 }, ivs: legacy })
+    );
+  });
+
+  it('blocks an over-budget shared spread on both tabs until corrected to exactly 510', async () => {
+    const evs = { hp: 252, attack: 252, speed: 252 };
+    const [shared] = decompressTeam(compressTeam([{ ...mockMember, evs }]), [mockMember]);
+    const member = { ...shared, evs: { ...shared.evs, legacy: 55 } };
+    const { save } = await openStats(member);
+    const button = screen.getByText('Save Changes');
+    expect(screen.getByText('EVs (756/510)')).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent(/reduce the total to 510/i);
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    fireEvent.click(screen.getByText('Moves & Info'));
+    expect(screen.getByRole('alert')).toHaveTextContent(/Stats & EVs/);
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('Stats & EVs'));
+    const hp = screen.getByLabelText('hp EV value');
+    expect(hp).toHaveValue(252);
+    fireEvent.change(hp, { target: { value: '6' } });
+    expect(screen.getByText('EVs (510/510)')).toBeVisible();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(button).toBeEnabled();
+    fireEvent.click(screen.getByText('Moves & Info'));
+    fireEvent.click(button);
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ evs: { ...evs, hp: 6, legacy: 55 } })
+    );
+    expect(member.evs.hp).toBe(252);
+  });
+
+  it('guards both backup maps and allows sparse preset edits at exactly 16 entries', async () => {
+    const legacy = Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`legacy${i}`, i]));
+    const ivs = { ...legacy, hp: 31, attack: 0 };
+    const { save } = await openStats({ ...mockMember, evs: legacy, ivs });
+    fireEvent.click(screen.getByText('Fast Physical'));
+    expect(screen.getByText('EVs (508/510)')).toBeVisible();
+    const button = screen.getByText('Save Changes');
+    expect(button).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent(/16 entries/);
+    fireEvent.change(screen.getByLabelText('defense EV value'), { target: { value: '0' } });
+    expect(button).toBeEnabled();
+    fireEvent.change(screen.getByLabelText('speed IV'), { target: { value: '0' } });
+    expect(button).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('speed IV'), { target: { value: '31' } });
+    fireEvent.click(button);
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ evs: { ...legacy, attack: 252, speed: 252 }, ivs })
+    );
   });
 
   it('keeps the editor and its draft open when saving is rejected', async () => {

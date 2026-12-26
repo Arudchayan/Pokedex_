@@ -1,4 +1,5 @@
 import { NATURES, TYPE_RELATIONS } from '../constants';
+import { matchNature } from './nature';
 
 export interface BattleStat {
   name: string;
@@ -69,7 +70,7 @@ export const calculateStat = (
 
   let stat = scaled + 5;
 
-  const nature = NATURES[natureName];
+  const nature = NATURES[matchNature(natureName) ?? 'Hardy'];
   if (nature) {
     if (nature.up === statName) stat = Math.floor(stat * 1.1);
     if (nature.down === statName) stat = Math.floor(stat * 0.9);
