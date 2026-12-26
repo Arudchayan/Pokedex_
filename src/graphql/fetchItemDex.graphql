@@ -1,5 +1,6 @@
-query FetchItemDex {
-  item(limit: 1000, order_by: { id: asc }) {
+query FetchItemDex($after: Int!, $limit: Int!) {
+  item(where: { id: { _gt: $after } }, limit: $limit, order_by: { id: asc }) {
+    id
     name
     itemcategory {
       name

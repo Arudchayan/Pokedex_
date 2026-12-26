@@ -21,7 +21,13 @@ const usePokemonQuerySync = () => {
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['pokemonList'],
-    queryFn: ({ signal }) => fetchAllPokemons(signal),
+    networkMode: 'always', // IndexedDB is available even when the browser is offline.
+    queryFn: ({ signal, client, queryKey }) =>
+      fetchAllPokemons(signal, (cached) => {
+        if (!client.getQueryData(queryKey)) {
+          client.setQueryData(queryKey, cached, { updatedAt: 1 });
+        }
+      }),
     staleTime: 24 * 60 * 60 * 1000,
     // fetchAllPokemons already performs the bounded 3-attempt cycle with backoff.
     // React Query must not add another retry chain on top of it, and a terminal
@@ -29,7 +35,7 @@ const usePokemonQuerySync = () => {
     retry: false,
     retryOnMount: false,
     refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
+    refetchOnReconnect: (query) => !!query.state.data,
   });
 
   useEffect(() => {
@@ -48,10 +54,10 @@ const usePokemonQuerySync = () => {
   }, [isLoading]);
 
   useEffect(() => {
-    if (error) {
+    if (error && !data) {
       usePokemonStore.getState().setError('Failed to fetch Pokemon data.');
     }
-  }, [error]);
+  }, [error, data]);
 
   useEffect(() => {
     if (!data) return;
@@ -126,8 +132,23 @@ export interface PokemonContextType
 
 export const PokemonProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   usePokemonQuerySync();
-  usePokemonStoreEffects();
-  return <>{children}</>;
+  const retryRegional = usePokemonStoreEffects();
+  return (
+    <>
+      {children}
+      {retryRegional && (
+        <div
+          role="alert"
+          className="fixed bottom-20 left-1/2 z-50 w-max max-w-[90vw] -translate-x-1/2 rounded-lg bg-slate-900 px-4 py-3 text-sm text-white shadow-lg"
+        >
+          Regional Dex unavailable. Showing National Dex order.{' '}
+          <button type="button" className="font-bold underline" onClick={retryRegional}>
+            Retry regional sort
+          </button>
+        </div>
+      )}
+    </>
+  );
 };
 
 export const usePokemonDispatch = (): PokemonDispatchContextType => {

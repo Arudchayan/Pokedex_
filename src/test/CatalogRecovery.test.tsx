@@ -1,0 +1,189 @@
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
+import { beforeEach, afterEach, it, expect, vi } from 'vitest';
+import { PokemonProvider } from '../context/PokemonContext';
+import EncountersTab from '../components/pokemon-detail/EncountersTab';
+import { usePokemonStoreEffects } from '../hooks/usePokemonStoreEffects';
+import { usePokemonStore as store } from '../store/usePokemonStore';
+import {
+  fetchAllPokemons,
+  fetchEncounterLocations,
+  fetchRegionalDexMap,
+} from '../services/pokeapiService';
+
+vi.mock('../services/pokeapiService', () => ({
+  fetchAllPokemons: vi.fn(),
+  fetchRegionalDexMap: vi.fn(),
+  fetchEncounterLocations: vi.fn(),
+}));
+
+const list = [1, 2].map((id) => ({
+  id,
+  name: `mon-${id}`,
+  imageUrl: '',
+  shinyImageUrl: '',
+  flavorText: '',
+  stats: [],
+  abilities: [],
+  types: [],
+}));
+const reversed = new Map([
+  [1, 2],
+  [2, 1],
+]);
+const ids = () => store.getState().filteredPokemon.map((p) => p.id);
+const regional = vi.mocked(fetchRegionalDexMap);
+const defer = <T,>() => {
+  let resolve!: (v: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((ok, fail) => {
+    resolve = ok;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+};
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.stubGlobal('Worker', undefined);
+  store.setState({
+    masterPokemonList: list,
+    filteredPokemon: [],
+    sortBy: 'regional-dex',
+    selectedPokedex: 'kanto',
+    sortOrder: 'asc',
+    searchTerm: '',
+    error: null,
+  });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  onlineManager.setOnline(true);
+});
+
+it('ignores a regional response after a newer region has completed', async () => {
+  const slow = defer<Map<number, number>>();
+  regional.mockReturnValueOnce(slow.promise).mockResolvedValueOnce(reversed);
+  renderHook(() => usePokemonStoreEffects());
+  await act(async () => {
+    store.setState({ selectedPokedex: 'hoenn' });
+  });
+  expect(ids()).toEqual([2, 1]);
+  await act(async () =>
+    slow.resolve(
+      new Map([
+        [1, 1],
+        [2, 2],
+      ])
+    )
+  );
+  expect(ids()).toEqual([2, 1]);
+  expect(store.getState().isFiltering).toBe(false);
+});
+
+it('ignores obsolete failures and late completions after cleanup', async () => {
+  const first = defer<Map<number, number>>();
+  const second = defer<Map<number, number>>();
+  regional.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+  const { result, unmount } = renderHook(() => usePokemonStoreEffects());
+  act(() => store.setState({ selectedPokedex: 'hoenn' }));
+  await act(async () => first.reject(new Error('obsolete')));
+  expect(result.current).toBeNull();
+  expect(store.getState().isFiltering).toBe(true);
+  unmount();
+  second.resolve(reversed);
+  await second.promise;
+  expect(ids()).toEqual([]);
+});
+
+it('invalidates workers and regional operations in both directions', async () => {
+  const slow = defer<Map<number, number>>();
+  regional.mockReturnValueOnce(slow.promise);
+  const replies: Array<() => void> = [];
+  vi.stubGlobal(
+    'Worker',
+    class {
+      onmessage!: (event: unknown) => void;
+      postMessage({ requestId }: { requestId: number }) {
+        replies.push(() => this.onmessage({ data: { requestId, filteredIds: [1] } }));
+      }
+      terminate() {}
+    }
+  );
+  store.setState({ sortBy: 'id' });
+  renderHook(() => usePokemonStoreEffects());
+  act(() => {
+    store.setState({ sortBy: 'regional-dex' });
+    replies[0]();
+  });
+  expect(store.getState().isFiltering).toBe(true);
+  expect(ids()).toEqual([]);
+  act(() => {
+    store.setState({ sortBy: 'id' });
+    replies[1]();
+  });
+  await act(async () => slow.resolve(reversed));
+  expect(ids()).toEqual([1]);
+  expect(store.getState().isFiltering).toBe(false);
+});
+
+it('shows national order on regional failure and retries the active sort', async () => {
+  vi.mocked(fetchAllPokemons).mockResolvedValue(list);
+  regional.mockRejectedValueOnce(new Error('network')).mockResolvedValue(reversed);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <PokemonProvider>
+        <div />
+      </PokemonProvider>
+    </QueryClientProvider>
+  );
+  const retry = await screen.findByRole('button', { name: /retry regional/i });
+  expect(ids()).toEqual([1, 2]);
+  expect(store.getState().isFiltering).toBe(false);
+  fireEvent.click(retry);
+  await waitFor(() => expect(ids()).toEqual([2, 1]));
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('publishes cached results while offline, retains them after failure and refreshes on reconnect', async () => {
+  onlineManager.setOnline(false);
+  store.setState({ sortBy: 'id', masterPokemonList: [] });
+  const refresh = defer<typeof list>();
+  vi.mocked(fetchAllPokemons)
+    .mockImplementationOnce(async (_, publish) => {
+      await Promise.resolve();
+      publish?.(list);
+      return refresh.promise;
+    })
+    .mockResolvedValueOnce([list[1]]);
+  const client = new QueryClient();
+  render(
+    <QueryClientProvider client={client}>
+      <PokemonProvider>
+        <div />
+      </PokemonProvider>
+    </QueryClientProvider>
+  );
+  await waitFor(() => expect(ids()).toEqual([1, 2]));
+  await act(async () => refresh.reject(new Error('offline')));
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  expect(store.getState().error).toBeNull();
+  expect(ids()).toEqual([1, 2]);
+  onlineManager.setOnline(true);
+  await waitFor(() => expect(ids()).toEqual([2]));
+});
+
+it('shows empty encounter copy only after a successful retry', async () => {
+  vi.mocked(fetchEncounterLocations)
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce([]);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <EncountersTab pokemonId={25} theme="light" />
+    </QueryClientProvider>
+  );
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  expect(screen.queryByText(/no wild encounter/i)).toBeNull();
+  fireEvent.click(retry);
+  await screen.findByText(/no wild encounter/i);
+});
