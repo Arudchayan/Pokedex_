@@ -1,123 +1,128 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import CoverageGrid from '../../components/charts/CoverageGrid';
-import { TeamMember } from '../../types';
-import * as pokeapiService from '../../services/pokeapiService';
+import type { PokemonMove, TeamMember } from '../../types';
+import { fetchPokemonMoves } from '../../services/pokeapiService';
 
-// Mock the service
-vi.mock('../../services/pokeapiService', () => ({
-  fetchAllMoves: vi.fn(),
-  validatePokemonListItem: vi.fn(),
-}));
+vi.mock('../../services/pokeapiService', () => ({ fetchPokemonMoves: vi.fn() }));
 
-const mockMoves = [
-  {
-    id: 1,
-    name: 'scratch',
-    type: 'normal',
-    category: 'physical',
-    power: 40,
-    accuracy: 100,
-    pp: 35,
-  },
-  { id: 2, name: 'ember', type: 'fire', category: 'special', power: 40, accuracy: 100, pp: 25 },
-  {
-    id: 3,
-    name: 'water-gun',
-    type: 'water',
-    category: 'special',
-    power: 40,
-    accuracy: 100,
-    pp: 25,
-  },
+const attack: PokemonMove = {
+  name: 'scratch',
+  type: 'normal',
+  damageClass: 'physical',
+  power: 40,
+  accuracy: 100,
+  pp: 35,
+  level: 1,
+  learnMethod: 'level up',
+};
+const moves = [
+  attack,
+  { ...attack, name: 'ember', type: 'fire', damageClass: 'special' },
+  { ...attack, name: 'water-gun', type: 'water', damageClass: 'special' },
+  { ...attack, name: 'thunder-wave', type: 'electric', damageClass: 'status', power: null },
+  { ...attack, name: 'freeze-dry', type: 'ice', damageClass: 'special', power: 70 },
+  { ...attack, name: 'grass-knot', type: 'grass', damageClass: 'special', power: null },
 ];
 
-const baseMember: TeamMember = {
+const member: TeamMember = {
   id: 4,
   name: 'charmander',
   types: ['fire'],
-  imageUrl: 'url',
-  shinyImageUrl: 'url',
-  flavorText: 'text',
+  imageUrl: '',
+  shinyImageUrl: '',
+  flavorText: '',
   stats: [],
   abilities: [],
-  selectedMoves: [],
 };
+
+function show(selectedMoves: string[], changes: Partial<TeamMember> = {}) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <CoverageGrid team={[{ ...member, ...changes, selectedMoves }]} theme="light" />
+    </QueryClientProvider>
+  );
+}
+
+const switchMode = () => fireEvent.click(screen.getByRole('button', { name: 'Offensive' }));
 
 describe('CoverageGrid', () => {
   beforeEach(() => {
-    (pokeapiService.fetchAllMoves as any).mockResolvedValue(mockMoves);
+    vi.mocked(fetchPokemonMoves).mockReset().mockResolvedValue(moves);
   });
-
-  it('renders correctly', async () => {
-    render(<CoverageGrid team={[baseMember]} theme="light" />);
-    expect(screen.getByText('Coverage Analysis')).toBeInTheDocument();
-    expect(screen.getByText('charmander')).toBeInTheDocument();
-    await waitFor(() => {
-      expect(pokeapiService.fetchAllMoves).toHaveBeenCalled();
-    });
+  it('renders all types and the member without fetching learnsets for defensive analysis', () => {
+    show(['Ember']);
+    expect(screen.getByText('Coverage Analysis')).toBeVisible();
+    expect(screen.getByText('charmander')).toBeVisible();
+    expect(screen.getAllByRole('rowheader')).toHaveLength(18);
+    expect(fetchPokemonMoves).not.toHaveBeenCalled();
   });
-
-  it('calculates offensive coverage based on moves (Scratch - Normal - No SE)', async () => {
-    const mockTeam = [{ ...baseMember, selectedMoves: ['Scratch'] }];
-    render(<CoverageGrid team={mockTeam} theme="light" />);
-
-    // Switch to Offensive Mode
-    const offensiveBtn = screen.getByText('Offensive');
-    fireEvent.click(offensiveBtn);
-
-    // Wait for moves to load
-    // Charmander has 'Scratch' (Normal). Normal is not super effective against anything.
-    // So we expect NO check marks.
-    await waitFor(() => {
-      const checks = screen.queryAllByText('✓');
-      expect(checks.length).toBe(0);
-    });
+  it.each([
+    ['Scratch', 0],
+    ['Ember', 4],
+    ['Water Gun', 3],
+    ['Thunder Wave', 0],
+  ] as const)('checks %s against single types', async (name, count) => {
+    show([name]);
+    switchMode();
+    expect(screen.getByRole('status')).toHaveTextContent(/Loading/);
+    expect(await screen.findByRole('table', { name: 'Team Coverage' })).toBeVisible();
+    expect(screen.queryAllByText('✓')).toHaveLength(count);
+    expect(screen.queryByText('Type estimate')).toBeNull();
   });
-
-  it('calculates offensive coverage based on moves (Ember - Fire - Has SE)', async () => {
-    const mockTeam = [{ ...baseMember, selectedMoves: ['Ember'] }];
-    render(<CoverageGrid team={mockTeam} theme="light" />);
-
-    // Switch to Offensive Mode
-    const offensiveBtn = screen.getByText('Offensive');
-    fireEvent.click(offensiveBtn);
-
-    // Ember (Fire) hits Grass, Ice, Bug, Steel.
-    // There should be 4 checks.
-    await waitFor(() => {
-      const checks = screen.getAllByText('✓');
-      expect(checks.length).toBe(4);
-    });
+  it('distinguishes selected moves from estimates on a mixed team', async () => {
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <CoverageGrid
+          team={[
+            { ...member, selectedMoves: ['Scratch'] },
+            { ...member, id: 5, name: 'charmeleon' },
+          ]}
+          theme="dark"
+        />
+      </QueryClientProvider>
+    );
+    switchMode();
+    expect((await screen.findByText('Selected moves')).closest('li')).toHaveTextContent(
+      'charmander'
+    );
+    expect(screen.getByText('Type estimate').closest('li')).toHaveTextContent('charmeleon');
+    expect(screen.getByText('grass').closest('tr')).toHaveTextContent('grass–✓1');
   });
-
-  it('fallbacks to STAB if no moves selected', async () => {
-    const mockTeam = [{ ...baseMember, selectedMoves: [] }];
-    render(<CoverageGrid team={mockTeam} theme="light" />);
-
-    const offensiveBtn = screen.getByText('Offensive');
-    fireEvent.click(offensiveBtn);
-
-    // Charmander (Fire) hits 4 types.
-    await waitFor(() => {
-      const checks = screen.getAllByText('✓');
-      expect(checks.length).toBe(4);
-    });
+  it('labels a same-type estimate when there are no selected moves', () => {
+    show([]);
+    switchMode();
+    expect(screen.getByText('Type estimate')).toBeVisible();
+    expect(screen.getAllByText('✓')).toHaveLength(4);
+    expect(fetchPokemonMoves).not.toHaveBeenCalled();
   });
-
-  it('handles mixed case and spaces in move names', async () => {
-    // "Water Gun" from user -> matches "water-gun" from API
-    const mockTeam = [{ ...baseMember, selectedMoves: ['Water Gun'] }];
-    render(<CoverageGrid team={mockTeam} theme="light" />);
-
-    const offensiveBtn = screen.getByText('Offensive');
-    fireEvent.click(offensiveBtn);
-
-    // Water Gun (Water) hits Fire, Ground, Rock.
-    // There should be 3 checks.
-    await waitFor(() => {
-      const checks = screen.getAllByText('✓');
-      expect(checks.length).toBe(3);
-    });
+  it('checks the regional form and counts each member just once for multiple matching attacks', async () => {
+    show(['Freeze Dry', 'Grass Knot'], { formId: 10100 });
+    switchMode();
+    await screen.findByRole('table', { name: 'Team Coverage' });
+    expect(fetchPokemonMoves).toHaveBeenCalledWith(10100);
+    expect(screen.getByText('water').closest('tr')).toHaveTextContent('water✓1');
+    expect(screen.getByText('rock').closest('tr')).toHaveTextContent('rock✓1');
   });
+  it('applies the Freeze-Dry exception for water', async () => {
+    show(['Freeze-Dry']);
+    switchMode();
+    expect((await screen.findByText('water')).closest('tr')).toHaveTextContent('water✓1');
+  });
+  it.each(['unknown', 'offline'])(
+    'keeps unresolved %s results distinct from zero hits',
+    async (reason) => {
+      if (reason === 'offline')
+        vi.mocked(fetchPokemonMoves).mockRejectedValue(new Error('offline'));
+      show(['missing']);
+      switchMode();
+      expect(await screen.findByText(/Coverage unavailable/)).toBeVisible();
+      expect(screen.queryByRole('table')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Defensive' }));
+      expect(screen.getByRole('table', { name: 'Team Weakness' })).toBeVisible();
+    }
+  );
 });

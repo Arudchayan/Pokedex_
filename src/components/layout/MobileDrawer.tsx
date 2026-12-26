@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
+import { useShortcutStore } from '../../store/useShortcutStore';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { useShallow } from 'zustand/react/shallow';
 import { usePokemonUI } from '../../context/PokemonContext';
@@ -8,6 +9,7 @@ import { useModalStore } from '../../store/useModalStore';
 import { useAchievements } from '../../context/AchievementContext';
 import { useFocusTrap, useMediaQuery } from '../../hooks';
 import ThemeSelector from './ThemeSelector';
+import { toolGroups, ToolIcon } from './toolDirectory';
 import { openWalkthroughModal } from '../walkthrough/WalkthroughManager';
 import {
   playUISound,
@@ -19,20 +21,6 @@ interface MobileDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   onRandomPokemon: () => void;
-}
-
-interface DrawerItem {
-  label: string;
-  icon: string;
-  onClick: () => void;
-  accent?: string;
-  badge?: number;
-  pressed?: boolean;
-}
-
-interface DrawerSection {
-  title: string;
-  items: DrawerItem[];
 }
 
 const MobileDrawer: React.FC<MobileDrawerProps> = ({ isOpen, onClose, onRandomPokemon }) => {
@@ -141,66 +129,44 @@ const MobileDrawer: React.FC<MobileDrawerProps> = ({ isOpen, onClose, onRandomPo
 
   const isDark = theme === 'dark' || isCyberpunk;
 
-  const sections: DrawerSection[] = [
+  const sections = toolGroups(
     {
-      title: 'Pokédex',
-      items: [
-        { label: 'Move Dex', icon: '⚔️', onClick: openMoveDex },
-        { label: 'Ability Dex', icon: '🧬', onClick: openAbilityDex },
-        { label: 'Item Dex', icon: '🎒', onClick: openItemDex },
-      ],
+      move: openMoveDex,
+      keyboard: useShortcutStore.getState().openHelp,
+      ability: openAbilityDex,
+      item: openItemDex,
+      nature: openNatureChart,
+      type: handleShowTypeChart,
+      damage: handleShowDamageCalc,
+      stat: openStatCalc,
+      catch: openCatchCalc,
+      breed: handleShowBreeding,
+      shiny: openShinyCalc,
+      game: handleShowGameHub,
+      award: openAchievements,
+      guide: openWalkthroughModal,
+      walk: openWalkersSettings,
+      data: openDataManagement,
     },
-    {
-      title: 'Tools',
-      items: [
-        { label: 'Damage Calculator', icon: '💥', onClick: handleShowDamageCalc, accent: 'purple' },
-        { label: 'Stat Calculator', icon: '📊', onClick: openStatCalc, accent: 'blue' },
-        { label: 'Catch Calculator', icon: '🎯', onClick: openCatchCalc },
-        { label: 'Breeding Calculator', icon: '🥚', onClick: handleShowBreeding },
-        { label: 'Shiny Odds Calculator', icon: '✨', onClick: openShinyCalc, accent: 'pink' },
-        { label: 'Nature Chart', icon: '📋', onClick: openNatureChart },
-        { label: 'Type Chart', icon: '🔥', onClick: handleShowTypeChart },
-        ...(comparisonListLength > 0
-          ? [
-              {
-                label: `Compare (${comparisonListLength})`,
-                icon: '⚖️',
-                onClick: openComparison,
-                accent: 'primary' as string,
-                badge: comparisonListLength,
-              },
-            ]
-          : []),
-      ],
-    },
-    {
-      title: 'Games',
-      items: [{ label: 'Game Hub', icon: '🎮', onClick: handleShowGameHub, accent: 'green' }],
-    },
-    {
-      title: 'Settings',
-      items: [
-        {
-          label: isShiny ? 'Shiny Mode: ON' : 'Shiny Mode: OFF',
-          icon: '💎',
-          onClick: handleToggleShiny,
-          accent: isShiny ? 'pink' : undefined,
-          pressed: isShiny,
-        },
-        {
-          label: audioEnabled ? 'Sound: ON' : 'Sound: OFF',
-          icon: audioEnabled ? '🔊' : '🔇',
-          onClick: handleToggleAudio,
-          pressed: audioEnabled,
-        },
-        { label: 'Random Pokémon', icon: '🎲', onClick: onRandomPokemon },
-        { label: 'Achievements', icon: '🏆', onClick: openAchievements },
-        { label: 'Start Walkthrough', icon: '🧭', onClick: openWalkthroughModal },
-        { label: 'Pokémon Walkers', icon: '🚶', onClick: openWalkersSettings },
-        { label: 'Data Management', icon: '💾', onClick: openDataManagement },
-      ],
-    },
-  ];
+    [
+      {
+        label: isShiny ? 'Shiny Mode: ON' : 'Shiny Mode: OFF',
+        icon: 'shiny',
+        onClick: handleToggleShiny,
+        pressed: isShiny,
+      },
+      {
+        label: audioEnabled ? 'Sound: ON' : 'Sound: OFF',
+        icon: 'sound',
+        onClick: handleToggleAudio,
+        pressed: audioEnabled,
+      },
+      { label: 'Random Pokémon', icon: 'random', onClick: onRandomPokemon },
+    ],
+    comparisonListLength > 0
+      ? { label: `Compare (${comparisonListLength})`, icon: 'compare', onClick: openComparison }
+      : undefined
+  );
 
   // Base style classes
   const backdropClass = `fixed inset-0 z-drawer-backdrop bg-black/50 backdrop-blur-sm transition-opacity duration-300 md:hidden ${
@@ -209,9 +175,7 @@ const MobileDrawer: React.FC<MobileDrawerProps> = ({ isOpen, onClose, onRandomPo
 
   const panelBg = isCyberpunk
     ? 'bg-gradient-to-b from-[#141428] to-[#1e1e3c] border-r-2 border-cyan-500/40'
-    : isDark
-      ? 'bg-slate-950 border-r border-white/10'
-      : 'bg-white border-r border-slate-200';
+    : 'directory-drawer';
 
   const drawerClass = `fixed z-drawer flex w-80 max-w-full flex-col shadow-2xl transform transition-transform duration-300 ease-out md:hidden overscroll-contain ${panelBg} ${
     isOpen ? 'translate-x-0' : '-translate-x-full'
@@ -223,38 +187,6 @@ const MobileDrawer: React.FC<MobileDrawerProps> = ({ isOpen, onClose, onRandomPo
     bottom: 0,
     height: '100dvh',
   };
-
-  const sectionTitleClass = isCyberpunk
-    ? 'text-xs font-bold uppercase tracking-widest text-cyan-400/70 px-3 py-2'
-    : isDark
-      ? 'text-xs font-bold uppercase tracking-widest text-slate-500 px-3 py-2'
-      : 'text-xs font-bold uppercase tracking-widest text-slate-400 px-3 py-2';
-
-  const itemBaseClass = `w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500`;
-
-  const itemClass = (accent?: string, pressed?: boolean) => {
-    if (isCyberpunk) {
-      return `${itemBaseClass} text-cyan-300 hover:bg-cyan-500/10 active:bg-cyan-500/20 ${
-        pressed ? 'bg-cyan-500/15' : ''
-      }`;
-    }
-    if (isDark) {
-      if (pressed) {
-        return `${itemBaseClass} text-slate-200 bg-white/10 hover:bg-white/15 active:bg-white/20`;
-      }
-      return `${itemBaseClass} text-slate-300 hover:bg-white/10 active:bg-white/15`;
-    }
-    if (pressed) {
-      return `${itemBaseClass} text-slate-800 bg-slate-100 hover:bg-slate-200 active:bg-slate-200`;
-    }
-    return `${itemBaseClass} text-slate-700 hover:bg-slate-100 active:bg-slate-200`;
-  };
-
-  const dividerClass = isCyberpunk
-    ? 'h-px mx-3 my-1 bg-cyan-500/20'
-    : isDark
-      ? 'h-px mx-3 my-1 bg-white/10'
-      : 'h-px mx-3 my-1 bg-slate-200';
 
   const drawerContent = (
     <div data-testid="mobile-drawer-root" inert={!isOpen}>
@@ -283,18 +215,13 @@ const MobileDrawer: React.FC<MobileDrawerProps> = ({ isOpen, onClose, onRandomPo
           }`}
         >
           <div className="flex items-center gap-2">
-            <img
-              src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/poke-ball.png"
-              alt=""
-              className="h-8 w-8"
-              aria-hidden="true"
-            />
+            <ToolIcon name="guide" />
             <span
               className={`text-lg font-bold ${
                 isCyberpunk ? 'text-cyan-300' : isDark ? 'text-white' : 'text-slate-900'
               }`}
             >
-              Pokédex
+              Pokédex tools
             </span>
           </div>
           <button
@@ -325,8 +252,7 @@ const MobileDrawer: React.FC<MobileDrawerProps> = ({ isOpen, onClose, onRandomPo
         </div>
 
         {/* Appearance stays outside the scroll area so the theme panel is not clipped */}
-        <div className="pt-3 shrink-0">
-          <div className={sectionTitleClass}>Appearance</div>
+        <div className="shrink-0">
           <div
             className={`flex items-center justify-between gap-3 pl-3 ${
               isCyberpunk ? 'pr-0' : 'pr-3'
@@ -343,9 +269,6 @@ const MobileDrawer: React.FC<MobileDrawerProps> = ({ isOpen, onClose, onRandomPo
                 isCyberpunk ? 'text-cyan-300' : isDark ? 'text-slate-200' : 'text-slate-700'
               }`}
             >
-              <span className="text-base w-6 text-center flex-shrink-0" aria-hidden="true">
-                🎨
-              </span>
               Theme
             </span>
             {/* Nudge past the 2px cyberpunk border so the 20rem panel starts on-screen */}
@@ -356,37 +279,36 @@ const MobileDrawer: React.FC<MobileDrawerProps> = ({ isOpen, onClose, onRandomPo
         </div>
 
         {/* Sections */}
-        <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-2 py-3 flex flex-col gap-1">
+        <nav
+          data-cyberpunk={isCyberpunk}
+          className="directory-scroll flex-1 min-h-0 overflow-y-auto overscroll-contain"
+        >
           {sections.map((section, sIdx) => (
-            <React.Fragment key={section.title}>
-              {sIdx > 0 && <div className={dividerClass} />}
-              <div className={sectionTitleClass}>{section.title}</div>
+            <div
+              className="directory-group"
+              key={section.title}
+              role="group"
+              aria-label={section.title}
+            >
+              <p className="directory-title" aria-hidden="true">
+                {section.title}
+              </p>
               {section.items.map((item, iIdx) => (
                 <button
                   key={item.label}
                   ref={sIdx === 0 && iIdx === 0 ? firstItemRef : undefined}
                   type="button"
                   onClick={() => handleItemClick(item.onClick)}
-                  className={itemClass(item.accent, item.pressed)}
+                  className="directory-item"
                   aria-pressed={item.pressed !== undefined ? item.pressed : undefined}
                 >
-                  <span className="text-base w-6 text-center flex-shrink-0" aria-hidden="true">
-                    {item.icon}
-                  </span>
+                  <ToolIcon name={item.icon} />
                   <span className="flex-1">{item.label}</span>
-                  {item.badge && item.badge > 0 && (
-                    <span className="bg-primary-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center font-bold flex-shrink-0">
-                      {item.badge}
-                    </span>
-                  )}
                 </button>
               ))}
-            </React.Fragment>
+            </div>
           ))}
         </nav>
-
-        {/* Bottom padding for safe area */}
-        <div className="h-8" />
       </div>
     </div>
   );

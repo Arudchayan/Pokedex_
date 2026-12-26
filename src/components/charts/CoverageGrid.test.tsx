@@ -46,12 +46,16 @@ describe('CoverageGrid', () => {
   it('renders defensive mode by default', () => {
     renderWithProvider(<CoverageGrid team={mockTeam} theme="light" />);
 
-    expect(screen.getByText('Defensive').closest('button')).toHaveClass('bg-primary-500');
+    expect(screen.getByRole('button', { name: 'Defensive', pressed: true })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Offensive', pressed: false })).toBeVisible();
 
     // Charizard is 4x weak to Rock. Gyarados is 4x weak to Electric.
     // We expect at least one "4" to be present.
     const fours = screen.getAllByText('4');
     expect(fours.length).toBeGreaterThan(0);
+    expect(screen.getByText('rock').closest('tr')!.children[1]).toHaveTextContent('4');
+    expect(screen.getByText('electric').closest('tr')!.children[2]).toHaveTextContent('4');
+    expect(screen.getByText('ground').closest('tr')!.children[1]).toHaveTextContent('0');
   });
 
   it('toggles to offensive mode', () => {
@@ -60,7 +64,9 @@ describe('CoverageGrid', () => {
     const offensiveBtn = screen.getByText('Offensive');
     fireEvent.click(offensiveBtn);
 
-    expect(offensiveBtn.closest('button')).toHaveClass('bg-primary-500');
+    expect(offensiveBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Defensive')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getAllByText('Type estimate')).toHaveLength(2);
 
     // In offensive mode, Charizard (Fire/Flying) hits Grass (Fire) and Bug (Fire/Flying) and Fighting (Flying) super effectively.
     // We check for checkmarks.

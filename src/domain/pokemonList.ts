@@ -23,13 +23,24 @@ const searchKey = (text: string) =>
     .replaceAll('♂', 'm')
     .replace(/[\p{M}\p{P}\s]/gu, '');
 
+export const createPokemonSearchMatcher = (input: string) => {
+  const query = input.trim().toLowerCase();
+  const dexNumber = /^#?\d+$/.test(query) ? Number(query.replace(/^#/, '')) : null;
+  const key = searchKey(query);
+
+  return (pokemon: PokemonListItem) => {
+    if (!query) return true;
+    if (dexNumber !== null) return pokemon.id === dexNumber;
+    const name = pokemon.nameLower || pokemon.name.toLowerCase();
+    return name.includes(query) || (key !== '' && searchKey(name).includes(key));
+  };
+};
+
 export const applyFilters = (
   pokemonList: PokemonListItem[],
   options: PokemonFilterOptions
 ): PokemonListItem[] => {
-  const query = options.searchTerm.trim().toLowerCase();
-  const dexNumber = /^#?\d+$/.test(query) ? Number(query.replace(/^#/, '')) : null;
-  const searchTerm = searchKey(query);
+  const matchesSearch = createPokemonSearchMatcher(options.searchTerm);
   const flavorSearch = options.flavorTextSearch.trim().toLowerCase();
   const abilitySearch = options.selectedAbility.trim().toLowerCase().replace(/\s+/g, '-');
   const generationRange =
@@ -42,17 +53,7 @@ export const applyFilters = (
   const hasMinBST = options.minBST && options.minBST > 0;
 
   return pokemonList.filter((pokemon) => {
-    // Optimization: Use pre-computed lowercase name if available
-    const nameLower = pokemon.nameLower || pokemon.name.toLowerCase();
-    if (dexNumber !== null) {
-      if (pokemon.id !== dexNumber) return false;
-    } else if (
-      query &&
-      !nameLower.includes(query) &&
-      (!searchTerm || !searchKey(nameLower).includes(searchTerm))
-    ) {
-      return false;
-    }
+    if (!matchesSearch(pokemon)) return false;
 
     if (generationRange) {
       const [minId, maxId] = generationRange.range;

@@ -43,7 +43,6 @@
     "@vercel/analytics": "^1.6.1",
     "@vercel/speed-insights": "^2.0.0",
     "clsx": "^2.1.1",
-    "html2canvas": "^1.4.1",
     "idb-keyval": "^6.3.0",
     "lz-string": "^1.5.0",
     "react": "^19.2.8",

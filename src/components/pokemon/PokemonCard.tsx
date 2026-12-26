@@ -3,6 +3,8 @@ import { PokemonListItem } from '../../types';
 import { TYPE_COLORS_HEX } from '../../constants';
 import { playPokemonCry, isAudioEnabled } from '../../services/soundService';
 import { useIsVisible } from '../../hooks/useIntersectionObserver';
+import type { SortOption } from '../../types/sorting';
+import FieldLandscape from './FieldLandscape';
 import './entries.css';
 
 export interface PokemonCardProps {
@@ -22,6 +24,7 @@ export interface PokemonCardProps {
   isCyberpunk?: boolean;
   row?: boolean;
   reducedData?: boolean;
+  sortBy?: SortOption;
 }
 
 const statLabels: Record<string, string> = {
@@ -50,8 +53,12 @@ const PokemonCard: React.FC<PokemonCardProps> = ({
   isCyberpunk,
   row = false,
   reducedData = false,
+  sortBy = 'id',
 }) => {
   const { id, name, types } = pokemon;
+  const stat = statLabels[sortBy] && pokemon.stats?.find((item) => item.name === sortBy);
+  const total =
+    pokemon.stats?.length === 6 ? pokemon.stats.reduce((sum, s) => sum + s.value, 0) : null;
   const [hovered, setHovered] = useState(false);
   const [failedImage, setFailedImage] = useState<string>();
   const imageRef = useRef<HTMLImageElement>(null);
@@ -68,8 +75,9 @@ const PokemonCard: React.FC<PokemonCardProps> = ({
   const file = `${shiny ? 'shiny/' : ''}${id}.png`;
   const compact = base + file;
   const official = `${base}other/official-artwork/${file}`;
+  const thumbnail = `/sprites/pokemon/official-artwork/v1/${shiny ? 'shiny/' : ''}${id}.webp`;
   const artwork =
-    sprite === compact || sprite === official ? (row || reducedData ? compact : official) : sprite;
+    sprite === compact || sprite === official ? (row || reducedData ? compact : thumbnail) : sprite;
   const fallback = artwork === compact ? official : compact;
   const src = artwork && artwork !== failedImage ? artwork : fallback;
   const teamLabel = isInTeam ? 'Remove from team' : teamIsFull ? 'Team full' : 'Add to team';
@@ -113,19 +121,7 @@ const PokemonCard: React.FC<PokemonCardProps> = ({
           onClick={() => onSelect(id)}
         />
         <div className="dex-art">
-          {!row && (
-            <svg
-              className="dex-plate"
-              aria-hidden="true"
-              viewBox="0 0 200 160"
-              fill="none"
-              stroke="currentColor"
-            >
-              <circle cx="100" cy="80" r="69" strokeDasharray="1 5" strokeWidth="5" />
-              <circle cx="100" cy="80" r="61" />
-              <path d="M40 80H14m146 0h26M100 6v12m0 124v12M20 76v8m160-8v8" strokeWidth="2" />
-            </svg>
-          )}
+          {!row && !isCyberpunk && <FieldLandscape type={types[0]} id={id} />}
           <img
             ref={imageRef}
             src={nearViewport || typeof IntersectionObserver === 'undefined' ? src : undefined}
@@ -151,6 +147,17 @@ const PokemonCard: React.FC<PokemonCardProps> = ({
               {type}
             </span>
           ))}
+          {!row && (stat || total !== null) && (
+            <small
+              className="dex-reading"
+              data-ranked={Boolean(stat || sortBy === 'bst')}
+              title={stat ? `Base ${stat.name}` : 'Base stat total'}
+            >
+              <span className="sr-only">{stat ? `Base ${stat.name}` : 'Base stat total'}: </span>
+              <b aria-hidden="true">{stat ? statLabels[stat.name] : 'BST'}</b>{' '}
+              {stat ? stat.value : total}
+            </small>
+          )}
         </div>
         {row && (
           <dl className="dex-stats">

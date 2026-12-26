@@ -38,7 +38,35 @@ export const pwaManifest = {
  */
 export const pwaWorkbox = {
   navigateFallbackAllowlist: APP_SHELL_NAVIGATION_ALLOWLIST,
+  globIgnores: ['**/sprites/pokemon/official-artwork/**'],
   runtimeCaching: [
+    {
+      // Only cache thumbnails that have actually appeared near the viewport.
+      urlPattern: ({ url }: { url: URL }) =>
+        url.origin === self.location.origin &&
+        /^\/sprites\/pokemon\/official-artwork\/v1\/(shiny\/)?\d+\.webp$/.test(url.pathname),
+      handler: 'CacheFirst',
+      options: {
+        cacheName: 'catalog-thumbnails',
+        cacheableResponse: { statuses: [200] },
+        expiration: { maxEntries: 180, maxAgeSeconds: 60 * 60 * 24 * 30 },
+        plugins: [
+          {
+            handlerDidError: async ({ request }) => {
+              // An upgraded offline client may only have the original PNG.
+              const file = new URL(request.url).pathname
+                .split('/v1/')[1]
+                .replace(/\.webp$/, '.png');
+              const source = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${file}`;
+              return (
+                (await caches.match(source, { cacheName: 'pokeapi-artwork' })) ??
+                caches.match(source, { cacheName: 'pokeapi-sprites' })
+              );
+            },
+          },
+        ],
+      },
+    },
     {
       // Pokemon walkers sprite pack (GitHub raw). Cache for smoother playback.
       urlPattern: ({ url }: { url: URL }) =>
@@ -89,6 +117,21 @@ export const pwaWorkbox = {
           maxEntries: 800,
           maxAgeSeconds: 60 * 60 * 24 * 30, // 30 days
         },
+        plugins: [
+          {
+            // A user can switch to List View or Save-Data after going offline.
+            handlerDidError: async ({ request }) => {
+              if (request.destination !== 'image') return;
+              const match = new URL(request.url).pathname.match(
+                /^\/PokeAPI\/sprites\/master\/sprites\/pokemon\/((?:shiny\/)?\d+)\.png$/
+              );
+              if (!match) return;
+              return caches.match(`/sprites/pokemon/official-artwork/v1/${match[1]}.webp`, {
+                cacheName: 'catalog-thumbnails',
+              });
+            },
+          },
+        ],
       },
     },
   ],

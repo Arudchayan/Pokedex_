@@ -77,7 +77,7 @@ describe('catalog service recovery', () => {
     query.mockResolvedValueOnce({ pokemon: [row(1), row(2)] });
     const original = await fetchAllPokemons();
     await vi.runAllTimersAsync();
-    const timestamp = await get('pokedex_master_list_timestamp');
+    const timestamp = await get('pokedex_master_list_v3_timestamp');
     vi.advanceTimersByTime(86400001);
     query.mockResolvedValue({ pokemon });
     await expect(fetchAllPokemons()).resolves.toEqual(original);
@@ -85,8 +85,47 @@ describe('catalog service recovery', () => {
     await expect(fetchAllPokemons(undefined, publish)).rejects.toThrow();
     expect(publish).toHaveBeenCalledWith(original);
     await vi.runAllTimersAsync();
-    expect(await get('pokedex_master_list_v2')).toEqual(original);
-    expect(await get('pokedex_master_list_timestamp')).toBe(timestamp);
+    expect(await get('pokedex_master_list_v3')).toEqual(original);
+    expect(await get('pokedex_master_list_v3_timestamp')).toBe(timestamp);
+  });
+
+  it('keeps v2 available offline but refreshes its unordered abilities even within the TTL', async () => {
+    const legacy = [
+      {
+        id: 437,
+        name: 'bronzong',
+        imageUrl: '',
+        shinyImageUrl: '',
+        types: ['steel', 'psychic'],
+        stats: [],
+        abilities: ['heatproof', 'levitate', 'heavy-metal'],
+        flavorText: '',
+      },
+    ];
+    await set('pokedex_master_list_v2', legacy);
+    await set('pokedex_master_list_timestamp', Date.now());
+    const publish = vi.fn();
+    query.mockRejectedValueOnce(new Error('offline'));
+    await expect(fetchAllPokemons(undefined, publish)).rejects.toThrow('offline');
+    expect(publish).toHaveBeenCalledWith(legacy);
+    expect(await get('pokedex_master_list_v3')).toBeUndefined();
+    const ordered = ['levitate', 'heatproof', 'heavy-metal'];
+    query.mockResolvedValueOnce({
+      pokemon: [
+        {
+          ...row(437),
+          name: 'bronzong',
+          pokemonabilities: ordered.map((name) => ({ ability: { name } })),
+        },
+      ],
+    });
+    const refreshed = await fetchAllPokemons();
+    expect(refreshed[0].abilities).toEqual(ordered);
+    await vi.runAllTimersAsync();
+    // Even if an old client writes a fresh v2 entry, v3 keeps slot order.
+    await set('pokedex_master_list_v2', legacy);
+    expect(await fetchAllPokemons()).toEqual(refreshed);
+    expect(query).toHaveBeenCalledTimes(2);
   });
 
   it('retains an expired catalog on network failure but propagates cancellation', async () => {
@@ -102,8 +141,8 @@ describe('catalog service recovery', () => {
         flavorText: '',
       },
     ];
-    await set('pokedex_master_list_v2', list);
-    await set('pokedex_master_list_timestamp', Date.now() - 86400001);
+    await set('pokedex_master_list_v3', list);
+    await set('pokedex_master_list_v3_timestamp', Date.now() - 86400001);
     query.mockRejectedValue(new Error('offline'));
     await expect(fetchAllPokemons()).resolves.toEqual(list);
     await expect(fetchAllPokemons(AbortSignal.abort())).rejects.toMatchObject({

@@ -17,6 +17,34 @@ const bounds = (entries: Locator) =>
     })
   );
 
+test('a saved list preference starts with compact sprites before any grid artwork', async ({
+  page,
+}) => {
+  await skipWalkthroughOnboarding(page);
+  await page.route('https://raw.githubusercontent.com/**/sprites/pokemon/**', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"/>',
+    })
+  );
+  await page.goto('/');
+  await page.getByRole('button', { name: 'List View' }).click();
+  await expect(page.locator('.dex-row img').first()).toHaveAttribute('src', /pokemon\/1\.png$/);
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/sprites/pokemon/')) requests.push(request.url());
+  });
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'List View' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await expect(page.locator('.dex-row img').first()).toHaveAttribute('src', /pokemon\/1\.png$/);
+  expect(requests.some((url) => url.includes('official-artwork'))).toBe(false);
+  await page.getByRole('button', { name: 'Grid View' }).click();
+  await expect(page.locator('.dex-card img').first()).toHaveAttribute('src', /\/v1\/1\.webp$/);
+});
+
 for (const width of [1440, 390, 768, 1100]) {
   const modes = ['grid', 'list'];
   if (width === 390) modes.push('Save-Data grid', '3g grid', 'reduced-data grid');
@@ -99,7 +127,27 @@ for (const width of [1440, 390, 768, 1100]) {
       await expect(target).not.toHaveAttribute('src', /.+/);
       await target.scrollIntoViewIfNeeded();
       await expect(target).toHaveJSProperty('naturalWidth', 96);
-      if (width === 768 && mode === 'grid') await checkResize();
+      if (width === 768 && mode === 'grid') {
+        await page.evaluate(() => {
+          window.addEventListener('error', (event) => {
+            if (event.message.includes('ResizeObserver')) {
+              document.documentElement.dataset.resizeError = event.message;
+            }
+          });
+        });
+        for (let i = 0; i < 3; i++) {
+          await checkResize();
+          await page.evaluate(
+            () =>
+              new Promise<void>((done) =>
+                requestAnimationFrame(() => requestAnimationFrame(() => done()))
+              )
+          );
+          const slots = await bounds(sheets);
+          expect(slots[2].y).toBeGreaterThanOrEqual(slots[0].y + slots[0].height);
+        }
+        expect(await page.locator('html').getAttribute('data-resize-error')).toBeNull();
+      }
       if (width === 1440) {
         const last = results.locator('[data-poke-id="60"]');
         expect(images.some((url) => url.endsWith('/60.png'))).toBe(false);

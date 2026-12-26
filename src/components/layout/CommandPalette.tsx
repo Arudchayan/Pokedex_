@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useShortcutStore } from '../../store/useShortcutStore';
 import ReactDOM from 'react-dom';
 import { useModalStore } from '../../store/useModalStore';
 import { usePokemonStore } from '../../store/usePokemonStore';
@@ -25,6 +26,7 @@ type CommandItem = {
 
 export default function CommandPalette({ isOpen, onClose, controller }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
+  const shortcutsEnabled = useShortcutStore((s) => s.enabled);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -452,7 +454,7 @@ export default function CommandPalette({ isOpen, onClose, controller }: CommandP
                     </div>
                   </div>
                 </div>
-                {command.shortcut && (
+                {shortcutsEnabled && command.shortcut && (
                   <span
                     className={twMerge(
                       'text-xs font-mono px-1.5 py-0.5 rounded border opacity-60',

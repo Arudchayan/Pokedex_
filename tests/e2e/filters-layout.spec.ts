@@ -38,7 +38,7 @@ const POKEMON_FIXTURE = [
 /**
  * Serve catalog and matching species details locally. Abort unrelated GraphQL calls.
  */
-const stubCatalogQuery = (page: Page, status: number, body: string) =>
+const stubCatalogQuery = (page: Page, status: number, body: string, variants: MockPokemon[] = []) =>
   page.route(GRAPHQL_URL, async (route) => {
     if (route.request().method() !== 'POST') {
       await route.fallback();
@@ -62,7 +62,34 @@ const stubCatalogQuery = (page: Page, status: number, body: string) =>
               name: entry.name,
               pokemonspeciesnames: [{ genus: 'Test Pokémon' }],
               ...entry.pokemonspecy,
-              pokemons: [{ ...entry, is_default: true, height: 10, weight: 100 }],
+              pokemons: [
+                {
+                  ...entry,
+                  is_default: true,
+                  height: 10,
+                  weight: 100,
+                  pokemonsprites: [
+                    {
+                      sprites: {
+                        versions: {
+                          'generation-ii': {
+                            gold: {
+                              front_default: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-ii/gold/${id}.png`,
+                              front_shiny: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-ii/gold/shiny/${id}.png`,
+                            },
+                          },
+                        },
+                      },
+                    },
+                  ],
+                },
+                ...variants.map((variant) => ({
+                  ...variant,
+                  is_default: false,
+                  height: 3,
+                  weight: 3,
+                })),
+              ],
             },
           ]
         : [];
@@ -127,6 +154,77 @@ test('a first visit supports number lookup, favorites and recovery without a tou
   await expect(search).toBeFocused();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
+});
+
+test('long form names, three-digit stats and type defenses fit a narrow profile', async ({
+  page,
+}) => {
+  const form = makePokemon(10034, 'charizard-mega-x', ['fire', 'dragon']);
+  form.pokemonstats[1].base_stat = 130;
+  await stubCatalogQuery(page, 200, JSON.stringify({ data: { pokemon: POKEMON_FIXTURE } }), [form]);
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto('/');
+  await page.getByRole('button', { name: /view details for charizard/i }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Forms & Variants' }).click();
+  const variant = dialog.getByRole('button', { name: /^mega x$/i });
+  await variant.click();
+  await expect(variant).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.getByRole('heading', { name: /charizard-mega-x/i })).toBeVisible();
+  for (const width of [768, 320]) {
+    if (width === 320) await page.setViewportSize({ width, height: 568 });
+    const stat = dialog.locator('.species-stats').getByText('130', { exact: true });
+    await expect(stat).toBeVisible();
+    expect(
+      await stat.evaluate(
+        (el) =>
+          el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) &&
+          el.scrollWidth <= el.clientWidth
+      )
+    ).toBe(true);
+    expect(await variant.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const defenses = dialog.locator('.species-defenses');
+    await expect(defenses).toContainText(/2× Weak to.*ground/i);
+    await expect(defenses).toContainText(/0.25× Strongly resists.*grass/i);
+    await expectNoHorizontalOverflow(page);
+  }
+});
+
+test('species profile keeps one illustration and an opaque sprite label on both surfaces', async ({
+  page,
+}) => {
+  await mockCatalogQuery(page);
+  await page.goto('/');
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 900 });
+    if (width === 320) await page.keyboard.press('Shift+t');
+    await page.getByRole('button', { name: /view details for bulbasaur/i }).click();
+    const dialog = page.getByRole('dialog', { name: /bulbasaur/i });
+    const header = dialog.locator('.species-header');
+    const art = header.locator('img');
+    await expect(art).toHaveCount(1);
+    await expect(art).toBeInViewport();
+    await expect(header.getByText('Generation I')).toBeVisible();
+    const label = header.getByText('Sprite Style', { exact: true });
+    await expect(label).toHaveCSS('opacity', '1');
+    expect(
+      await label.evaluate(
+        (el) => getComputedStyle(el).color === getComputedStyle(el.closest('header')!).color
+      )
+    ).toBe(true);
+    await header.getByLabel('Sprite Style').selectOption('Gen 2: Gold');
+    await expect(art).toHaveAttribute('src', /gold\/1.png$/);
+    await header.getByLabel('Toggle shiny').click();
+    await expect(art).toHaveAttribute('src', /gold\/shiny\/1.png$/);
+    await expect(header.getByLabel('Toggle shiny')).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      await dialog.evaluate(
+        (el) => el.firstElementChild!.scrollWidth <= el.firstElementChild!.clientWidth
+      )
+    ).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  }
 });
 
 for (const touch of [true, false]) {
@@ -216,6 +314,31 @@ for (const touch of [true, false]) {
     });
   });
 }
+
+test('artwork cannot obscure the number and stat sorting shows the values being ranked', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockCatalogQuery(page);
+  await page.goto('/');
+  const first = page.getByRole('gridcell').first();
+  await expect(first.getByTitle('Base stat total')).toContainText('360');
+  await page.getByLabel('Sort by Stat', { exact: true }).selectOption('hp');
+  await expect(first.getByTitle('Base hp')).toContainText('60');
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const mode of ['dark', 'light']) {
+      if ((await page.locator('html.dark').count()) !== Number(mode === 'dark'))
+        await page.keyboard.press('Shift+t');
+      await expect(page.locator('html.dark')).toHaveCount(Number(mode === 'dark'));
+      const number = first.locator('.dex-number');
+      await expect(first.getByTitle('Base hp')).toBeVisible();
+      await expect(number).toHaveCSS('background-color', 'rgb(255, 249, 230)');
+      await expect(number).toHaveCSS('color', 'rgb(25, 47, 49)');
+      await expectNoHorizontalOverflow(page);
+    }
+  }
+});
 
 test.describe('Narrow touch cards', () => {
   test.use({ hasTouch: true, isMobile: true });

@@ -30,21 +30,61 @@ query getPokemonDetails($id: Int!) {
         id
         name
         evolves_from_species_id
-        pokemons(limit: 1, order_by: { id: asc }) {
-          pokemonsprites {
-            sprites
-          }
-        }
-        pokemonevolutions {
+        pokemonevolutions(order_by: [{ is_default: desc }, { id: asc }]) {
           min_level
           min_happiness
+          min_beauty
+          min_affection
+          relative_physical_stats
+          needs_overworld_rain
+          turn_upside_down
+          needs_multiplayer
+          near_special_rock
+          min_steps
+          min_damage_taken
+          min_move_count
+          percentage_chance
+          nature_bitmask
+          condition_expression
+          versiongroup {
+            name
+          }
+          gender {
+            name
+          }
+          region {
+            name
+          }
+          sourceForm: required_pokemon_form {
+            name
+          }
+          targetForm: evolved_pokemon_form {
+            name
+          }
+          tradeWith: PokemonspecyByTradeSpeciesId {
+            name
+          }
+          partySpecies: PokemonspecyByPartySpeciesId {
+            name
+          }
+          partyType: TypeByPartyTypeId {
+            name
+          }
           evolutiontrigger {
             name
           }
           item {
             name
           }
-          held_item_id
+          heldItem: ItemByHeldItemId {
+            name
+          }
+          moveType: type {
+            name
+          }
+          usedmove {
+            name
+          }
           move {
             name
           }
@@ -82,7 +122,7 @@ query getPokemonDetails($id: Int!) {
           name
         }
       }
-      pokemonabilities {
+      pokemonabilities(order_by: { slot: asc }) {
         ability {
           name
         }

@@ -11,21 +11,16 @@ interface EntryHazardAnalysisProps {
 const EntryHazardAnalysis: React.FC<EntryHazardAnalysisProps> = ({ team, theme }) => {
   const analysis = useMemo(() => {
     return team.map((member) => {
-      // 1. Check Immunities (Item/Ability)
-      const item = (member.selectedItem || '').toLowerCase();
-      const abilities = member.selectedAbility
-        ? [abilityKey(member.selectedAbility)]
-        : (member.abilities ?? []).map(abilityKey);
-
-      const hasHeavyDutyBoots = item === 'heavy-duty boots';
-      const hasMagicGuard = abilities.includes('magic-guard');
-      const hasLevitate = abilities.includes('levitate');
-      const hasAirBalloon = item === 'air balloon';
-      const hasClearBody = abilities.includes('clear-body');
-      const hasWhiteSmoke = abilities.includes('white-smoke');
+      // Use the editor's default when no explicit choice is stored.
+      const ability = abilityKey(member.selectedAbility || member.abilities?.[0] || '');
+      const item =
+        ability === 'klutz' ? '' : (member.selectedItem ?? '').toLowerCase().replace(/[-\s]/g, '');
+      const hasHeavyDutyBoots = item === 'heavydutyboots';
+      const hasMagicGuard = ability === 'magic-guard';
 
       const isFlying = member.types.some((t) => t.toLowerCase() === 'flying');
-      const isGrounded = !isFlying && !hasLevitate && !hasAirBalloon;
+      const isGrounded =
+        item === 'ironball' || (!isFlying && ability !== 'levitate' && item !== 'airballoon');
 
       const isPoison = member.types.some((t) => t.toLowerCase() === 'poison');
       const isSteel = member.types.some((t) => t.toLowerCase() === 'steel');
@@ -38,8 +33,10 @@ const EntryHazardAnalysis: React.FC<EntryHazardAnalysisProps> = ({ team, theme }
         rockWeakness *= TYPE_RELATIONS['rock'][t.toLowerCase()] ?? 1;
       });
 
-      let stealthRockDamage = 12.5 * rockWeakness;
-      let stealthRockStatus = `${stealthRockDamage}%`;
+      // Damaging hazards deal at least 1 HP, Shedinja's entire health bar.
+      const isShedinja = member.id === 292 || member.name.toLowerCase() === 'shedinja';
+      let stealthRockDamage = isShedinja ? 100 : 12.5 * rockWeakness;
+      let stealthRockStatus = isShedinja ? 'KO' : `${stealthRockDamage}%`;
 
       if (hasHeavyDutyBoots || hasMagicGuard) {
         stealthRockDamage = 0;
@@ -49,40 +46,38 @@ const EntryHazardAnalysis: React.FC<EntryHazardAnalysisProps> = ({ team, theme }
       // --- Spikes ---
       // Grounded pokemon take damage.
       // Immune if: Not grounded OR Magic Guard OR Heavy-Duty Boots
-      let spikesStatus = 'Susceptible';
+      let spikesStatus = isShedinja ? 'KO' : 'Susceptible';
       if (hasHeavyDutyBoots || hasMagicGuard || !isGrounded) {
         spikesStatus = 'Immune';
       }
 
-      // --- Toxic Spikes ---
-      // Grounded pokemon are poisoned.
-      // Immune if: Not grounded OR Poison OR Steel OR Heavy-Duty Boots OR Magic Guard (immune to damage but maybe gets status? No, Magic Guard prevents status damage but not status itself? Actually Magic Guard prevents hazard damage).
-      // Toxic Spikes poisons the pokemon upon entry.
-      // Poison types (grounded) remove them.
+      // Grounded Poison types remove Toxic Spikes even through Heavy-Duty Boots.
       let toxicSpikesStatus = 'Susceptible';
-      if (hasHeavyDutyBoots || !isGrounded || isSteel) {
-        toxicSpikesStatus = 'Immune';
-      } else if (isPoison && isGrounded) {
+      if (isPoison && isGrounded) {
         toxicSpikesStatus = 'Absorbs';
-      } else if (hasMagicGuard) {
-        // Magic Guard prevents poison *damage*, but they still get poisoned?
-        // In Showdown, Magic Guard prevents taking damage from hazards, but Toxic Spikes applies status.
-        // However, for simplicity, usually listed as Immune to the *hazard effect* which is damage over time?
-        // Actually, Toxic Spikes applies Poison/Badly Poison status. Magic Guard users don't take poison damage.
-        // So functionally immune.
+      } else if (
+        hasHeavyDutyBoots ||
+        !isGrounded ||
+        isSteel ||
+        ['immunity', 'comatose', 'purifying-salt', 'pastel-veil'].includes(ability)
+      ) {
         toxicSpikesStatus = 'Immune';
-        // Technically they get the status, but take no damage.
+      } else if (hasMagicGuard) {
+        toxicSpikesStatus = 'Poisoned, no damage';
       }
 
-      // --- Sticky Web ---
-      // Lowers speed by 1 stage if grounded.
-      // Immune if: Not grounded OR Heavy-Duty Boots OR Clear Body/White Smoke/Full Metal Body?
-      // Actually Clear Body prevents stat drops.
-      let stickyWebStatus = 'Susceptible';
-      if (hasHeavyDutyBoots || !isGrounded || hasClearBody || hasWhiteSmoke) {
+      let stickyWebStatus = '-1 Speed';
+      if (hasHeavyDutyBoots || !isGrounded) {
         stickyWebStatus = 'Immune';
-      } else {
-        stickyWebStatus = '-1 Speed';
+      } else if (ability === 'contrary') {
+        stickyWebStatus = '+1 Speed';
+      } else if (
+        item === 'clearamulet' ||
+        ['clear-body', 'white-smoke', 'full-metal-body', 'mirror-armor'].includes(ability)
+      ) {
+        stickyWebStatus = 'Immune';
+      } else if (ability === 'simple') {
+        stickyWebStatus = '-2 Speed';
       }
 
       return {
@@ -102,26 +97,27 @@ const EntryHazardAnalysis: React.FC<EntryHazardAnalysisProps> = ({ team, theme }
   if (team.length === 0) return null;
 
   return (
-    <div
-      className={`mt-4 rounded-xl border overflow-hidden ${theme === 'dark' ? 'bg-black/20 border-white/10' : 'bg-white border-slate-200'}`}
-    >
+    <div className="analysis-block analysis-hazards">
       <div
         className={`px-4 py-3 border-b flex justify-between items-center ${theme === 'dark' ? 'border-white/10' : 'border-slate-100'}`}
       >
         <h3
           className={`text-sm font-bold uppercase tracking-wider flex items-center gap-2 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}
         >
-          <span className="text-lg">🚧</span> Entry Hazard Analysis
+          Entry Hazard Analysis
         </h3>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse">
+      <div
+        role="region"
+        aria-label="Entry hazards by Pokémon"
+        tabIndex={0}
+        className="overflow-x-auto analysis-scroll"
+      >
+        <table className="w-full text-left border-collapse" aria-label="Effect of each hazard">
           <thead>
-            <tr
-              className={`text-xs uppercase tracking-wider ${theme === 'dark' ? 'text-slate-500 bg-white/5' : 'text-slate-400 bg-slate-50'}`}
-            >
-              <th className="p-3 font-semibold">Pokemon</th>
+            <tr className="text-xs text-[var(--guide-muted)] bg-[var(--guide-soft)]">
+              <th className="p-3 font-semibold">Pokémon</th>
               <th className="p-3 font-semibold text-center">Stealth Rock</th>
               <th className="p-3 font-semibold text-center">Spikes</th>
               <th className="p-3 font-semibold text-center">Toxic Spikes</th>
@@ -136,16 +132,11 @@ const EntryHazardAnalysis: React.FC<EntryHazardAnalysisProps> = ({ team, theme }
                 key={member.id}
                 className={`transition-colors ${theme === 'dark' ? 'hover:bg-white/5' : 'hover:bg-slate-50'}`}
               >
-                <td className="p-3 flex items-center gap-2">
-                  <img
-                    src={member.imageUrl || undefined}
-                    className="w-8 h-8 object-contain"
-                    alt={member.name}
-                  />
+                <th scope="row" className="capitalize">
                   <span className={theme === 'dark' ? 'text-slate-200' : 'text-slate-700'}>
                     {member.name}
                   </span>
-                </td>
+                </th>
 
                 {/* Stealth Rock */}
                 <td className="p-3 text-center">
@@ -157,8 +148,8 @@ const EntryHazardAnalysis: React.FC<EntryHazardAnalysisProps> = ({ team, theme }
                           : 'bg-green-100 text-green-700'
                         : stealthRock.damage >= 25
                           ? theme === 'dark'
-                            ? 'bg-red-500/20 text-red-400 font-bold'
-                            : 'bg-red-100 text-red-700 font-bold'
+                            ? 'bg-red-500/20 text-red-200 font-bold'
+                            : 'bg-red-100 text-red-800 font-bold'
                           : theme === 'dark'
                             ? 'text-slate-400'
                             : 'text-slate-600'
@@ -176,9 +167,13 @@ const EntryHazardAnalysis: React.FC<EntryHazardAnalysisProps> = ({ team, theme }
                         ? theme === 'dark'
                           ? 'bg-green-500/20 text-green-400'
                           : 'bg-green-100 text-green-700'
-                        : theme === 'dark'
-                          ? 'text-slate-400'
-                          : 'text-slate-600'
+                        : spikes.status === 'KO'
+                          ? theme === 'dark'
+                            ? 'bg-red-500/20 text-red-200 font-bold'
+                            : 'bg-red-100 text-red-800 font-bold'
+                          : theme === 'dark'
+                            ? 'text-slate-400'
+                            : 'text-slate-600'
                     }`}
                   >
                     {spikes.status}
@@ -191,8 +186,8 @@ const EntryHazardAnalysis: React.FC<EntryHazardAnalysisProps> = ({ team, theme }
                     className={`px-2 py-1 rounded ${
                       toxicSpikes.status === 'Absorbs'
                         ? theme === 'dark'
-                          ? 'bg-purple-500/20 text-purple-400 font-bold'
-                          : 'bg-purple-100 text-purple-700 font-bold'
+                          ? 'bg-purple-500/20 text-purple-200 font-bold'
+                          : 'bg-purple-100 text-purple-800 font-bold'
                         : toxicSpikes.status === 'Immune'
                           ? theme === 'dark'
                             ? 'bg-green-500/20 text-green-400'
@@ -226,17 +221,14 @@ const EntryHazardAnalysis: React.FC<EntryHazardAnalysisProps> = ({ team, theme }
             ))}
           </tbody>
         </table>
+        <p className="sticky left-0 text-xs text-[var(--guide-muted)] p-3">
+          Modern switch-in estimates use the selected ability or the first listed one. Field
+          effects, existing status and reactions after entry are excluded.
+        </p>
       </div>
-      <div
-        className={`px-3 py-2 text-[10px] text-center border-t italic ${
-          theme === 'dark'
-            ? 'bg-white/5 border-white/10 text-slate-500'
-            : 'bg-slate-50 border-slate-100 text-slate-400'
-        }`}
-      >
-        Calculations account for Types, Items (e.g. Heavy-Duty Boots, Air Balloon), and Abilities
-        (e.g. Levitate, Magic Guard).
-      </div>
+      <p className="analysis-note">
+        Scroll across for all four hazards. Estimates include types, items and abilities.
+      </p>
     </div>
   );
 };

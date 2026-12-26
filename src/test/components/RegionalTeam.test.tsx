@@ -25,6 +25,7 @@ afterAll(() => {
 });
 
 it.each([
+  [undefined, 'levitate', 'Immune'],
   ['Neutralizing Gas', 'neutralizing-gas', 'Absorbs'],
   ['Levitate', 'levitate', 'Immune'],
   ['Unknown Gas!', 'Unknown Gas!', 'Absorbs'],
@@ -44,7 +45,7 @@ it.each([
       abilities: [{ name: 'levitate' }, { name: 'neutralizing-gas' }, { name: 'misty-surge' }],
     };
     setPokeapiServiceMock({ fetchPokemonDetails: { ...template, ...base, forms: [base, galar] } });
-    const text = `Weezing-Galar\nAbility: ${label}`;
+    const text = label ? `Weezing-Galar\nAbility: ${label}` : 'Weezing-Galar';
     const [member] = importFromShowdown(text, [
       { ...template, ...base, abilities: ['levitate'], flavorText: '' },
     ]);
@@ -57,16 +58,17 @@ it.each([
     );
     const select = await screen.findByLabelText('Ability');
     expect(select).toHaveValue(value);
-    expect(select).toHaveDisplayValue(label);
-    expect(screen.getAllByRole('cell')[3]).toHaveTextContent(toxic);
+    expect(select).toHaveDisplayValue(label ?? 'Levitate');
+    const row = screen.getByRole('rowheader', { name: /weezing-galar/i }).closest('tr')!;
+    expect(row.cells[3]).toHaveTextContent(toxic);
     fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
-    expect(save.mock.calls[0][0].selectedAbility).toBe(label);
+    expect(save.mock.calls[0][0].selectedAbility).toBe(label ?? 'levitate');
     expect(
       exportToShowdown([{ ...member, ...save.mock.calls[0][0] }])
         .split('\n')
         .slice(0, 2)
         .join('\n')
-    ).toBe(text);
+    ).toBe(`Weezing-Galar\nAbility: ${label ?? 'Levitate'}`);
     fireEvent.change(select, { target: { value: 'misty-surge' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
     expect(exportToShowdown([{ ...member, ...save.mock.calls[1][0] }])).toContain(

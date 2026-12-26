@@ -25,6 +25,15 @@ describe('Damage Formula Logic', () => {
   ];
 
   describe('calculateStat', () => {
+    it('keeps Great Tusk’s neutral Speed at 210 at level 100', () => {
+      expect(calculateStat('speed', 87, 31, 0, 100, 'Hardy')).toBe(210);
+    });
+
+    it('preserves exact HP totals and Shedinja’s fixed HP', () => {
+      expect(calculateStat('hp', 87, 31, 0, 100, 'Hardy')).toBe(315);
+      expect(calculateStat('hp', 1, 31, 252, 100, 'Hardy')).toBe(1);
+    });
+
     it('calculates HP correctly (Garchomp Lvl 50, 31 IV, 0 EV)', () => {
       // Formula: floor(0.01 * (2 * 108 + 31 + 0) * 50) + 50 + 10
       // = floor(0.01 * 247 * 50) + 60
@@ -192,6 +201,33 @@ describe('Damage Formula Logic', () => {
       power,
       type,
       damageClass,
+    });
+
+    it.each([
+      { types: ['rock'], effectiveness: 0.5, damage: 1 },
+      { types: ['rock', 'steel'], effectiveness: 0.25, damage: 1 },
+      { types: ['ghost'], effectiveness: 0, damage: 0 },
+    ])('handles weak hits at $effectiveness effectiveness', ({ types, effectiveness, damage }) => {
+      const attacker = { ...createPokemon('attacker', ['water']), level: 1 };
+      const defender = createPokemon('defender', types);
+      const move = createMove('tackle', 'normal', 40);
+      expect(calculateDamage({ attacker, defender, move })).toMatchObject({
+        min: damage,
+        max: damage,
+        rolls: Array(16).fill(damage),
+        modifiers: { typeEffectiveness: effectiveness },
+      });
+    });
+
+    it.each(['ruination', 'comeuppance'])('returns no damage rolls for %s', (name) => {
+      const attacker = createPokemon('attacker', ['dark']);
+      const defender = createPokemon('defender', ['normal']);
+      const move = createMove(name, 'dark', 1, name === 'ruination' ? 'special' : 'physical');
+      expect(calculateDamage({ attacker, defender, move })).toMatchObject({
+        min: 0,
+        max: 0,
+        rolls: [],
+      });
     });
 
     it.each([

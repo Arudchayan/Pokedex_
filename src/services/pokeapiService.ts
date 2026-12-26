@@ -20,6 +20,7 @@ import {
 import { scheduleIdleTask } from '../utils/scheduler';
 import { logger } from '../utils/logger';
 import { queryPokeAPI } from './pokeapiClient';
+import { evolutionMethods } from './evolutionMethods';
 import fetchAllPokemonQuery from '../graphql/fetchAllPokemon.graphql?raw';
 import getPokemonDetailsQuery from '../graphql/getPokemonDetails.graphql?raw';
 import getPokemonMovesQuery from '../graphql/getPokemonMoves.graphql?raw';
@@ -45,32 +46,14 @@ import type {
 
 const FLAVOR_TEXT_SANITIZATION_REGEX = /[\n\f]/g;
 const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
-const CACHE_TIMESTAMP_KEY = 'pokedex_master_list_timestamp';
-const CACHE_KEY = 'pokedex_master_list_v2';
+const CACHE_KEY = 'pokedex_master_list_v3';
+const CACHE_TIMESTAMP_KEY = `${CACHE_KEY}_timestamp`;
+const LEGACY_CATALOG_KEY = 'pokedex_master_list_v2';
 const MOVES_CACHE_KEY = 'pokedex_moves';
 const MOVES_CACHE_TIMESTAMP_KEY = 'pokedex_moves_timestamp';
 // v2 invalidates pre-migration v1 caches that only held the 16 price-filtered items.
 const ITEMS_CACHE_KEY = 'pokedex_items_v2';
 const ITEMS_CACHE_TIMESTAMP_KEY = 'pokedex_items_v2_timestamp';
-
-const EVOLUTION_ITEM_MAP: Record<number, string> = {
-  198: "King's Rock",
-  210: 'Metal Coat',
-  235: 'Dragon Scale',
-  237: 'Up-Grade',
-  211: 'Deep Sea Scale',
-  212: 'Deep Sea Tooth',
-  303: 'Razor Claw',
-  326: 'Razor Fang',
-  306: 'Protector',
-  307: 'Electirizer',
-  308: 'Magmarizer',
-  309: 'Dubious Disc',
-  310: 'Reaper Cloth',
-  519: 'Prism Scale',
-  624: 'Sachet',
-  625: 'Whipped Dream',
-};
 
 const getShowdownName = (name: string): string => {
   return name.toLowerCase().replace(/[.':\s-]/g, '');
@@ -269,8 +252,11 @@ export const fetchAllPokemons = async (
 ): Promise<PokemonListItem[]> => {
   let stale: PokemonListItem[] | undefined;
   try {
-    const cached = await get(CACHE_KEY);
-    const cachedTimestamp = await get(CACHE_TIMESTAMP_KEY);
+    // v2 had no guaranteed ability order. Keep it available offline, but never
+    // let its timestamp postpone an upgrade or a reconnect refresh.
+    const current = await get(CACHE_KEY);
+    const cached = current ?? (await get(LEGACY_CATALOG_KEY));
+    const cachedTimestamp = current ? await get(CACHE_TIMESTAMP_KEY) : undefined;
     if (Array.isArray(cached) && cached.length) {
       // Older entries may include quotes or control characters in flavor text.
       const list = cached.map((p) => {
@@ -924,51 +910,13 @@ export const fetchPokemonDetails = async (id: number): Promise<PokemonDetails | 
     genSprites: genSprites,
     evolutionChain:
       species.evolutionchain?.pokemonspecies?.map((e) => {
-        const { officialUrl: evoOfficial, defaultUrl: evoSprite } = extractSpriteUrls(e.id, e.name);
-
-        // Extract evolution details
-        const evoDetails = e.pokemonevolutions[0];
-        let trigger = evoDetails?.evolutiontrigger?.name;
-        const minLevel = evoDetails?.min_level;
-        const item = evoDetails?.item?.name;
-        const heldItemId = evoDetails?.held_item_id;
-        const heldItem = heldItemId
-          ? EVOLUTION_ITEM_MAP[heldItemId] || `Item ${heldItemId}`
-          : undefined;
-        const timeOfDay = evoDetails?.time_of_day;
-        const knownMove = evoDetails?.move?.name;
-        const minHappiness = evoDetails?.min_happiness;
-        const location = evoDetails?.location?.name;
-
-        if (
-          trigger === 'level-up' &&
-          !minLevel &&
-          !minHappiness &&
-          !knownMove &&
-          !location &&
-          !timeOfDay &&
-          !heldItemId
-        ) {
-          // Sometimes level-up is default but condition is hidden or it's base form
-          if (e.id !== species.evolutionchain?.pokemonspecies[0]?.id) {
-            trigger = 'Special Condition';
-          } else {
-            trigger = undefined; // Base form
-          }
-        }
-
+        const [primary, ...alternatives] = evolutionMethods(e);
         return {
           id: e.id,
           name: e.name,
-          imageUrl: evoOfficial || evoSprite,
-          trigger: trigger?.replace(/-/g, ' '),
-          minLevel: minLevel ?? undefined,
-          item: item?.replace(/-/g, ' '),
-          heldItem: heldItem,
-          timeOfDay: timeOfDay || undefined,
-          knownMove: knownMove?.replace(/-/g, ' '),
-          minHappiness: minHappiness ?? undefined,
-          location: location?.replace(/-/g, ' '),
+          imageUrl: extractSpriteUrls(e.id, e.name).defaultUrl,
+          ...primary,
+          alternatives,
           evolvesFromId: e.evolves_from_species_id,
         };
       }) || [],

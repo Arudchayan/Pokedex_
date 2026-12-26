@@ -1,12 +1,13 @@
 import type { WalkersSettings } from './walkersTypes';
 
-const STORAGE_KEY = 'pokedex_walkers_settings_v1';
+export const WALKERS_STORAGE_KEY = 'pokedex_walkers_settings_v1';
 const MAX_WALKERS = 24;
 const MAX_CHOSEN_SPECIES = 100;
 const ALLOWED_ASSET_HOSTS = new Set(['raw.githubusercontent.com']);
 
 export const DEFAULT_WALKERS_SETTINGS: WalkersSettings = {
   enabled: false,
+  placement: 'bottom',
   pack: 'vscode-pokemon',
   assetBaseUrl: 'https://raw.githubusercontent.com/Arudchayan/vscode-pokemon/main',
   playgroundHeightPx: 150,
@@ -61,12 +62,13 @@ function sanitizeChosenSpecies(value: unknown): string[] {
 
 export function loadWalkersSettings(): WalkersSettings {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(WALKERS_STORAGE_KEY);
     if (!raw) return DEFAULT_WALKERS_SETTINGS;
     const parsed = JSON.parse(raw) as Partial<WalkersSettings>;
     return {
       ...DEFAULT_WALKERS_SETTINGS,
       enabled: !!parsed.enabled,
+      placement: parsed.placement === 'catalog' ? 'catalog' : 'bottom',
       pack: parsed.pack === 'vscode-pokemon' ? 'vscode-pokemon' : DEFAULT_WALKERS_SETTINGS.pack,
       assetBaseUrl: sanitizeAssetBaseUrl(parsed.assetBaseUrl),
       playgroundHeightPx: clampInt(
@@ -100,6 +102,7 @@ export function saveWalkersSettings(settings: WalkersSettings) {
     const sanitized: WalkersSettings = {
       ...settings,
       enabled: !!settings.enabled,
+      placement: settings.placement === 'catalog' ? 'catalog' : 'bottom',
       pack: settings.pack === 'vscode-pokemon' ? 'vscode-pokemon' : DEFAULT_WALKERS_SETTINGS.pack,
       assetBaseUrl: sanitizeAssetBaseUrl(settings.assetBaseUrl),
       playgroundHeightPx: clampInt(
@@ -121,7 +124,7 @@ export function saveWalkersSettings(settings: WalkersSettings) {
       chosenSpecies: sanitizeChosenSpecies(settings.chosenSpecies),
     };
 
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
+    localStorage.setItem(WALKERS_STORAGE_KEY, JSON.stringify(sanitized));
   } catch {
     // ignore storage failures
   }

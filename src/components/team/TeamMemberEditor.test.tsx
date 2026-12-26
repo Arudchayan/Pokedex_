@@ -59,6 +59,35 @@ describe('TeamMemberEditor', () => {
     usePokemonStore.setState({ team: [], teamCustomizations: {}, history: [], future: [] });
   });
 
+  it('saves a shiny toggle without expanding legacy stat maps past the backup limit', async () => {
+    setPokeapiServiceMock();
+    const close = vi.fn();
+    const ivs = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`legacy${i}`, i]));
+    const evs = { ...ivs, hp: 0, attack: 12 };
+    const member = { ...mockMember, isShiny: false, ivs, evs };
+    const store = usePokemonStore.getState();
+    store.setTeam([member]);
+    try {
+      renderWithProvider(
+        <TeamMemberEditor
+          member={member}
+          onSave={(updates) => store.updateTeamMember(1, updates)}
+          onClose={close}
+          theme="dark"
+        />
+      );
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'Shiny' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+      expect(close).toHaveBeenCalledOnce();
+      const saved = usePokemonStore.getState().teamCustomizations[1];
+      expect(saved.isShiny).toBe(true);
+      expect(saved.ivs).toEqual(ivs);
+      expect(saved.evs).toEqual(evs);
+    } finally {
+      usePokemonStore.setState({ team: [], teamCustomizations: {}, history: [], future: [] });
+    }
+  });
+
   it('keeps the editor and its draft open when saving is rejected', async () => {
     setPokeapiServiceMock();
     const close = vi.fn();
@@ -70,6 +99,7 @@ describe('TeamMemberEditor', () => {
     fireEvent.click(shiny);
     fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
     expect(reject).toHaveBeenCalledOnce();
+    expect(screen.getByRole('alert')).toHaveTextContent(/could not save changes/i);
     expect(close).not.toHaveBeenCalled();
     expect(shiny).toBeChecked();
   });

@@ -215,17 +215,33 @@ for (const query of [
     const reload = other.getByRole('button', { name: 'Reload latest data' });
     await expect(reload).toBeVisible();
     expect(other.url().endsWith(path)).toBe(true);
-    const prompt = other.waitForEvent('dialog');
-    const clicked = reload.click();
-    const consent = await prompt;
-    expect(consent.type()).toBe('confirm');
-    await consent.accept();
-    await clicked;
+    await other.evaluate(() => navigator.locks.request('pokedex-storage', () => {}));
+    await expect(other.getByText(/reloading will discard unsaved changes/i)).toBeVisible();
+    const discard = other.waitForEvent('dialog');
+    const cancelled = reload.click();
+    const warning = await discard;
+    expect(warning.type()).toBe('confirm');
+    expect(warning.message()).toMatch(/discard unsaved changes/i);
+    await warning.dismiss();
+    await cancelled;
+    await expect(other.getByLabel('Team builder', { exact: true })).toContainText(/ivysaur/i);
+    expect(
+      await other.evaluate(() =>
+        window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+      )
+    ).toBe(false);
+    const prompts: string[] = [];
+    other.on('dialog', async (dialog) => {
+      prompts.push(dialog.type());
+      await dialog.accept();
+    });
+    await reload.click();
     await expect
       .poll(() =>
         other.evaluate(() => JSON.parse(localStorage.getItem('pokedex-storage')!).state.team)
       )
       .toEqual([2]);
+    expect(prompts).toEqual(['confirm', 'confirm']);
     await expect(other).not.toHaveURL(/team_data=/);
     if (query.startsWith('team_data')) {
       expect(
@@ -337,6 +353,26 @@ test('a restore during Showdown confirmation keeps the draft open and the restor
   await expect(input).toHaveAccessibleDescription(/another tab changed/i);
   await expect(input).toHaveValue('Ivysaur @ Berry');
   await expect(other.getByText(/successfully imported/i)).toHaveCount(0);
+  const reload = other.getByRole('button', { name: 'Reload latest data' });
+  await expect(other.getByRole('alert').filter({ has: reload })).toContainText(
+    /reloading will discard any drafts/i
+  );
+  for (const choice of ['dismiss', 'accept'] as const) {
+    const prompt = other.waitForEvent('dialog');
+    const click = reload.click();
+    const warning = await prompt;
+    expect(warning.type()).toBe('confirm');
+    expect(warning.message()).toMatch(/discard.*Showdown draft/i);
+    await warning[choice]();
+    await click;
+    if (choice === 'dismiss') {
+      await expect(input).toHaveValue('Ivysaur @ Berry');
+      await expect(reload).toBeVisible();
+    }
+  }
+  await expect(builder).toContainText(/ivysaur/i);
+  await expect(input).toHaveCount(0);
+  await expect(reload).toHaveCount(0);
   expect(
     await other.evaluate(() => JSON.parse(localStorage.getItem('pokedex-storage')!).state)
   ).toMatchObject({

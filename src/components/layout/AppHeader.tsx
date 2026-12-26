@@ -1,8 +1,11 @@
 import React, { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import SearchBar from './SearchBar';
+import { useShortcutStore } from '../../store/useShortcutStore';
+import ScrollToTop from './ScrollToTop';
 import ThemeSelector from './ThemeSelector';
 import MobileDrawer from './MobileDrawer';
+import { toolGroups, ToolIcon } from './toolDirectory';
 import { openWalkthroughModal } from '../walkthrough/WalkthroughManager';
 import {
   playUISound,
@@ -35,6 +38,7 @@ const AppHeader: React.FC<AppHeaderProps> = memo(({ onRandomPokemon, teamAnchorR
   // UI state from stores / context
   const { theme, isCyberpunk, isShiny } = usePokemonUI();
   const searchTerm = usePokemonStore((s) => s.searchTerm);
+  const shortcutsEnabled = useShortcutStore((s) => s.enabled);
   const comparisonListLength = usePokemonStore((s) => s.comparisonList.length);
   const { handleSearchChange } = useFilterController();
   const { unlockAchievement } = useAchievements();
@@ -191,32 +195,91 @@ const AppHeader: React.FC<AppHeaderProps> = memo(({ onRandomPokemon, teamAnchorR
     theme,
     onDarkSurface: isCyberpunk,
   });
-  const menuItemClassName = `p-2 text-left rounded-lg font-bold ${getFocusRingClassName({ theme })}`;
+  const menuItemClassName = `directory-item ${getFocusRingClassName({ theme })}`;
+  const groups = toolGroups({
+    keyboard: () => {
+      // The menu item unmounts. Give the dialog a stable focus return target.
+      menuButtonRef.current?.focus({ preventScroll: true });
+      useShortcutStore.getState().openHelp();
+    },
+    move: openMoveDex,
+    ability: openAbilityDex,
+    item: openItemDex,
+    nature: openNatureChart,
+    type: handleShowTypeChart,
+    damage: handleShowDamageCalc,
+    stat: openStatCalc,
+    catch: handleShowCatchCalc,
+    breed: handleShowBreeding,
+    shiny: openShinyCalc,
+    game: handleShowGameHub,
+    award: openAchievements,
+    guide: openWalkthroughModal,
+    walk: openWalkersSettings,
+    data: openDataManagement,
+  });
 
   return (
     <header className={`guide-header sticky top-0 z-sticky ${isCyberpunk ? 'cyber-header' : ''}`}>
       <div className="guide-header-inner">
         <div className="guide-brand">
-          <svg viewBox="0 0 44 44" width="42" height="42" aria-hidden="true">
-            <g transform="rotate(-22 22 22)">
-              <circle cx="22" cy="22" r="20" fill="#f6f7f3" />
-              <path d="M2 22a20 20 0 0 1 40 0Z" fill="#f25049" />
-              <path d="M3 22h38" stroke="#15272c" strokeWidth="4" />
-              <circle cx="22" cy="22" r="7" stroke="#15272c" strokeWidth="4" fill="#fff" />
-              <circle cx="22" cy="22" r="20" stroke="#15272c" strokeWidth="2" fill="none" />
-              <path
-                d="M11 13q3-4 8-5"
-                stroke="white"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                fill="none"
-              />
-            </g>
-          </svg>
+          <ScrollToTop>
+            <svg viewBox="0 0 44 44" width="42" height="42" aria-hidden="true">
+              <g transform="rotate(-22 22 22)">
+                <circle cx="22" cy="22" r="20" fill="#f6f7f3" />
+                <path d="M2 22a20 20 0 0 1 40 0Z" fill="#f25049" />
+                <path d="M3 22h38" stroke="#15272c" strokeWidth="4" />
+                <circle cx="22" cy="22" r="7" stroke="#15272c" strokeWidth="4" fill="#fff" />
+                <circle cx="22" cy="22" r="20" stroke="#15272c" strokeWidth="2" fill="none" />
+                <path
+                  d="M11 13q3-4 8-5"
+                  stroke="white"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  fill="none"
+                />
+              </g>
+            </svg>
+          </ScrollToTop>
           <div>
             <h1 className={`whitespace-nowrap ${isCyberpunk ? 'cyber-title' : ''}`}>Pokédex</h1>
             <p>Field guide</p>
           </div>
+        </div>
+        <div className="guide-search" data-tour="search-bar">
+          <SearchBar
+            id="main-search"
+            value={searchTerm}
+            onChange={handleSearchChange}
+            placeholder={isCyberpunk ? 'Scan database...' : 'Search by name or number'}
+            className="w-full min-w-0"
+            isCyberpunk={isCyberpunk}
+            theme={theme}
+            inputRef={searchInputRef}
+          />
+          <button
+            type="button"
+            onClick={onRandomPokemon}
+            className={`guide-random ${headerFocusRingClassName}`}
+            title={shortcutsEnabled ? 'Random Pokemon (Shift + R)' : 'Random Pokemon'}
+            aria-label="Random Pokemon"
+          >
+            <svg
+              width="22"
+              height="22"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              aria-hidden="true"
+              strokeWidth="1.8"
+            >
+              <g transform="rotate(-13 12 12)">
+                <rect x="3" y="3" width="18" height="18" rx="4" />
+                <path strokeWidth="3" strokeLinecap="round" d="M8 8h0m8 0h0m-4 4h0m-4 4h0m8 0h0" />
+              </g>
+            </svg>
+            <span>Random</span>
+          </button>
         </div>
         <div className="guide-nav flex">
           <span ref={teamAnchorRef} className="lg:hidden" />
@@ -284,196 +347,40 @@ const AppHeader: React.FC<AppHeaderProps> = memo(({ onRandomPokemon, teamAnchorR
                   role="menu"
                   aria-label="Tools"
                   onKeyDown={handleMenuKeyDown}
-                  className={`absolute top-full mt-2 right-0 w-56 max-h-[calc(100dvh-8rem)] rounded-xl shadow-2xl border p-2 z-50 flex flex-col gap-1 overflow-y-auto overscroll-contain scroll-py-2 ${
-                    theme === 'dark' ? 'bg-slate-900 border-white/10' : 'bg-white border-slate-200'
-                  }`}
+                  className="directory-menu absolute top-full mt-2 right-0 max-h-[calc(100dvh-8rem)] rounded-xl border z-50 overflow-y-auto overscroll-contain"
                 >
-                  <button
-                    ref={firstMenuItemRef}
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      openMoveDex();
-                      closeMenu();
-                    }}
-                    className={`${menuItemClassName} ${theme === 'dark' ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-700'}`}
-                  >
-                    Move Dex
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      openAbilityDex();
-                      closeMenu();
-                    }}
-                    className={`${menuItemClassName} ${theme === 'dark' ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-700'}`}
-                  >
-                    Ability Dex
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      openItemDex();
-                      closeMenu();
-                    }}
-                    className={`${menuItemClassName} ${theme === 'dark' ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-700'}`}
-                  >
-                    Item Dex
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      handleShowBreeding();
-                      closeMenu();
-                    }}
-                    className={`${menuItemClassName} ${theme === 'dark' ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-700'}`}
-                  >
-                    Breeding Calculator
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      openNatureChart();
-                      closeMenu();
-                    }}
-                    className={`${menuItemClassName} ${theme === 'dark' ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-700'}`}
-                  >
-                    Nature Chart
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      handleShowTypeChart();
-                      closeMenu();
-                    }}
-                    className={`${menuItemClassName} ${theme === 'dark' ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-700'}`}
-                  >
-                    Type Chart
-                  </button>
-                  <div
-                    className={`h-px w-full my-1 ${theme === 'dark' ? 'bg-white/10' : 'bg-slate-200'}`}
-                  ></div>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      openDataManagement();
-                      closeMenu();
-                    }}
-                    className={`${menuItemClassName} ${theme === 'dark' ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-700'}`}
-                  >
-                    Data Management
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      openWalkersSettings();
-                      closeMenu();
-                    }}
-                    className={`${menuItemClassName} ${theme === 'dark' ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-700'}`}
-                  >
-                    Pokemon Walkers
-                  </button>
-                  <div
-                    className={`h-px w-full my-1 ${theme === 'dark' ? 'bg-white/10' : 'bg-slate-200'}`}
-                  ></div>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      handleShowGameHub();
-                      closeMenu();
-                    }}
-                    className={`${menuItemClassName} ${theme === 'dark' ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-700'}`}
-                  >
-                    Game Hub
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      handleShowDamageCalc();
-                      closeMenu();
-                    }}
-                    className={`${menuItemClassName} ${theme === 'dark' ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-700'}`}
-                  >
-                    Damage Calculator
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      openStatCalc();
-                      closeMenu();
-                    }}
-                    className={`${menuItemClassName} ${theme === 'dark' ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-700'}`}
-                  >
-                    Stat Calculator
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      handleShowCatchCalc();
-                      closeMenu();
-                    }}
-                    className={`${menuItemClassName} ${theme === 'dark' ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-700'}`}
-                  >
-                    Catch Calculator
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      openShinyCalc();
-                      closeMenu();
-                    }}
-                    className={`${menuItemClassName} ${theme === 'dark' ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-700'}`}
-                  >
-                    Shiny Odds Calculator
-                  </button>
-                  <div
-                    className={`h-px w-full my-1 ${theme === 'dark' ? 'bg-white/10' : 'bg-slate-200'}`}
-                  ></div>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      openAchievements();
-                      closeMenu();
-                    }}
-                    className={`${menuItemClassName} ${theme === 'dark' ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-700'}`}
-                  >
-                    Achievements
-                  </button>
-                  <div
-                    className={`h-px w-full my-1 ${theme === 'dark' ? 'bg-white/10' : 'bg-slate-200'}`}
-                  ></div>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      openWalkthroughModal();
-                      closeMenu();
-                    }}
-                    className={`${menuItemClassName} ${theme === 'dark' ? 'hover:bg-white/10 text-primary-400' : 'hover:bg-slate-100 text-primary-600'}`}
-                  >
-                    Start Walkthrough
-                  </button>
+                  {groups.map(({ title, items }, groupIndex) => (
+                    <div key={title} role="group" aria-label={title} className="directory-group">
+                      <p aria-hidden="true" className="directory-title">
+                        {title}
+                      </p>
+                      {items.map(({ label, icon, onClick }, index) => (
+                        <button
+                          key={icon}
+                          ref={groupIndex === 0 && index === 0 ? firstMenuItemRef : undefined}
+                          type="button"
+                          role="menuitem"
+                          className={menuItemClassName}
+                          onClick={() => {
+                            onClick();
+                            closeMenu();
+                          }}
+                        >
+                          <ToolIcon name={icon} />
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  ))}
                   <a
                     href="https://github.com/Arudchayan/Pokedex_"
                     target="_blank"
                     rel="noopener noreferrer"
                     role="menuitem"
                     onClick={() => closeMenu()}
-                    className={`${menuItemClassName} ${theme === 'dark' ? 'hover:bg-white/10 text-slate-300' : 'hover:bg-slate-100 text-slate-700'}`}
+                    className={menuItemClassName}
                   >
+                    <ToolIcon name="external" />
                     View on GitHub
                   </a>
                 </div>
@@ -494,7 +401,7 @@ const AppHeader: React.FC<AppHeaderProps> = memo(({ onRandomPokemon, teamAnchorR
                     ? 'bg-slate-800 border-slate-700 text-slate-400 hover:text-pink-300'
                     : 'bg-slate-200 border-slate-300 text-slate-500 hover:text-pink-500'
               }`}
-              title={isShiny ? 'Disable Shiny Mode (Shift+S)' : 'Enable Shiny Mode (Shift+S)'}
+              title={`${isShiny ? 'Disable' : 'Enable'} Shiny Mode${shortcutsEnabled ? ' (Shift+S)' : ''}`}
               aria-label={isShiny ? 'Disable Shiny Mode' : 'Enable Shiny Mode'}
               aria-pressed={isShiny}
               data-tour="command-palette-trigger"
@@ -579,40 +486,6 @@ const AppHeader: React.FC<AppHeaderProps> = memo(({ onRandomPokemon, teamAnchorR
               )}
             </button>
           </div>
-        </div>
-        <div className="guide-search" data-tour="search-bar">
-          <SearchBar
-            id="main-search"
-            value={searchTerm}
-            onChange={handleSearchChange}
-            placeholder={isCyberpunk ? 'Scan database...' : 'Search by name or number'}
-            className="w-full min-w-0"
-            isCyberpunk={isCyberpunk}
-            theme={theme}
-            inputRef={searchInputRef}
-          />
-          <button
-            type="button"
-            onClick={onRandomPokemon}
-            className={`guide-random ${headerFocusRingClassName}`}
-            title="Random Pokemon (Shift + R)"
-            aria-label="Random Pokemon"
-          >
-            <svg
-              className="w-6 h-6"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              aria-hidden="true"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M3 6h2c6 0 8 12 14 12h2m-3-3 3 3-3 3M3 18h2c2 0 3.5-1.5 5-3.5M14 9c1.5-2 3-3 5-3h2m-3-3 3 3-3 3"
-              />
-            </svg>
-          </button>
         </div>
       </div>
 

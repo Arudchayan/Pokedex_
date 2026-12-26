@@ -14,6 +14,8 @@ import { useGameStats } from '../../hooks/useGameStats';
 import { dateToSeed } from '../../utils/seededRandom';
 import ErrorBoundary from '../shared/ErrorBoundary';
 import Loader from '../shared/Loader';
+import { ToolIcon, type ToolName } from '../layout/toolDirectory';
+import './challenges.css';
 
 const GAME_LOAD_TIMEOUT_MS = 12_000;
 const focusableSelectors =
@@ -52,6 +54,18 @@ type GameType = 'none' | keyof typeof GAME_LABELS;
 type GameKey = keyof typeof GAME_LABELS;
 type GameComponentMap = Record<GameKey, LazyExoticComponent<FC<GameProps>>>;
 
+const clues: Record<GameKey, [ToolName, string]> = {
+  pokedle: ['catch', 'Compare traits to find the Pokémon.'],
+  whosthat: ['ability', 'Recognize the silhouette.'],
+  flavor: ['guide', 'Read a Pokédex entry.'],
+  cry: ['sound', 'Listen to a Pokémon cry.'],
+  stat: ['stat', 'Identify a set of base stats.'],
+  move: ['move', 'Match the move to its attributes.'],
+  item: ['item', 'Name the mystery item.'],
+  trainer: ['award', 'Match the team to its trainer.'],
+};
+const gameKeys = Object.keys(GAME_LABELS) as GameKey[];
+
 // Recreate the lazy components on retry so a failed chunk import gets a fresh attempt.
 const createGameComponents = (): GameComponentMap => ({
   pokedle: lazy(GAME_IMPORTERS.pokedle),
@@ -69,27 +83,15 @@ const GameBadge = ({ id, unavailable = false }: { id: string; unavailable?: bool
   const stats = getStats(id);
 
   if (unavailable) {
-    return (
-      <span className="absolute top-2 right-2 rounded-md bg-slate-500/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-400">
-        Unavailable
-      </span>
-    );
+    return <span className="challenge-status">Unavailable</span>;
   }
 
   if (hasPlayedToday(id)) {
-    return (
-      <span className="absolute top-2 right-2 rounded-md bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-400">
-        Done
-      </span>
-    );
+    return <span className="challenge-status">Done</span>;
   }
 
   if (stats.currentStreak > 0) {
-    return (
-      <span className="absolute top-2 right-2 rounded-md bg-orange-500/20 px-1.5 py-0.5 text-[10px] font-bold text-orange-400">
-        {stats.currentStreak} streak
-      </span>
-    );
+    return <span className="challenge-status">{stats.currentStreak} streak</span>;
   }
 
   return null;
@@ -371,15 +373,6 @@ const GameHub: FC<GameHubProps> = ({ onClose }) => {
     );
   }
 
-  const gameCardClass = (unavailable: boolean) =>
-    `relative p-4 sm:p-6 rounded-xl shadow-lg transition-all flex flex-col items-center justify-center gap-2 sm:gap-3 ${
-      unavailable ? 'opacity-50 cursor-not-allowed' : 'hover:scale-[1.02]'
-    } ${
-      theme === 'dark'
-        ? `bg-slate-800 ${unavailable ? '' : 'hover:bg-slate-700'}`
-        : `bg-white border border-slate-100 ${unavailable ? '' : 'hover:bg-slate-50'}`
-    }`;
-
   return (
     <div
       className={`fixed inset-0 z-[1050] flex items-center justify-center p-4 backdrop-blur-sm ${theme === 'dark' ? 'bg-black/80' : 'bg-slate-500/50'}`}
@@ -391,27 +384,15 @@ const GameHub: FC<GameHubProps> = ({ onClose }) => {
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`relative w-full max-w-5xl max-h-[90vh] overflow-y-auto rounded-2xl p-6 shadow-2xl animate-fade-in-up ${theme === 'dark' ? 'bg-slate-900 border border-white/10' : 'bg-white'}`}
+        className="challenge-directory"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex justify-between items-center mb-6">
+        <div className="challenge-heading">
           <div>
-            <h2
-              id={titleId}
-              className={`text-3xl font-black ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}
-            >
-              Game Suite
-            </h2>
-            <p className={`text-sm ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-              Play daily challenges!
-            </p>
+            <h2 id={titleId}>Game Suite</h2>
+            <p>Daily challenges</p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close game suite"
-            className={`p-2 rounded-full transition-colors ${theme === 'dark' ? 'hover:bg-white/10 text-slate-300 hover:text-white' : 'hover:bg-black/5 text-slate-400 hover:text-slate-800'}`}
-          >
+          <button type="button" onClick={onClose} aria-label="Close game suite">
             <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path
                 strokeLinecap="round"
@@ -452,172 +433,40 @@ const GameHub: FC<GameHubProps> = ({ onClose }) => {
           </div>
         )}
 
-        <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-          {/* Battle Button - Featured */}
-          <button
-            type="button"
-            onClick={() =>
-              window.open('https://play.pokemonshowdown.com/', '_blank', 'noopener,noreferrer')
-            }
-            className={`col-span-2 lg:col-span-3 p-4 sm:p-8 rounded-xl shadow-lg transition-all hover:scale-[1.01] flex flex-row items-center justify-between gap-3 sm:gap-6 overflow-hidden relative group ${theme === 'dark' ? 'bg-gradient-to-r from-red-900 to-slate-800 border-red-700' : 'bg-gradient-to-r from-red-100 to-slate-100 border-red-200'} border`}
-          >
-            <div className="flex flex-col items-start z-10 min-w-0">
-              <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-red-500 mb-1">
-                External Link
-              </span>
-              <h3 className="font-black text-xl sm:text-3xl">Battle Simulator</h3>
-              <p
-                className={`text-xs sm:text-sm mt-1 sm:mt-2 max-w-md text-left ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}
+        <div className="challenge-list">
+          {gameKeys.map((key) => {
+            const disabled = datasetUnavailable && key !== 'move' && key !== 'item';
+            const [icon, description] = clues[key];
+            return (
+              <button
+                type="button"
+                key={key}
+                onClick={() => openGame(key)}
+                disabled={disabled}
+                aria-describedby={disabled ? dataWarningId : undefined}
+                data-game={key}
               >
-                Play on Pokémon Showdown!
-              </p>
-            </div>
-            <div className="text-4xl sm:text-6xl animate-bounce-slow flex-shrink-0">⚔️</div>
-            <div className="absolute right-4 bottom-4 opacity-50 text-xs">Opens in new tab ↗</div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openGame('pokedle')}
-            disabled={datasetUnavailable}
-            aria-describedby={datasetUnavailable ? dataWarningId : undefined}
-            data-game="pokedle"
-            className={gameCardClass(datasetUnavailable)}
-          >
-            <GameBadge id="pokedle" unavailable={datasetUnavailable} />
-            <span className="text-3xl sm:text-4xl">🦋</span>
-            <div className="text-center">
-              <h3 className="font-bold text-sm sm:text-lg">Pokédle</h3>
-              <p
-                className={`text-xs sm:text-sm ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}
-              >
-                Guess the Pokémon properties
-              </p>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openGame('whosthat')}
-            disabled={datasetUnavailable}
-            aria-describedby={datasetUnavailable ? dataWarningId : undefined}
-            data-game="whosthat"
-            className={gameCardClass(datasetUnavailable)}
-          >
-            <GameBadge id="whosthat" unavailable={datasetUnavailable} />
-            <span className="text-4xl">❓</span>
-            <div className="text-center">
-              <h3 className="font-bold text-lg">Who's That Pokémon?</h3>
-              <p className={`text-sm ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-                Identify from silhouette
-              </p>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openGame('flavor')}
-            disabled={datasetUnavailable}
-            aria-describedby={datasetUnavailable ? dataWarningId : undefined}
-            data-game="flavor"
-            className={gameCardClass(datasetUnavailable)}
-          >
-            <GameBadge id="flavor" unavailable={datasetUnavailable} />
-            <span className="text-4xl">📜</span>
-            <div className="text-center">
-              <h3 className="font-bold text-lg">FlavorDle</h3>
-              <p className={`text-sm ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-                Guess from Pokédex entry
-              </p>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openGame('cry')}
-            disabled={datasetUnavailable}
-            aria-describedby={datasetUnavailable ? dataWarningId : undefined}
-            data-game="cry"
-            className={gameCardClass(datasetUnavailable)}
-          >
-            <GameBadge id="cry" unavailable={datasetUnavailable} />
-            <span className="text-4xl">🔊</span>
-            <div className="text-center">
-              <h3 className="font-bold text-lg">CryDle</h3>
-              <p className={`text-sm ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-                Identify the Pokémon cry
-              </p>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openGame('stat')}
-            disabled={datasetUnavailable}
-            aria-describedby={datasetUnavailable ? dataWarningId : undefined}
-            data-game="stat"
-            className={gameCardClass(datasetUnavailable)}
-          >
-            <GameBadge id="stat" unavailable={datasetUnavailable} />
-            <span className="text-4xl">📊</span>
-            <div className="text-center">
-              <h3 className="font-bold text-lg">StatDle</h3>
-              <p className={`text-sm ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-                Guess from base stats
-              </p>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openGame('move')}
-            data-game="move"
-            className={gameCardClass(false)}
-          >
-            <GameBadge id="move" />
-            <span className="text-4xl">⚔️</span>
-            <div className="text-center">
-              <h3 className="font-bold text-lg">MoveDle</h3>
-              <p className={`text-sm ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-                Guess the move attributes
-              </p>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openGame('item')}
-            data-game="item"
-            className={gameCardClass(false)}
-          >
-            <GameBadge id="item" />
-            <span className="text-4xl">🎒</span>
-            <div className="text-center">
-              <h3 className="font-bold text-lg">ItemDle</h3>
-              <p className={`text-sm ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-                Guess the item
-              </p>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openGame('trainer')}
-            disabled={datasetUnavailable}
-            aria-describedby={datasetUnavailable ? dataWarningId : undefined}
-            data-game="trainer"
-            className={gameCardClass(datasetUnavailable)}
-          >
-            <GameBadge id="trainer" unavailable={datasetUnavailable} />
-            <span className="text-4xl">🧢</span>
-            <div className="text-center">
-              <h3 className="font-bold text-lg">TrainerDle</h3>
-              <p className={`text-sm ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-                Guess the trainer team
-              </p>
-            </div>
-          </button>
+                <ToolIcon name={icon} />
+                <span>
+                  <strong>{GAME_LABELS[key]}</strong>
+                  <span>{description}</span>
+                  <GameBadge id={key} unavailable={disabled} />
+                </span>
+              </button>
+            );
+          })}
         </div>
+        <a
+          className="challenge-external"
+          href="https://play.pokemonshowdown.com/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <ToolIcon name="external" />
+          <span>
+            Pokémon Showdown <small>Battle simulator · Opens in a new tab</small>
+          </span>
+        </a>
       </div>
     </div>
   );

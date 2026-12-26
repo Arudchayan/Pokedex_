@@ -1,6 +1,6 @@
 import type { BrowserContext } from '@playwright/test';
 
-function species(id: number, name: string, ability: string, ...types: string[]) {
+export function species(id: number, name: string, ability: string, ...types: string[]) {
   return {
     id,
     name,

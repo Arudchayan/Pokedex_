@@ -7,9 +7,12 @@ import {
   useStorageConflict,
   useStorageUnavailable,
   useStorageRecovery,
+  isSnapshotDurable,
   recoverStorage,
 } from '../../store/usePokemonStore';
 import { compressTeam, decompressTeam } from '../../utils/urlCompression';
+import { parsePersistenceBackup, PERSISTENCE_VERSION } from '../../utils/persistenceSchema';
+import LZString from 'lz-string';
 
 const list = [1, 25].map((id) => ({
   id,
@@ -29,6 +32,7 @@ const edits = {
 };
 
 describe('team link hydration and migration', () => {
+  const canExit = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
   beforeEach(async () => {
     store.setState({ ...store.getInitialState(), team: [], teamCustomizations: {} });
     localStorage.clear();
@@ -39,6 +43,80 @@ describe('team link hydration and migration', () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     history.replaceState(null, '', '/');
+  });
+
+  it.each([
+    { types: Array(33).fill('grass') },
+    { abilities: Array(33).fill('overgrow') },
+    { stats: Array(17).fill({ name: 'hp', value: 1 }) },
+    { evs: Object.fromEntries(Array.from({ length: 17 }, (_, i) => [String(i), 1])) },
+    { ivs: { speed: NaN } },
+  ])('keeps existing backup data exportable after rejecting %o', async (fields) => {
+    const tab = store.getState();
+    const saved = { id: 'original', name: 'Original', team: list, updatedAt: 1 };
+    expect(await tab.saveTeamEntry(saved)).toBe(true);
+    tab.toggleFavorite(25);
+    const team = [{ ...list[0], ...fields }];
+    expect(tab.setTeam(team)).toBe(false);
+    expect(await tab.saveTeamEntry({ ...saved, id: 'bad', team })).toBe(false);
+    const { favorites, savedTeams } = store.getState();
+    expect(savedTeams).toEqual([saved]);
+    expect([...favorites]).toEqual([25]);
+    expect(
+      parsePersistenceBackup(
+        JSON.stringify({
+          version: PERSISTENCE_VERSION,
+          team: [],
+          favorites: [...favorites],
+          savedTeams,
+          theme: 'dark',
+          timestamp: new Date().toISOString(),
+        })
+      ).ok
+    ).toBe(true);
+  });
+
+  it('refuses unsupported moves before a link, edit or saved roster can block backup', async () => {
+    const selectedMoves = Array(33).fill('tackle');
+    const link = LZString.compressToEncodedURIComponent(
+      JSON.stringify([{ id: 1, m: selectedMoves }])
+    );
+    expect(decompressTeam(link, list)).toEqual([]);
+    const roster = [{ ...list[0], selectedMoves }];
+    expect(() => compressTeam(roster)).toThrow();
+    const tab = store.getState();
+    tab.setTeam(list);
+    expect(tab.setTeam(roster)).toBe(false);
+    expect(tab.updateTeamMember(1, { selectedMoves })).toBe(false);
+    expect(await tab.saveTeamEntry({ id: 'bad', name: 'Bad', updatedAt: 1, team: roster })).toBe(
+      false
+    );
+    expect(store.getState().team).toEqual([1, 25]);
+    expect(store.getState().savedTeams).toEqual([]);
+  });
+
+  it('round-trips the supported move-list boundary from a link through save and restore', async () => {
+    const selectedMoves = Array(32).fill('tackle');
+    const team = decompressTeam(compressTeam([{ ...list[0], selectedMoves }]), list);
+    const tab = store.getState();
+    expect(tab.setTeam(team)).toBe(true);
+    expect(await tab.saveTeamEntry({ id: 'ok', name: 'Test', updatedAt: 1, team })).toBe(true);
+    const parsed = parsePersistenceBackup(
+      JSON.stringify({
+        version: PERSISTENCE_VERSION,
+        team,
+        favorites: [25],
+        savedTeams: store.getState().savedTeams,
+        theme: 'dark',
+        timestamp: new Date().toISOString(),
+      })
+    );
+    if (!parsed.ok) throw new Error(parsed.error);
+    tab.clearTeam();
+    expect(await tab.restoreBackup(parsed.backup)).toBe(true);
+    expect(store.getState().teamCustomizations[1].selectedMoves).toEqual(selectedMoves);
+    expect(store.getState().savedTeams[0].team[0].selectedMoves).toEqual(selectedMoves);
+    expect(store.getState().favorites.has(25)).toBe(true);
   });
 
   const collection = JSON.stringify({
@@ -57,6 +135,23 @@ describe('team link hydration and migration', () => {
   });
 
   it.each([
+    JSON.stringify({
+      version: 1,
+      state: { team: [1], teamCustomizations: { 1: { selectedMoves: Array(33).fill('tackle') } } },
+    }),
+    JSON.stringify({
+      version: 1,
+      state: {
+        savedTeams: [
+          {
+            id: 'old',
+            name: 'Old',
+            updatedAt: 1,
+            team: [{ ...list[0], selectedMoves: Array(33).fill('tackle') }],
+          },
+        ],
+      },
+    }),
     collection + '!',
     'null',
     '{}',
@@ -200,7 +295,15 @@ describe('team link hydration and migration', () => {
     const tab = store.getState();
     tab.setReload(async () => {});
     tab.setSearchTerm('pikachu');
+    expect(canExit()).toBe(true);
+    expect(isSnapshotDurable()).toBe(false);
     expect(tab.setTeam(list)).toBe(true);
+    expect(canExit()).toBe(false);
+    vi.spyOn(localStorage, 'getItem').mockImplementationOnce(() => {
+      throw new DOMException('Blocked', 'SecurityError');
+    });
+    await store.persist.rehydrate();
+    expect(canExit()).toBe(false);
     expect(store.getState()).toMatchObject({ searchTerm: 'pikachu', team: [1, 25] });
     expect(await tab.saveTeamEntry({ id: 'a', name: 'A', team: list, updatedAt: 1 })).toBe(false);
     await store.persist.clearStorage();
@@ -210,6 +313,24 @@ describe('team link hydration and migration', () => {
     await store.persist.rehydrate();
     expect(useStorageUnavailable.getState()).toBe(false);
     expect(store.getState().savedTeams).toHaveLength(50);
+  });
+
+  it('keeps edits protected when a blocked read retries against empty storage', async () => {
+    vi.spyOn(localStorage, 'getItem').mockImplementationOnce(() => {
+      throw new DOMException('Blocked', 'SecurityError');
+    });
+    await store.persist.rehydrate();
+    const tab = store.getState();
+    tab.setTeam(list);
+    await store.persist.rehydrate();
+    expect(store.getState().team).toEqual([1, 25]);
+    expect(localStorage.getItem('pokedex-storage')).toBeNull();
+    expect(isSnapshotDurable()).toBe(false);
+    expect(canExit()).toBe(false);
+    expect(await tab.saveTeamEntry({ id: 'a', name: 'A', team: list, updatedAt: 1 })).toBe(true);
+    expect(JSON.parse(localStorage.getItem('pokedex-storage')!).state.team).toEqual([1, 25]);
+    expect(isSnapshotDurable()).toBe(true);
+    expect(canExit()).toBe(true);
   });
 
   it('salvages valid legacy members while retaining the separate source', async () => {
@@ -393,7 +514,6 @@ describe('team link hydration and migration', () => {
       },
     });
     const tab = store.getState();
-    const canExit = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
     const save = tab.saveTeamEntry({ id: 'a', name: 'A', team: list, updatedAt: 1 });
     expect(canExit()).toBe(false);
     tab.setTeam(list);
@@ -436,6 +556,23 @@ describe('team link hydration and migration', () => {
     expect(useStorageConflict.getState()).toBe(true);
     expect(localStorage.getItem('pokedex-storage')).toBe(remote);
     expect(localStorage.getItem('pokedex_favorites')).toBeNull();
+    expect(canExit()).toBe(false);
+    localStorage.removeItem('pokedex-storage');
+    vi.unstubAllGlobals();
+    store.getState().toggleFavorite(25);
+    await waitFor(() => expect(canExit()).toBe(true));
+    expect(JSON.parse(localStorage.getItem('pokedex-storage')!).state.favorites).toEqual([1, 25]);
+  });
+
+  it('protects edits after a rejected lock until the edit is reverted', async () => {
+    const request = vi.fn().mockRejectedValue(new Error('Lock unavailable'));
+    vi.stubGlobal('navigator', { locks: { request } });
+    store.getState().toggleFavorite(25);
+    await waitFor(() => expect(useStorageUnavailable.getState()).toBe(true));
+    expect(canExit()).toBe(false);
+    store.getState().toggleFavorite(25);
+    expect(canExit()).toBe(true);
+    expect(request).toHaveBeenCalledOnce();
   });
 
   it('accepts unchanged edits only for a present member with current storage', () => {

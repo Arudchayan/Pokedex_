@@ -53,9 +53,6 @@ export interface DamageResult {
 }
 
 // Gen 3+ Stat Formula
-// HP = floor(0.01 x (2 x Base + IV + floor(0.25 x EV)) x Level) + Level + 10
-// Other = (floor(0.01 x (2 x Base + IV + floor(0.25 x EV)) x Level) + 5) x Nature
-
 export const calculateStat = (
   statName: string,
   base: number,
@@ -64,12 +61,13 @@ export const calculateStat = (
   level: number,
   natureName: string
 ): number => {
-  if (statName === 'hp') {
-    if (base === 1) return 1; // Shedinja case (rare edge case, usually ignored in simple calcs but good to know)
-    return Math.floor(0.01 * (2 * base + iv + Math.floor(0.25 * ev)) * level) + level + 10;
-  }
+  if (statName === 'hp' && base === 1) return 1; // Shedinja
 
-  let stat = Math.floor(0.01 * (2 * base + iv + Math.floor(0.25 * ev)) * level) + 5;
+  // Multiply before dividing so exact integers stay exact when floored.
+  const scaled = Math.floor(((2 * base + iv + Math.floor(ev / 4)) * level) / 100);
+  if (statName === 'hp') return scaled + level + 10;
+
+  let stat = scaled + 5;
 
   const nature = NATURES[natureName];
   if (nature) {
@@ -87,13 +85,16 @@ const slug = (name = '') =>
     .toLowerCase()
     .replace(/[\s_]+/g, '-');
 
+// PokéAPI uses power 1 for attacks like Ruination and Comeuppance.
+export const hasListedPower = (power: number | null) => (power ?? 0) > 1;
+
 export const calculateDamage = (ctx: BattleContext): DamageResult => {
   const { attacker, defender, move } = ctx;
   const attackAbility = slug(attacker.ability);
   const defenseAbility = slug(defender.ability);
   const item = slug(attacker.item);
 
-  if (move.power === 0) {
+  if (!hasListedPower(move.power)) {
     return {
       min: 0,
       max: 0,
@@ -212,7 +213,7 @@ export const calculateDamage = (ctx: BattleContext): DamageResult => {
   // Calculate Range (0.85, 0.86, ..., 1.00) -> 16 rolls
   const rolls: number[] = [];
   for (let i = 85; i <= 100; i++) {
-    rolls.push(Math.floor((damage * i) / 100));
+    rolls.push(typeMult === 0 ? 0 : Math.max(1, Math.floor((damage * i) / 100)));
   }
 
   const minDamage = rolls[0];

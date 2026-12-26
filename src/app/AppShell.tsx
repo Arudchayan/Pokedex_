@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import AppHeader from '../components/layout/AppHeader';
 import KeyboardShortcuts from '../components/layout/KeyboardShortcuts';
-import ScrollToTop from '../components/layout/ScrollToTop';
 import CommandPalette from '../components/layout/CommandPalette';
 import AppMain from './AppMain';
 import AppModals from './AppModals';
@@ -19,20 +18,22 @@ import {
 } from '../utils/swEvents';
 import { loadWalkersSettings } from '../pets/walkersSettings';
 import { onWalkersSettingsChanged } from '../pets/walkersEvents';
+import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 
 const PokemonWalkersOverlay = lazy(() => import('../components/shared/PokemonWalkersOverlay'));
 
 /** Mount walkers only when enabled so the sprite pack stays out of the initial bundle. */
 function WalkersHost() {
-  const [enabled, setEnabled] = useState(() => loadWalkersSettings().enabled);
+  const [settings, setSettings] = useState(loadWalkersSettings);
+  const reducedMotion = usePrefersReducedMotion();
 
-  useEffect(() => onWalkersSettingsChanged(() => setEnabled(loadWalkersSettings().enabled)), []);
+  useEffect(() => onWalkersSettingsChanged(() => setSettings(loadWalkersSettings())), []);
 
-  if (!enabled) return null;
+  if (!settings.enabled || !settings.count || reducedMotion) return null;
 
   return (
     <Suspense fallback={null}>
-      <PokemonWalkersOverlay />
+      <PokemonWalkersOverlay settings={settings} />
     </Suspense>
   );
 }
@@ -125,6 +126,7 @@ export default function AppShell() {
 
       <AppHeader onRandomPokemon={handleRandomPokemon} teamAnchorRef={setTeamAnchor} />
 
+      <WalkersHost />
       <AppMain controller={controller} teamAnchor={teamAnchor} />
 
       {showUpdateBanner && (
@@ -158,8 +160,6 @@ export default function AppShell() {
         </div>
       )}
 
-      <ScrollToTop />
-      <WalkersHost />
       <AppModals controller={controller} />
       <ComparisonBar />
       <CommandPalette

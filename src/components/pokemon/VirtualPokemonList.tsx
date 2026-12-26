@@ -7,10 +7,12 @@ import PaginationControls from '../layout/PaginationControls';
 import { POKEMON_PER_PAGE } from '../../constants';
 import { useCatalogLayout } from '../../hooks/useCatalogLayout';
 import { useReducedData } from '../../hooks/useReducedData';
+import type { SortOption } from '../../types/sorting';
 
 interface VirtualPokemonListProps {
   pokemonList: PokemonListItem[];
   viewMode: 'grid' | 'list';
+  sortBy?: SortOption;
   onSelect: (id: number) => void;
   teamIds: Set<number>;
   teamIsFull: boolean;
@@ -29,13 +31,14 @@ interface VirtualPokemonListProps {
   gridColumnsOverride?: number;
 }
 
-const GRID_ROW_HEIGHT = 274;
-const GRID_ROW_HEIGHT_MOBILE = 232;
+const GRID_ROW_HEIGHT = 298;
+const GRID_ROW_HEIGHT_MOBILE = 238;
 const LIST_ROW_HEIGHT = 102;
 
 const VirtualPokemonList: React.FC<VirtualPokemonListProps> = ({
   pokemonList,
   viewMode,
+  sortBy,
   onSelect,
   teamIds,
   teamIsFull,
@@ -73,6 +76,9 @@ const VirtualPokemonList: React.FC<VirtualPokemonListProps> = ({
 
   const virtualizer = useWindowVirtualizer({
     count: isVirtualized ? rowCount : 0,
+    // A breakpoint can change both the column gap and the measured cards.
+    // Apply row measurements outside the resize observer's delivery cycle.
+    useAnimationFrameWithResizeObserver: true,
     estimateSize: () =>
       viewMode === 'grid' ? (isMobile ? GRID_ROW_HEIGHT_MOBILE : GRID_ROW_HEIGHT) : LIST_ROW_HEIGHT,
     overscan: 6,
@@ -196,6 +202,7 @@ const VirtualPokemonList: React.FC<VirtualPokemonListProps> = ({
               {viewMode === 'grid' ? (
                 <PokemonGridItem
                   {...props}
+                  sortBy={sortBy}
                   reducedData={reducedData}
                   canAddToComparison={comparisonList.length < MAX_COMPARISON}
                 />
