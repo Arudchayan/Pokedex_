@@ -1,7 +1,10 @@
 import React, { useState, useMemo } from 'react';
 import { resolveEntryForSpecies, spriteUrlFor } from '../../pets/walkersPack';
+import { MAX_CHOSEN_SPECIES } from '../../pets/walkersSettings';
 import Input from '../base/Input';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
+import { useReducedData } from '../../hooks/useReducedData';
+import { useSpriteStore } from '../../store/useSpriteStore';
 
 interface PokemonGardenSelectorProps {
   value: string[];
@@ -18,16 +21,24 @@ const PokemonGardenSelector: React.FC<PokemonGardenSelectorProps> = ({
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const reducedMotion = usePrefersReducedMotion();
+  const reducedData = useReducedData();
+  const animated = useSpriteStore((s) => s.animated);
+  const showPreviews = animated && !reducedMotion && !reducedData;
 
   // Filter options based on search term
   const filteredOptions = useMemo(() => {
     return options.filter((option) => option.toLowerCase().includes(searchTerm.toLowerCase()));
   }, [options, searchTerm]);
 
+  const chosen = new Set(value);
+  const remaining = Math.max(0, MAX_CHOSEN_SPECIES - value.length);
+  const candidates = filteredOptions.filter((name) => !chosen.has(name));
+  const additions = candidates.slice(0, remaining);
+
   const toggleSelection = (pokemon: string) => {
-    if (value.includes(pokemon)) {
+    if (chosen.has(pokemon)) {
       onChange(value.filter((v) => v !== pokemon));
-    } else {
+    } else if (remaining) {
       onChange([...value, pokemon]);
     }
   };
@@ -36,8 +47,8 @@ const PokemonGardenSelector: React.FC<PokemonGardenSelectorProps> = ({
     onChange([]);
   };
 
-  const selectAll = () => {
-    onChange([...filteredOptions]);
+  const addMatches = () => {
+    onChange([...value, ...additions]);
   };
 
   // Base URL for sprites (using the same as walkers)
@@ -74,14 +85,24 @@ const PokemonGardenSelector: React.FC<PokemonGardenSelectorProps> = ({
       />
 
       {/* Quick Actions */}
+      <p role="status" className="text-sm text-[var(--guide-ink)]">
+        {value.length} of {MAX_CHOSEN_SPECIES} selected.{' '}
+        {remaining === 0
+          ? 'Remove a species to add another.'
+          : 'Walkers appear in selection order, up to your walker count.'}
+      </p>
       <div className="flex gap-2">
         <button
           type="button"
-          onClick={selectAll}
-          disabled={filteredOptions.length === 0}
+          onClick={addMatches}
+          disabled={additions.length === 0}
           className="flex-1 rounded-lg border border-[var(--guide-line)] bg-[var(--guide-soft)] px-3 py-2 text-sm font-medium hover:bg-[var(--guide-active)] disabled:opacity-50 disabled:cursor-not-allowed transition"
         >
-          Select All {filteredOptions.length > 0 && `(${filteredOptions.length})`}
+          {additions.length === 0
+            ? 'Add matches'
+            : additions.length < candidates.length
+              ? `Add first ${additions.length === 1 ? 'match' : additions.length}`
+              : `Add ${additions.length} ${additions.length === 1 ? 'match' : 'matches'}`}
         </button>
         <button
           type="button"
@@ -116,10 +137,30 @@ const PokemonGardenSelector: React.FC<PokemonGardenSelectorProps> = ({
             <p className="font-medium">No Pokemon found</p>
             <p className="text-sm mt-1">Try a different search term</p>
           </div>
+        ) : !showPreviews ? (
+          <div className="flex flex-wrap gap-2">
+            {filteredOptions.map((pokemon) => {
+              const selected = chosen.has(pokemon);
+              return (
+                <button
+                  key={pokemon}
+                  type="button"
+                  aria-label={pokemon}
+                  aria-pressed={selected}
+                  disabled={!selected && !remaining}
+                  onClick={() => toggleSelection(pokemon)}
+                  className="min-h-11 max-w-full break-words rounded-lg border border-slate-500 px-3 text-sm capitalize text-white aria-pressed:border-emerald-300 aria-pressed:bg-emerald-900 disabled:opacity-60"
+                >
+                  {selected && <span aria-hidden="true">✓ </span>}
+                  {pokemon}
+                </button>
+              );
+            })}
+          </div>
         ) : (
           <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3">
             {filteredOptions.map((pokemon) => {
-              const isSelected = value.includes(pokemon);
+              const isSelected = chosen.has(pokemon);
               const entry = resolveEntryForSpecies(pokemon);
               const spriteUrl = entry ? spriteUrlFor(baseUrl, entry, 'walk') : '';
 
@@ -129,8 +170,9 @@ const PokemonGardenSelector: React.FC<PokemonGardenSelectorProps> = ({
                   type="button"
                   aria-label={pokemon}
                   aria-pressed={isSelected}
+                  disabled={!isSelected && !remaining}
                   onClick={() => toggleSelection(pokemon)}
-                  className={`group relative aspect-square rounded-xl border-2 transition-all duration-300 overflow-hidden ${
+                  className={`group relative aspect-square rounded-xl border-2 transition-all duration-300 overflow-hidden disabled:opacity-60 ${
                     isSelected
                       ? 'border-emerald-400 bg-emerald-500/20 shadow-lg shadow-emerald-500/30 scale-105'
                       : 'border-white/10 bg-black/20 hover:border-white/30 hover:bg-white/5 hover:scale-105'
@@ -139,7 +181,7 @@ const PokemonGardenSelector: React.FC<PokemonGardenSelectorProps> = ({
                 >
                   {/* Pokemon Sprite */}
                   <div className="w-full h-full flex items-center justify-center p-2">
-                    {entry && !reducedMotion ? (
+                    {entry ? (
                       <img
                         src={spriteUrl}
                         alt={pokemon}
@@ -189,19 +231,11 @@ const PokemonGardenSelector: React.FC<PokemonGardenSelectorProps> = ({
         )}
       </div>
 
-      {/* Helper Text */}
-      <p className="text-xs text-[var(--guide-muted)] flex flex-wrap items-center justify-between">
-        <span>
-          {value.length === 0
-            ? 'Click Pokemon to select them for your garden'
-            : `${value.length} Pokemon selected`}
-        </span>
-        {filteredOptions.length > 0 && searchTerm && (
-          <span>
-            Showing {filteredOptions.length} of {options.length}
-          </span>
-        )}
-      </p>
+      {searchTerm && (
+        <p className="text-xs text-[var(--guide-muted)]">
+          Showing {filteredOptions.length} of {options.length}
+        </p>
+      )}
     </div>
   );
 };

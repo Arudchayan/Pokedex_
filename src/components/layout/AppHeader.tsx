@@ -16,7 +16,7 @@ import {
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useAchievements } from '../../context/AchievementContext';
 import { usePokemonUI } from '../../context/PokemonContext';
-import { usePokemonStore } from '../../store/usePokemonStore';
+import { usePokemonStore, useStorageConflict } from '../../store/usePokemonStore';
 import { useModalStore } from '../../store/useModalStore';
 import { useFilterController } from '../../hooks/useFilterController';
 import { getFocusRingClassName } from '../../utils/focusRing';
@@ -38,6 +38,7 @@ const AppHeader: React.FC<AppHeaderProps> = memo(({ onRandomPokemon, teamAnchorR
 
   // UI state from stores / context
   const { theme, isCyberpunk, isShiny } = usePokemonUI();
+  const conflict = useStorageConflict();
   const searchTerm = usePokemonStore((s) => s.searchTerm);
   const shortcutsEnabled = useShortcutStore((s) => s.enabled);
   const comparisonListLength = usePokemonStore((s) => s.comparisonList.length);
@@ -244,7 +245,22 @@ const AppHeader: React.FC<AppHeaderProps> = memo(({ onRandomPokemon, teamAnchorR
           </ScrollToTop>
           <div>
             <h1 className={`whitespace-nowrap ${isCyberpunk ? 'cyber-title' : ''}`}>Pokédex</h1>
-            <p>Field guide</p>
+            {conflict ? (
+              <button
+                type="button"
+                className="block min-h-6 text-xs font-bold text-[var(--guide-accent)] underline"
+                onClick={() => {
+                  document
+                    .getElementById('review-storage-conflict')
+                    ?.focus({ preventScroll: true });
+                  window.scrollTo({ top: 0, behavior: 'instant' });
+                }}
+              >
+                Saving paused
+              </button>
+            ) : (
+              <p>Field guide</p>
+            )}
           </div>
         </div>
         <div className="guide-search" data-tour="search-bar">

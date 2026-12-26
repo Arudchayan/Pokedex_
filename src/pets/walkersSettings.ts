@@ -2,7 +2,7 @@ import type { WalkersSettings } from './walkersTypes';
 
 export const WALKERS_STORAGE_KEY = 'pokedex_walkers_settings_v1';
 const MAX_WALKERS = 24;
-const MAX_CHOSEN_SPECIES = 100;
+export const MAX_CHOSEN_SPECIES = 100;
 const ALLOWED_ASSET_HOSTS = new Set(['raw.githubusercontent.com']);
 
 export const DEFAULT_WALKERS_SETTINGS: WalkersSettings = {
@@ -55,7 +55,7 @@ function sanitizeChosenSpecies(value: unknown): string[] {
   const sanitized = value
     .filter((entry): entry is string => typeof entry === 'string')
     .map((entry) => entry.trim().toLowerCase())
-    .filter((entry) => /^[a-z0-9-]{1,32}$/.test(entry));
+    .filter((entry) => /^[a-z0-9_-]{1,32}$/.test(entry));
 
   return Array.from(new Set(sanitized)).slice(0, MAX_CHOSEN_SPECIES);
 }
