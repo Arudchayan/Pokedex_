@@ -1,0 +1,87 @@
+.directory-menu,
+.directory-scroll {
+  padding: 10px 12px;
+  scroll-padding-block: 12px;
+  scrollbar-color: var(--guide-line) transparent;
+  scrollbar-width: thin;
+}
+.directory-menu {
+  width: 286px;
+  box-shadow: 0 12px 38px #11282028;
+}
+.directory-drawer {
+  background: var(--guide-panel);
+  color: var(--guide-ink);
+  border-right: 1px solid var(--guide-line);
+}
+.directory-drawer > div:first-child {
+  color: var(--guide-accent);
+  font-family: var(--guide-display);
+  padding-block: 10px;
+}
+.directory-drawer button[aria-label='Close menu'] {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--guide-ink);
+}
+.directory-scroll {
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
+}
+.directory-group + .directory-group {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--guide-line);
+}
+.directory-title {
+  margin: 3px 10px;
+  font: 700 12px/1.6 var(--guide-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--guide-accent);
+}
+.directory-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  text-align: start;
+  gap: 12px;
+  padding: 8px 10px;
+  min-height: 40px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--guide-ink);
+  border-radius: 8px;
+}
+.directory-item > svg {
+  color: var(--guide-muted);
+  flex-shrink: 0;
+}
+.directory-item[aria-pressed='true'],
+.directory-menu .directory-item:is(:hover, :focus-visible),
+.directory-scroll .directory-item:is(:hover, :focus-visible) {
+  background: var(--guide-active);
+  color: var(--guide-accent);
+}
+.directory-scroll .directory-item {
+  min-height: 44px;
+}
+@media (pointer: fine) {
+  .directory-menu .directory-item {
+    min-height: 36px;
+    padding-block: 6px;
+  }
+}
+.directory-drawer button:focus-visible,
+.directory-scroll .directory-item:focus-visible {
+  outline: 2px solid var(--guide-accent);
+  outline-offset: 2px;
+}
+.directory-scroll[data-cyberpunk='true'] {
+  --guide-ink: #e3fafa;
+  --guide-accent: #86eff1;
+  --guide-muted: #bad4de;
+  --guide-active: #183245;
+  --guide-line: #34515b;
+}
