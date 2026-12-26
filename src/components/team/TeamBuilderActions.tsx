@@ -83,17 +83,17 @@ export default function TeamBuilderActions(props: TeamBuilderActionsProps) {
           onClick={props.onShowSavedTeams}
         >
           <Icon name="save" />
-          Save
+          Save or load
         </button>
         <button
           type="button"
-          title="Undo"
-          aria-label="Undo last action"
-          disabled={!props.canUndo}
-          onClick={props.onUndo}
+          title="Fill empty slots from the filtered Pokémon"
+          aria-label="Random team members for empty slots"
+          disabled={!props.hasFilteredPokemon}
+          onClick={props.onRandomize}
         >
-          <Icon name="undo" />
-          Undo
+          <Icon name="shuffle" />
+          Random
         </button>
         <button
           type="button"
@@ -108,13 +108,13 @@ export default function TeamBuilderActions(props: TeamBuilderActionsProps) {
       <div role="group" aria-label="Edit team">
         <button
           type="button"
-          title="Randomize Team"
-          aria-label="Random team members for empty slots"
-          disabled={!props.hasFilteredPokemon}
-          onClick={props.onRandomize}
+          title="Undo"
+          aria-label="Undo last action"
+          disabled={!props.canUndo}
+          onClick={props.onUndo}
         >
-          <Icon name="shuffle" />
-          Random
+          <Icon name="undo" />
+          Undo
         </button>
         <button
           type="button"
@@ -137,45 +137,48 @@ export default function TeamBuilderActions(props: TeamBuilderActionsProps) {
           Clear
         </button>
       </div>
-      <div role="group" aria-label="Team tools">
-        <button
-          type="button"
-          title="Toggle Analytics"
-          aria-label="Team analysis"
-          aria-pressed={props.showAnalytics}
-          onClick={props.onShowAnalytics}
-        >
-          <Icon name="chart" />
-          Analysis
-        </button>
-        <button
-          type="button"
-          title="Trainer Card"
-          aria-label="Show trainer card"
-          onClick={props.onShowTrainerCard}
-        >
-          <Icon name="card" />
-          Card
-        </button>
-        <button
-          type="button"
-          title="Copy to Clipboard"
-          aria-label="Copy team to clipboard"
-          onClick={() => copy(false)}
-        >
-          <Icon name="copy" />
-          Copy
-        </button>
-        <button
-          type="button"
-          title="Share Link"
-          aria-label="Share team link"
-          onClick={() => copy(true)}
-        >
-          <Icon name="link" />
-          Link
-        </button>
-      </div>
+      <details key={props.team.length ? 'roster' : 'empty'} open={props.team.length > 0}>
+        <summary>Team tools</summary>
+        <div role="group" aria-label="Team tools">
+          <button
+            type="button"
+            title="Toggle Analytics"
+            aria-label="Team analysis"
+            aria-pressed={props.showAnalytics}
+            onClick={props.onShowAnalytics}
+          >
+            <Icon name="chart" />
+            Analysis
+          </button>
+          <button
+            type="button"
+            title="Trainer Card"
+            aria-label="Show trainer card"
+            onClick={props.onShowTrainerCard}
+          >
+            <Icon name="card" />
+            Card
+          </button>
+          <button
+            type="button"
+            title="Copy to Clipboard"
+            aria-label="Copy team to clipboard"
+            onClick={() => copy(false)}
+          >
+            <Icon name="copy" />
+            Copy
+          </button>
+          <button
+            type="button"
+            title="Share Link"
+            aria-label="Share team link"
+            onClick={() => copy(true)}
+          >
+            <Icon name="link" />
+            Link
+          </button>
+        </div>
+      </details>
       <p role="status">{message}</p>
     </div>
   );

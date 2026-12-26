@@ -7,6 +7,7 @@ import TeamBuilderActions from './TeamBuilderActions';
 import TeamPokemonPicker from './TeamPokemonPicker';
 import Loader from '../shared/Loader';
 import { useTeamAnalytics } from '../../hooks/useTeamAnalytics';
+import { TYPE_RELATIONS } from '../../constants';
 import { playUISound } from '../../services/soundService';
 import { validatePokemonListItem } from '../../services/pokeapiService';
 import { MAX_INPUT_LENGTH } from '../../utils/securityUtils';
@@ -63,6 +64,32 @@ interface TeamBuilderProps {
 }
 
 const TeamCoveragePanel = React.lazy(() => import('./TeamCoveragePanel'));
+
+function lineupNote(team: TeamMember[], weaknesses: Record<string, number>, full: boolean) {
+  if (!team.length || team.some((member) => member.detailsUnavailable || !member.types.length))
+    return null;
+
+  // Check the combined defensive types, including immunities. Abilities and
+  // held items can change the outcome, so keep the advice explicitly type-only.
+  const [threat] = Object.entries(weaknesses).sort(([, a], [, b]) => b - a);
+  if (!threat || (team.length > 1 && threat[1] < 2)) return 'No shared weaknesses by type.';
+  const [type, count] = threat;
+  const attack = type[0].toUpperCase() + type.slice(1);
+  const damageTo = ({ types }: TeamMember) =>
+    types.reduce((damage, t) => damage * (TYPE_RELATIONS[type][t] ?? 1), 1);
+  const defender = team.find((member) => damageTo(member) < 1);
+  if (team.length === 1)
+    return full ? `Weak to ${attack} by type.` : `Try a partner that resists ${attack} attacks.`;
+  const warning = `${count} weak to ${attack} by type.`;
+  if (defender)
+    return (
+      <>
+        {warning} <strong>{defender.name}</strong>{' '}
+        {damageTo(defender) === 0 ? 'is immune' : 'resists it'}.
+      </>
+    );
+  return `${warning} ${full ? 'No teammate resists it.' : 'Look for a partner that resists it.'}`;
+}
 
 const TeamBuilder: React.FC<TeamBuilderProps> = ({
   team,
@@ -214,7 +241,7 @@ const TeamBuilder: React.FC<TeamBuilderProps> = ({
       onDragOver={handleDragOver}
       onDrop={handleDrop}
     >
-      <header className="flex items-center justify-between gap-2">
+      <header>
         <h2>{isCyberpunk ? 'Party' : 'Team builder'}</h2>
         <span aria-live="polite">
           <strong>
@@ -222,26 +249,24 @@ const TeamBuilder: React.FC<TeamBuilderProps> = ({
           </strong>{' '}
           {isTeamFull ? 'full' : 'slots'}
         </span>
+        <div className="lineup-track" aria-hidden="true">
+          {Array.from({ length: teamCapacity }, (_, i) => (
+            <i key={i} data-filled={i < team.length} />
+          ))}
+        </div>
       </header>
-      {team.length === 0 && <p className="sr-only">Your team is empty</p>}
+      {team.length === 0 && (
+        <p className="team-instructions">
+          <span className="sr-only">Your team is empty</span> Pick a slot or choose{' '}
+          <strong>+ Team</strong> on a Pokémon.
+        </p>
+      )}
+      {team.length > 0 && !unavailableCount && (
+        <p className="team-note">{lineupNote(team, teamWeaknesses, isTeamFull)}</p>
+      )}
       {isTeamFull && (
         <p className="text-xs mt-1">Team is full. Remove a teammate to add another.</p>
       )}
-      <TeamBuilderActions
-        team={team}
-        onShowExport={() => setShowExport(true)}
-        onShowSavedTeams={() => setShowSavedTeams(true)}
-        onShowTrainerCard={() => setShowTrainerCard(true)}
-        onShowAnalytics={() => setShowAnalytics(!showAnalytics)}
-        showAnalytics={showAnalytics}
-        canUndo={canUndo}
-        canRedo={canRedo}
-        onUndo={undo}
-        onRedo={redo}
-        onClear={onClear}
-        onRandomize={onRandomize}
-        hasFilteredPokemon={hasFilteredPokemon}
-      />
       {unavailableCount > 0 && (
         <p
           data-testid="team-details-unavailable"
@@ -291,7 +316,7 @@ const TeamBuilder: React.FC<TeamBuilderProps> = ({
         )}
       </Suspense>
 
-      <div className="space-y-2">
+      <div className="team-lineup space-y-2">
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
           <SortableContext items={team.map((p) => p.id)} strategy={verticalListSortingStrategy}>
             {team.map((member, index) => (
@@ -309,7 +334,7 @@ const TeamBuilder: React.FC<TeamBuilderProps> = ({
         </DndContext>
 
         {slots.length > 0 && (
-          <div className="grid grid-cols-2 gap-2">
+          <div className="lineup-places">
             {slots.map((_, index) => {
               const slotNumber = team.length + index + 1;
               const openSlotPicker = (trigger: HTMLElement) => {
@@ -335,11 +360,12 @@ const TeamBuilder: React.FC<TeamBuilderProps> = ({
                     viewBox="0 0 24 24"
                     stroke="currentColor"
                   >
+                    <circle cx="12" cy="12" r="10" strokeWidth="1.4" />
                     <path
                       strokeLinecap="round"
                       strokeLinejoin="round"
                       strokeWidth={2}
-                      d="M12 4v16m8-8H4"
+                      d="M12 8v8m4-4H8"
                     />
                   </svg>
                   <span>Slot {slotNumber}</span>
@@ -348,13 +374,28 @@ const TeamBuilder: React.FC<TeamBuilderProps> = ({
             })}
           </div>
         )}
-
-        <Suspense fallback={null}>
-          {showAnalytics && analyzableTeam.length > 0 && (
-            <TeamCoveragePanel team={analyzableTeam} theme={theme} />
-          )}
-        </Suspense>
       </div>
+
+      <TeamBuilderActions
+        team={team}
+        onShowExport={() => setShowExport(true)}
+        onShowSavedTeams={() => setShowSavedTeams(true)}
+        onShowTrainerCard={() => setShowTrainerCard(true)}
+        onShowAnalytics={() => setShowAnalytics(!showAnalytics)}
+        showAnalytics={showAnalytics}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        onUndo={undo}
+        onRedo={redo}
+        onClear={onClear}
+        onRandomize={onRandomize}
+        hasFilteredPokemon={hasFilteredPokemon && !isTeamFull}
+      />
+      <Suspense fallback={null}>
+        {showAnalytics && analyzableTeam.length > 0 && (
+          <TeamCoveragePanel team={analyzableTeam} theme={theme} />
+        )}
+      </Suspense>
 
       {team.length > 0 && (
         <div className="team-analysis space-y-3">
@@ -492,7 +533,6 @@ const TeamBuilder: React.FC<TeamBuilderProps> = ({
                       <div className="flex flex-wrap gap-1.5">
                         {(Object.entries(teamWeaknesses) as Array<[string, number]>)
                           .sort(([, a], [, b]) => b - a)
-                          .slice(0, 5)
                           .map(([type, _count]) => (
                             <TypeBadge key={type} type={type} />
                           ))}
@@ -512,7 +552,6 @@ const TeamBuilder: React.FC<TeamBuilderProps> = ({
                       <div className="flex flex-wrap gap-1.5">
                         {(Object.entries(teamResistances) as Array<[string, number]>)
                           .sort(([, a], [, b]) => b - a)
-                          .slice(0, 5)
                           .map(([type, _count]) => (
                             <TypeBadge key={type} type={type} />
                           ))}
