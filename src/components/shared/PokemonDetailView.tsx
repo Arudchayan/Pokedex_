@@ -63,6 +63,19 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const focusedNavButton = useRef<HTMLButtonElement | null>(null);
+  React.useLayoutEffect(() => {
+    // Some browsers blur a newly disabled button before the layout effect runs.
+    const button = focusedNavButton.current;
+    if (
+      button?.disabled &&
+      (document.activeElement === button || document.activeElement === document.body)
+    ) {
+      button.parentElement
+        ?.querySelector<HTMLButtonElement>('button:enabled')
+        ?.focus({ preventScroll: true });
+    }
+  }, [onNext, onPrevious]);
   React.useLayoutEffect(() => {
     if (panelRef.current) panelRef.current.scrollTop = 0;
   }, [pokemonId]);
@@ -333,7 +346,18 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="dex-nav" role="group" aria-label={navigationLabel}>
+        <div
+          className="dex-nav"
+          role="group"
+          aria-label={navigationLabel}
+          onFocus={(event) => {
+            if (event.target instanceof HTMLButtonElement) focusedNavButton.current = event.target;
+          }}
+          onBlur={(event) => {
+            if (!(event.target instanceof HTMLButtonElement && event.target.disabled))
+              focusedNavButton.current = null;
+          }}
+        >
           <button onClick={onPrevious} disabled={!onPrevious} aria-label="Previous Pokemon">
             <svg
               xmlns="http://www.w3.org/2000/svg"
