@@ -1,6 +1,42 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page, type Response } from '@playwright/test';
 
 test.use({ reducedMotion: 'no-preference', serviceWorkers: 'block' });
+
+// Inspect the response Chromium already downloaded. A still GIF also passes img.decode().
+async function checkAnimation(page: Page, response: Response) {
+  const frames = await page.evaluate(
+    async (encoded) => {
+      const data = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
+      const decoder = new ImageDecoder({ type: 'image/gif', data });
+      try {
+        await decoder.tracks.ready;
+        const count = decoder.tracks.selectedTrack?.frameCount ?? 0;
+        let first: Uint8ClampedArray | undefined;
+        for (let frameIndex = 0; frameIndex < count; frameIndex++) {
+          const { image } = await decoder.decode({ frameIndex });
+          try {
+            const canvas = new OffscreenCanvas(image.displayWidth, image.displayHeight);
+            const context = canvas.getContext('2d')!;
+            context.drawImage(image, 0, 0);
+            const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+            if (!first) first = pixels;
+            else if (pixels.some((value, i) => value !== first![i]))
+              return { count, changed: true };
+          } finally {
+            image.close();
+          }
+        }
+        return { count, changed: false };
+      } finally {
+        decoder.close();
+      }
+    },
+    (await response.body()).toString('base64')
+  );
+  expect(frames.count, response.url()).toBeGreaterThan(1);
+  expect(frames.changed, response.url()).toBe(true);
+  return frames.count;
+}
 
 for (const [width, height, visible] of [
   [1440, 900, 8],
@@ -23,6 +59,11 @@ for (const [width, height, visible] of [
     session.on('Network.loadingFinished', ({ requestId, encodedDataLength }) => {
       const request = requests.get(requestId);
       if (request) request.bytes = encodedDataLength;
+    });
+    const sprites = new Map<string, Response>();
+    page.on('response', (response) => {
+      if (/\/showdown\/(shiny\/)?1\.gif$/.test(response.url()))
+        sprites.set(response.url(), response);
     });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.guide-total')).toContainText('1,025');
@@ -73,13 +114,19 @@ for (const [width, height, visible] of [
     expect(sample.thumbnails).toBeLessThanOrEqual((width === 1440 ? 256 : 128) * 1024);
     expect(sample.gifs).toBeGreaterThan(0);
     expect(sample.gifs).toBeLessThanOrEqual((width === 1440 ? 512 : 256) * 1024);
+    const tile = page.locator('[data-poke-id="1"] .dex-art img');
+    const regularUrl = (await tile.getAttribute('src'))!;
+    const regularFrames = await checkAnimation(page, sprites.get(regularUrl)!);
     await page.locator('[data-poke-id="1"] [data-entry-details]').press('Enter');
     const hero = page.locator('.species-plate img');
     await expect(hero).toHaveAttribute('src', /showdown\/1\.gif$/);
+    await expect(hero).toHaveAttribute('src', regularUrl);
     await hero.evaluate((img: HTMLImageElement) => img.decode());
     await page.getByRole('dialog').getByLabel('Toggle shiny').click();
     await expect(hero).toHaveAttribute('src', /showdown\/shiny\/1\.gif$/);
     await hero.evaluate((img: HTMLImageElement) => img.decode());
+    const shinyFrames = await checkAnimation(page, sprites.get((await hero.getAttribute('src'))!)!);
+    console.log(JSON.stringify({ width, regularFrames, shinyFrames }));
     await testInfo.attach('Animated profile', {
       body: await page.screenshot(),
       contentType: 'image/png',

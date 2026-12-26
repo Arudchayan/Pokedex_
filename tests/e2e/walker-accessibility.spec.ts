@@ -1,5 +1,29 @@
 import axe from 'axe-core';
-import { expect, test, type Page } from './fixtures';
+import { expect, test, type Locator, type Page } from './fixtures';
+
+async function checkTarget(control: Locator, rule: string) {
+  await expect(control).toBeInViewport();
+  const result = await control.evaluate(async (button, rule) => {
+    const scanner = (window as Window & { axe: typeof axe }).axe;
+    const { passes, incomplete, violations } = await scanner.run(button, { runOnly: [rule] });
+    return {
+      passed: passes.flatMap((pass) => pass.nodes.map((node) => node.target)),
+      incomplete: incomplete.map((check) => check.id),
+      violations: violations.map((check) => check.id),
+    };
+  }, rule);
+  await test
+    .info()
+    .attach(
+      `${(await control.innerText()) || (await control.getAttribute('aria-label'))}: ${rule}`,
+      {
+        contentType: 'application/json',
+        body: JSON.stringify(result),
+      }
+    );
+  expect(result.violations).toEqual([]);
+  expect(result.passed.length).toBeGreaterThan(0);
+}
 
 async function checkControls(page: Page, selector: string) {
   const result = await page.evaluate(async (target) => {
@@ -43,5 +67,7 @@ for (const theme of ['dark', 'light']) {
     expect(await checkControls(page, '[role=dialog]')).toEqual(
       expect.arrayContaining(['color-contrast', 'target-size'])
     );
+    await checkTarget(dialog.getByRole('button', { name: 'Save', exact: true }), 'color-contrast');
+    await checkTarget(dialog.getByRole('button', { name: 'Clear input' }), 'target-size');
   });
 }
