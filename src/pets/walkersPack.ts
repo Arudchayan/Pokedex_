@@ -14,7 +14,8 @@ export const VSCODE_POKEMON_INDEX = (vscodePokemonIndex as WalkersPackIndexEntry
 export function listAvailableSpecies(): string[] {
   const set = new Set<string>();
   for (const e of VSCODE_POKEMON_INDEX) {
-    set.add(e.species);
+    // Match saved roster keys. Resolve the original folder case (porygonZ) for URLs.
+    set.add(e.species.toLowerCase());
   }
   return [...set].sort((a, b) => a.localeCompare(b));
 }

@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resolveEntryForSpecies, spriteUrlFor } from './walkersPack';
+import {
+  listAvailableSpecies,
+  resolveEntryForSpecies,
+  spriteUrlFor,
+  VSCODE_POKEMON_INDEX,
+} from './walkersPack';
 import {
   DEFAULT_WALKERS_SETTINGS,
+  MAX_CHOSEN_SPECIES,
   loadWalkersSettings,
   saveWalkersSettings,
 } from './walkersSettings';
@@ -84,11 +90,42 @@ describe('walkersSettings', () => {
     expect(settings.count).toBe(24);
   });
 
+  it('round-trips every picker option and retains the case of its asset folder', () => {
+    const options = listAvailableSpecies();
+    expect(MAX_CHOSEN_SPECIES).toBe(100);
+    expect(options).toHaveLength(VSCODE_POKEMON_INDEX.length);
+    for (let start = 0; start < options.length; start += MAX_CHOSEN_SPECIES) {
+      const chosenSpecies = options.slice(start, start + MAX_CHOSEN_SPECIES);
+      expect(saveWalkersSettings({ ...DEFAULT_WALKERS_SETTINGS, chosenSpecies })).toBe(true);
+      const saved = loadWalkersSettings().chosenSpecies;
+      expect(saved).toEqual(chosenSpecies);
+      for (const name of saved) {
+        const entry = resolveEntryForSpecies(name)!;
+        expect(entry.species.toLowerCase()).toBe(name);
+        expect(spriteUrlFor(DEFAULT_WALKERS_SETTINGS.assetBaseUrl, entry, 'walk')).toContain(
+          `/${entry.species}/default_walk_8fps.gif`
+        );
+      }
+    }
+    expect(resolveEntryForSpecies('porygonz')?.species).toBe('porygonZ');
+    saveWalkersSettings({ ...DEFAULT_WALKERS_SETTINGS, chosenSpecies: options });
+    expect(loadWalkersSettings().chosenSpecies).toEqual(options.slice(0, 100));
+  });
+
   it('sanitizes chosen species values', () => {
     localStorage.setItem(
       'pokedex_walkers_settings_v1',
       JSON.stringify({
-        chosenSpecies: ['pikachu', 'Pikachu', '  eevee ', 'x<script>', 'mr mime'],
+        chosenSpecies: [
+          'pikachu',
+          'Pikachu',
+          '  eevee ',
+          'x<script>',
+          'mr mime',
+          '../gen1',
+          'a/b',
+          'a_b?x',
+        ],
       })
     );
 
