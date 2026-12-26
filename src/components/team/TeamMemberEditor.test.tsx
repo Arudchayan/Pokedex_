@@ -7,7 +7,7 @@ import { usePokemonStore } from '../../store/usePokemonStore';
 import { TeamMember } from '../../types';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import userEvent from '@testing-library/user-event';
-import * as detailsQuery from '../../services/pokemonDetailsQuery';
+import * as pokeapi from '../../services/pokeapiService';
 
 describe('TeamMemberEditor', () => {
   const mockMember: TeamMember = {
@@ -113,7 +113,7 @@ describe('TeamMemberEditor', () => {
   }));
 
   it('pairs light and dark error text with contrasting backgrounds and a readable exit', async () => {
-    const details = vi.spyOn(detailsQuery, 'fetchPokemonDetailsQuery').mockResolvedValue(null);
+    const details = vi.spyOn(pokeapi, 'fetchPokemonDetails').mockResolvedValue(null);
     const close = vi.fn();
     try {
       renderWithProvider(

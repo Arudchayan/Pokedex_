@@ -1,11 +1,14 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { TeamMember, PokemonDetails, Item } from '../../types';
-import { fetchAllItems } from '../../services/pokeapiService';
-import { fetchPokemonDetailsQuery } from '../../services/pokemonDetailsQuery';
-import { fetchPokemonMovesQuery } from '../../services/pokemonMovesQuery';
+import { fetchAllItems, fetchPokemonDetails } from '../../services/pokeapiService';
+import {
+  pokemonDetailsQueryKey,
+  POKEMON_DETAILS_STALE_TIME,
+} from '../../services/pokemonDetailsQuery';
+import { pokemonMovesQueryOptions } from '../../services/pokemonMovesQuery';
 import { NATURES, STAT_COLORS } from '../../constants';
 import { calculateStat } from '../../utils/damageFormula';
 import { abilityLabel, matchAbility } from '../../utils/teamAbility';
@@ -72,11 +75,27 @@ const TeamMemberEditor: React.FC<TeamMemberEditorProps> = (props) => {
 };
 
 const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, theme }) => {
-  const queryClient = useQueryClient();
+  const profile = useQuery({
+    queryKey: pokemonDetailsQueryKey(member.id),
+    queryFn: () => fetchPokemonDetails(member.id),
+    staleTime: POKEMON_DETAILS_STALE_TIME,
+  });
+  const pokemonData = profile.data;
+  const variety = member.formId
+    ? pokemonData?.forms.find((form) => form.id === member.formId && form.name === member.name)
+    : pokemonData;
+  const learnsetQuery = useQuery({
+    ...pokemonMovesQueryOptions(variety?.id ?? member.id),
+    enabled: !!variety,
+  });
+  const movesData = learnsetQuery.data;
+  const itemQuery = useQuery({
+    queryKey: ['teamEditorItems'],
+    queryFn: fetchAllItems,
+    staleTime: (query) => (query.state.data?.length ? POKEMON_DETAILS_STALE_TIME : 0),
+  });
+  const items = itemQuery.data;
   const [details, setDetails] = useState<PokemonDetails | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [items, setItems] = useState<Item[]>([]);
   const [activeTab, setActiveTab] = useState<'main' | 'stats'>('main');
 
   // Form State
@@ -125,77 +144,37 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
   });
 
   useEffect(() => {
-    let isMounted = true;
-    const loadData = async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const [pokemonData, itemsData] = await Promise.all([
-          fetchPokemonDetailsQuery(queryClient, member.id),
-          fetchAllItems(),
-        ]);
+    // Seed this member's draft once. Reconnects may refresh either query.
+    if (details || !pokemonData || !variety || !movesData) return;
+    setDetails({ ...pokemonData, ...variety, moves: movesData });
 
-        if (!isMounted) return;
+    // Initialize state from existing member data or defaults
+    if (member.selectedMoves) {
+      const newMoves: (string | null)[] = member.selectedMoves.filter(Boolean);
+      while (newMoves.length < 4) newMoves.push(null);
+      setMoves(newMoves);
+    }
+    if (member.selectedAbility) setAbility(member.selectedAbility);
+    else if (variety.abilities.length > 0) setAbility(variety.abilities[0].name);
 
-        if (!pokemonData) {
-          setError('Failed to load Pokemon details.');
-          setLoading(false);
-          return;
-        }
+    if (member.selectedNature) setNature(member.selectedNature);
+    if (member.selectedItem) {
+      setItem(member.selectedItem);
+      setItemSearch(member.selectedItem);
+    }
 
-        const variety = member.formId
-          ? pokemonData.forms.find((form) => form.id === member.formId && form.name === member.name)
-          : pokemonData;
-        if (!variety) {
-          setError('This form is unavailable. Reload Pokémon data before editing.');
-          return;
-        }
-        const movesData = await fetchPokemonMovesQuery(queryClient, variety.id);
-        if (!isMounted) return;
+    // Initialize Shiny State
+    if (member.isShiny !== undefined) {
+      setIsShiny(member.isShiny);
+    } else {
+      // Fallback detection for legacy data
+      setIsShiny(member.imageUrl === member.shinyImageUrl);
+    }
 
-        setDetails({ ...pokemonData, ...variety, moves: movesData });
-        setItems(itemsData || []);
-
-        // Initialize state from existing member data or defaults
-        if (member.selectedMoves) {
-          const newMoves: (string | null)[] = member.selectedMoves.filter(Boolean);
-          while (newMoves.length < 4) newMoves.push(null);
-          setMoves(newMoves);
-        }
-        if (member.selectedAbility) setAbility(member.selectedAbility);
-        else if (variety.abilities.length > 0) setAbility(variety.abilities[0].name);
-
-        if (member.selectedNature) setNature(member.selectedNature);
-        if (member.selectedItem) {
-          setItem(member.selectedItem);
-          setItemSearch(member.selectedItem);
-        }
-
-        // Initialize Shiny State
-        if (member.isShiny !== undefined) {
-          setIsShiny(member.isShiny);
-        } else {
-          // Fallback detection for legacy data
-          setIsShiny(member.imageUrl === member.shinyImageUrl);
-        }
-
-        // Initialize Stats
-        if (member.evs) setEvs((prev) => ({ ...prev, ...member.evs }));
-        if (member.ivs) setIvs((prev) => ({ ...prev, ...member.ivs }));
-      } catch (e) {
-        if (isMounted) {
-          console.error('Failed to load editor data', e);
-          setError('Failed to load data.');
-        }
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    };
-    loadData();
-    return () => {
-      isMounted = false;
-    };
-  }, [member, queryClient]);
+    // Initialize Stats
+    if (member.evs) setEvs((prev) => ({ ...prev, ...member.evs }));
+    if (member.ivs) setIvs((prev) => ({ ...prev, ...member.ivs }));
+  }, [details, member, pokemonData, variety, movesData]);
 
   const handleSave = () => {
     if (saveBlocked) return;
@@ -296,6 +275,7 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
   };
 
   const filteredItems = useMemo(() => {
+    if (!items) return [];
     if (!itemSearch) return items.slice(0, 10);
     const searchLower = itemSearch.toLowerCase();
     return items
@@ -344,24 +324,38 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
 
   const totalEVs = (Object.values(evs) as number[]).reduce((a, b) => a + b, 0);
 
-  if (loading) {
-    return <Loader message="Loading Editor..." />;
-  }
-
-  if (error) {
+  if (!details) {
+    const paused = !pokemonData
+      ? profile.isPaused
+      : !!variety && !movesData && learnsetQuery.isPaused;
+    const error =
+      !pokemonData && (profile.isError || pokemonData === null)
+        ? 'Failed to load Pokemon details.'
+        : pokemonData && !variety
+          ? 'This form is unavailable. Reload Pokémon data before editing.'
+          : !movesData && learnsetQuery.isError && variety
+            ? 'Failed to load moves.'
+            : null;
     return (
-      <div className="bg-white dark:bg-slate-900 p-6 rounded-xl text-center">
-        <p role="alert" className="text-red-700 dark:text-red-300 font-bold mb-4">
-          {error}
-        </p>
+      <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white p-6 rounded-xl text-center">
+        {paused ? (
+          <p role="status" className="mb-4">
+            You’re offline. {pokemonData ? 'Moves' : 'Pokémon details'} will load when you
+            reconnect.
+          </p>
+        ) : error ? (
+          <p role="alert" className="text-red-700 dark:text-red-300 font-bold mb-4">
+            {error}
+          </p>
+        ) : (
+          <Loader message="Loading Editor..." />
+        )}
         <button onClick={onClose} className="px-4 py-2 bg-slate-200 text-slate-900 rounded-lg">
           Close
         </button>
       </div>
     );
   }
-
-  if (!details) return null;
 
   return (
     <div
@@ -510,6 +504,9 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
                 >
                   Held Item
                 </label>
+                {itemQuery.isPaused && !itemQuery.data && (
+                  <p role="status">You’re offline. Item search will resume when you reconnect.</p>
+                )}
                 <input
                   id={`${formId}-item`}
                   role="combobox"

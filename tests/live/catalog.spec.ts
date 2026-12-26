@@ -135,6 +135,17 @@ test('a cold offline launch retains the catalog and refreshes on reconnect', asy
   await expect(cards.first()).toHaveAccessibleName(/pikachu/i);
   await expect(team).toContainText(/pikachu/i);
 
+  await cards.first().click();
+  const profile = page.getByRole('dialog');
+  await expect(profile.getByRole('status')).toContainText(/offline.*details.*reconnect/i);
+  await profile.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(profile).not.toBeVisible();
+  await team.getByRole('button', { name: /edit pikachu/i }).click();
+  const editor = page.getByRole('dialog', { name: /edit pikachu/i });
+  await expect(editor.getByRole('status')).toContainText(/offline.*reconnect/i);
+  await expect(editor.getByRole('button', { name: 'Close' })).toBeVisible();
+  await expect(editor.getByRole('button', { name: 'Save Changes' })).toHaveCount(0);
+
   const refresh = page.waitForResponse(
     (response) => response.ok() && !!response.request().postData()?.includes('fetchAllPokemon'),
     { timeout: 30_000 }
@@ -143,6 +154,9 @@ test('a cold offline launch retains the catalog and refreshes on reconnect', asy
   const payload = await (await refresh).json();
   expect(payload.errors).toBeUndefined();
   expect(payload.data.pokemon).toHaveLength(entries);
+  await expect(editor.getByRole('button', { name: 'Save Changes' })).toBeEnabled();
+  await editor.getByRole('button', { name: 'Cancel' }).click();
+  await expect(editor).not.toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await cards.first().click();
   const detail = page.getByRole('dialog');

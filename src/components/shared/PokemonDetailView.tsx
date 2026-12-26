@@ -92,6 +92,7 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
   const {
     data: pokemon,
     isLoading: loading,
+    isPaused: detailsPaused,
     error: queryError,
   } = useQuery({
     queryKey: pokemonDetailsQueryKey(pokemonId),
@@ -101,7 +102,8 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
 
   const movesPokemonId = selectedForm?.id ?? pokemonId;
   const {
-    data: moves = [],
+    data: moves,
+    isPaused: movesPaused,
     isLoading: movesLoading,
     isFetching: movesFetching,
   } = useQuery({
@@ -111,11 +113,13 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
     staleTime: POKEMON_MOVES_STALE_TIME,
   });
 
-  const error = queryError
-    ? 'Failed to fetch Pokemon details.'
-    : pokemon === null && !loading
-      ? 'Could not find details for this Pokemon.'
-      : null;
+  const waitingForDetails = detailsPaused && !pokemon;
+  const error =
+    queryError && !pokemon
+      ? 'Failed to fetch Pokemon details.'
+      : pokemon === null && !loading
+        ? 'Could not find details for this Pokemon.'
+        : null;
 
   // Capture / restore focus when the detail dialog mounts
   useEffect(() => {
@@ -417,12 +421,19 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
             </svg>
           </button>
         </div>
-        {!error && (loading || !pokemon || !selectedForm) && (
+        {waitingForDetails && (
+          <p role="status" className="flex justify-center items-center h-96 p-6 text-center">
+            You’re offline. Pokémon details will load when you reconnect.
+          </p>
+        )}
+        {!waitingForDetails && !error && (loading || !pokemon || !selectedForm) && (
           <div className="flex justify-center items-center h-96">
             <Loader size="h-16 w-16" />
           </div>
         )}
-        {error && <div className="flex justify-center items-center h-96 text-red-400">{error}</div>}
+        {!waitingForDetails && error && (
+          <div className="flex justify-center items-center h-96 text-red-400">{error}</div>
+        )}
 
         {pokemon && selectedForm && (
           <div className="species-profile">
@@ -571,7 +582,7 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
                     <GameMechanics pokemon={pokemon} />
                   </DetailSection>
 
-                  {moves.length > 0 && (
+                  {moves && moves.length > 0 && (
                     <MoveRecommender
                       moves={moves}
                       stats={selectedForm.stats}
@@ -583,9 +594,12 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
 
               <MovesSection
                 theme={theme}
-                moves={moves}
+                moves={moves ?? []}
                 isExpanded={isMovesExpanded}
-                isLoading={isMovesExpanded && (movesLoading || movesFetching) && moves.length === 0}
+                isPaused={movesPaused && moves === undefined}
+                isLoading={
+                  isMovesExpanded && (movesLoading || movesFetching) && moves === undefined
+                }
                 onToggle={() => setIsMovesExpanded((prev) => !prev)}
                 onOpenMoveDex={onOpenMoveDex}
               />
