@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https://raw.githubusercontent.com https://play.pokemonshowdown.com; font-src 'self' data: https://fonts.gstatic.com; media-src 'self' https://raw.githubusercontent.com; connect-src 'self' https://graphql.pokeapi.co https://raw.githubusercontent.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self';"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://raw.githubusercontent.com https://play.pokemonshowdown.com; font-src 'self' data:; media-src 'self' https://raw.githubusercontent.com; connect-src 'self' https://graphql.pokeapi.co https://raw.githubusercontent.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self';"
     />
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -13,11 +13,11 @@
     <link rel="canonical" href="https://pokedex.arudchayan.com/" />
 
     <!-- Primary Meta Tags -->
-    <title>Pokedex - Explore All Pokemon with Advanced Features</title>
-    <meta name="title" content="Pokedex - Explore All Pokemon with Advanced Features" />
+    <title>Pokédex · Pokémon Field Guide &amp; Team Builder</title>
+    <meta name="title" content="Pokédex · Pokémon Field Guide &amp; Team Builder" />
     <meta
       name="description"
-      content="The ultimate Pokemon encyclopedia with 3D card effects, type calculators, team builder, favorites, and more. Explore all 1000+ Pokemon with stunning visuals and real Pokemon cries!"
+      content="Search Pokémon by name, number, type or ability. Compare stats and evolutions, find encounters and plan your team across nine generations."
     />
     <meta
       name="keywords"
@@ -28,11 +28,11 @@
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://pokedex.arudchayan.com/" />
-    <meta property="og:site_name" content="Pokedex" />
-    <meta property="og:title" content="Pokedex - Explore All Pokemon with Advanced Features" />
+    <meta property="og:site_name" content="Pokédex" />
+    <meta property="og:title" content="Pokédex · Pokémon Field Guide &amp; Team Builder" />
     <meta
       property="og:description"
-      content="The ultimate Pokemon encyclopedia with 3D card effects, type calculators, team builder, and more!"
+      content="Look up Pokémon, compare stats and plan your team across nine generations."
     />
     <meta property="og:image" content="https://pokedex.arudchayan.com/og-image.png" />
     <meta property="og:image:width" content="1200" />
@@ -42,10 +42,10 @@
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:url" content="https://pokedex.arudchayan.com/" />
-    <meta name="twitter:title" content="Pokedex - Explore All Pokemon" />
+    <meta name="twitter:title" content="Pokédex · Pokémon Field Guide &amp; Team Builder" />
     <meta
       name="twitter:description"
-      content="The ultimate Pokemon encyclopedia with 3D card effects, type calculators, team builder, and more!"
+      content="Look up Pokémon, compare stats and plan your team across nine generations."
     />
     <meta name="twitter:image" content="https://pokedex.arudchayan.com/og-image.png" />
 
@@ -62,11 +62,12 @@
     <link rel="preconnect" href="https://raw.githubusercontent.com" />
     <link rel="dns-prefetch" href="https://graphql.pokeapi.co" />
     <link rel="dns-prefetch" href="https://raw.githubusercontent.com" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap"
-      rel="stylesheet"
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="/fonts/inter/files/inter-latin-wght-normal.woff2"
+      crossorigin
     />
   </head>
   <body>

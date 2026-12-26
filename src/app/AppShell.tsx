@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import AppHeader from '../components/layout/AppHeader';
-import AnnouncementBanner from '../components/layout/AnnouncementBanner';
 import KeyboardShortcuts from '../components/layout/KeyboardShortcuts';
 import ScrollToTop from '../components/layout/ScrollToTop';
 import CommandPalette from '../components/layout/CommandPalette';
@@ -110,9 +109,7 @@ export default function AppShell() {
 
   return (
     <div
-      className={`min-h-screen ${
-        theme === 'dark' ? 'bg-slate-950 text-white' : 'bg-slate-100 text-slate-900'
-      } ${isCyberpunk ? 'cyber-scanlines' : ''}`}
+      className={`guide-shell min-h-screen ${isCyberpunk ? 'cyber-scanlines' : ''}`}
       style={{ ['--chrome-bottom-offset' as string]: chromeBottomOffset }}
     >
       <a
@@ -127,7 +124,6 @@ export default function AppShell() {
       >
         Skip to content
       </a>
-      <AnnouncementBanner />
       <KeyboardShortcuts onRandom={handleRandomPokemon} />
 
       <AppHeader onRandomPokemon={handleRandomPokemon} />

@@ -110,19 +110,9 @@ describe('AppMain Accessibility', () => {
   it('renders results count with live region attributes', () => {
     render(<AppMain controller={mockController} />);
 
-    // Find the element containing "Showing" and the count
-    const statusText = screen.getByText((content, element) => {
-      return (
-        element?.tagName.toLowerCase() === 'p' &&
-        content.includes('Showing') &&
-        content.includes('Pokemon')
-      );
-    });
-
-    const statusContainer = statusText.closest('div');
+    const statusContainer = screen.getByText('Showing').closest('div');
     expect(statusContainer).toBeInTheDocument();
-
-    // These assertions are expected to fail before implementation
+    expect(statusContainer).toHaveTextContent('Showing 1 Pokémon');
     expect(statusContainer).toHaveAttribute('role', 'status');
     expect(statusContainer).toHaveAttribute('aria-live', 'polite');
     expect(statusContainer).toHaveAttribute('aria-atomic', 'true');

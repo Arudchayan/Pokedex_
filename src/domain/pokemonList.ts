@@ -13,13 +13,25 @@ export interface PokemonFilterOptions {
   minBST?: number;
 }
 
+// PokéAPI names are slugs. Let people type the printed name, a slug, or a
+// name without punctuation (e.g. Mr. Mime, Farfetch’d and Nidoran♀).
+const searchKey = (text: string) =>
+  text
+    .normalize('NFD')
+    .toLowerCase()
+    .replaceAll('♀', 'f')
+    .replaceAll('♂', 'm')
+    .replace(/[\p{M}\p{P}\s]/gu, '');
+
 export const applyFilters = (
   pokemonList: PokemonListItem[],
   options: PokemonFilterOptions
 ): PokemonListItem[] => {
-  const searchTerm = options.searchTerm.trim().toLowerCase();
+  const query = options.searchTerm.trim().toLowerCase();
+  const dexNumber = /^#?\d+$/.test(query) ? Number(query.replace(/^#/, '')) : null;
+  const searchTerm = searchKey(query);
   const flavorSearch = options.flavorTextSearch.trim().toLowerCase();
-  const abilitySearch = options.selectedAbility.trim().toLowerCase();
+  const abilitySearch = options.selectedAbility.trim().toLowerCase().replace(/\s+/g, '-');
   const generationRange =
     options.selectedGeneration !== 'all' ? GENERATIONS[options.selectedGeneration] : undefined;
 
@@ -32,7 +44,13 @@ export const applyFilters = (
   return pokemonList.filter((pokemon) => {
     // Optimization: Use pre-computed lowercase name if available
     const nameLower = pokemon.nameLower || pokemon.name.toLowerCase();
-    if (searchTerm && !nameLower.includes(searchTerm)) {
+    if (dexNumber !== null) {
+      if (pokemon.id !== dexNumber) return false;
+    } else if (
+      query &&
+      !nameLower.includes(query) &&
+      (!searchTerm || !searchKey(nameLower).includes(searchTerm))
+    ) {
       return false;
     }
 
@@ -136,6 +154,11 @@ export const applySort = (
             : (regionalDexMap[id] ?? Infinity);
         const aDex = getDex(a.id);
         const bDex = getDex(b.id);
+        // Species outside the regional index stay after numbered entries in
+        // either direction. Infinity - Infinity would otherwise produce NaN.
+        if (aDex === Infinity && bDex === Infinity) return a.id - b.id;
+        if (aDex === Infinity) return 1;
+        if (bDex === Infinity) return -1;
         comparison = aDex - bDex;
         break;
       }

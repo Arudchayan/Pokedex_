@@ -15,6 +15,7 @@ interface FilterControlsProps {
   onClearFilters?: () => void;
   className?: string;
   id?: string;
+  compact?: boolean;
 }
 
 type SectionId = 'generation' | 'types' | 'flavor' | 'advanced';
@@ -64,6 +65,7 @@ const FilterControls: React.FC<FilterControlsProps> = ({
   onClearFilters,
   className,
   id,
+  compact = false,
 }) => {
   const { minStats, selectedAbility, isMonoType, minBST, theme } = usePokemon();
   // Each mounted instance (desktop sidebar + mobile disclosure) needs its own
@@ -77,7 +79,7 @@ const FilterControls: React.FC<FilterControlsProps> = ({
   };
   const [expandedSections, setExpandedSections] = useState<Record<SectionId, boolean>>({
     generation: true,
-    types: true,
+    types: !compact,
     flavor: false,
     advanced: false,
   });
@@ -173,24 +175,26 @@ const FilterControls: React.FC<FilterControlsProps> = ({
   const hasActiveFilters = activeChips.length > 0;
   const allTypes = useMemo(() => Object.keys(TYPE_COLORS), []);
 
-  const containerClass =
-    className ??
-    `rounded-2xl border p-6 shadow-2xl backdrop-blur-lg ${
-      theme === 'dark'
-        ? 'border-white/10 bg-slate-950/80 shadow-black/40'
-        : 'border-slate-200 bg-white/80 shadow-slate-200/50'
-    }`;
+  const containerClass = className ?? `guide-filters ${compact ? 'guide-inline-filters' : ''}`;
 
   return (
     <section id={id ?? `${idPrefix}-panel`} className={containerClass} aria-label="Filters">
-      <header className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <header
+        className={
+          compact && !hasActiveFilters ? 'hidden' : 'flex items-center justify-between gap-2'
+        }
+      >
         <div>
-          <p
-            className={`text-xs font-semibold uppercase tracking-wide ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}
+          {!compact && (
+            <p
+              className={`text-xs font-semibold uppercase tracking-wide ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}
+            >
+              Refine
+            </p>
+          )}
+          <h2
+            className={`text-base font-bold ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}
           >
-            Refine
-          </p>
-          <h2 className={`text-xl font-bold ${theme === 'dark' ? 'text-white' : 'text-slate-800'}`}>
             Filters
           </h2>
         </div>
@@ -219,7 +223,7 @@ const FilterControls: React.FC<FilterControlsProps> = ({
         )}
       </header>
 
-      <div className="mb-4 flex flex-wrap gap-2">
+      <div className={hasActiveFilters ? 'guide-chips flex flex-wrap gap-2' : 'sr-only'}>
         {activeChips.length === 0 ? (
           <span
             className={`text-xs font-semibold uppercase tracking-wide ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}
@@ -230,7 +234,7 @@ const FilterControls: React.FC<FilterControlsProps> = ({
           activeChips.map((chip) => (
             <div
               key={`${chip.label}-${chip.value}`}
-              className={`inline-flex items-center gap-2 rounded-full border pl-3 pr-1 py-1 text-xs font-semibold animate-[chipIn_0.2s_ease-out] ${
+              className={`inline-flex max-w-full items-center gap-2 rounded-full border pl-3 pr-1 py-1 text-xs font-semibold ${
                 theme === 'dark'
                   ? 'border-white/10 bg-white/10 text-slate-100'
                   : 'border-slate-200 bg-slate-100 text-slate-700'
@@ -241,12 +245,12 @@ const FilterControls: React.FC<FilterControlsProps> = ({
               >
                 {chip.label}
               </span>
-              <span>{chip.value}</span>
+              <span className="truncate">{chip.value}</span>
               <button
                 type="button"
                 onClick={chip.onRemove}
                 title={`Remove ${chip.label} filter`}
-                className={`ml-1 rounded-full p-0.5 transition hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-primary-500`}
+                className="rounded-full p-1.5 transition hover:bg-white/20 focus:outline-none focus:ring-2 focus:ring-primary-500"
                 aria-label={`Remove ${chip.label} filter: ${chip.value}`}
               >
                 <svg
@@ -264,19 +268,19 @@ const FilterControls: React.FC<FilterControlsProps> = ({
         )}
       </div>
 
-      <div
-        className={`flex flex-col divide-y ${theme === 'dark' ? 'divide-white/10' : 'divide-slate-200'}`}
-      >
+      <div className="guide-facets">
         <article>
-          <SectionToggle
-            id={`${sectionIds.generation}-toggle`}
-            label="Generation"
-            isOpen={expandedSections.generation}
-            description={selectedGeneration === 'all' ? 'All' : selectedGeneration}
-            onToggle={() => toggleSection('generation')}
-            theme={theme}
-            controlsId={sectionIds.generation}
-          />
+          {!compact && (
+            <SectionToggle
+              id={`${sectionIds.generation}-toggle`}
+              label="Generation"
+              isOpen={expandedSections.generation}
+              description={selectedGeneration === 'all' ? 'All' : selectedGeneration}
+              onToggle={() => toggleSection('generation')}
+              theme={theme}
+              controlsId={sectionIds.generation}
+            />
+          )}
           {expandedSections.generation && (
             <div className="pb-4" id={sectionIds.generation}>
               <label htmlFor={`${idPrefix}-generation-select`} className="sr-only">
@@ -308,14 +312,20 @@ const FilterControls: React.FC<FilterControlsProps> = ({
             id={`${sectionIds.types}-toggle`}
             label="Types"
             isOpen={expandedSections.types}
-            description={selectedTypes.length > 0 ? `${selectedTypes.length} selected` : 'All'}
+            description={
+              selectedTypes.length > 0
+                ? `${selectedTypes.length} selected`
+                : compact
+                  ? undefined
+                  : 'All'
+            }
             onToggle={() => toggleSection('types')}
             theme={theme}
             controlsId={sectionIds.types}
           />
           {expandedSections.types && (
             <div className="pb-4" id={sectionIds.types}>
-              <div className="flex flex-wrap gap-2 mb-4">
+              <div className="guide-types">
                 {allTypes.map((type) => {
                   const isSelected = selectedTypes.includes(type);
                   const baseClass = TYPE_COLORS[type] || 'bg-slate-500 text-white';
@@ -348,7 +358,7 @@ const FilterControls: React.FC<FilterControlsProps> = ({
                   htmlFor={`${idPrefix}-mono-type-toggle`}
                   className={`text-sm ${theme === 'dark' ? 'text-slate-300' : 'text-slate-700'}`}
                 >
-                  Mono-type only (Single Type)
+                  Single type only
                 </label>
               </div>
             </div>
@@ -360,7 +370,7 @@ const FilterControls: React.FC<FilterControlsProps> = ({
             id={`${sectionIds.flavor}-toggle`}
             label="Flavor text"
             isOpen={expandedSections.flavor}
-            description={flavorTextSearch.trim().length > 0 ? 'Active' : 'Optional'}
+            description={flavorTextSearch.trim().length > 0 ? 'Active' : undefined}
             onToggle={() => toggleSection('flavor')}
             theme={theme}
             controlsId={sectionIds.flavor}
@@ -390,12 +400,12 @@ const FilterControls: React.FC<FilterControlsProps> = ({
         <article>
           <SectionToggle
             id={`${sectionIds.advanced}-toggle`}
-            label="Advanced (Stats & Abilities)"
+            label={compact ? 'Stats & abilities' : 'Advanced (Stats & Abilities)'}
             isOpen={expandedSections.advanced}
             description={
               Object.keys(minStats).length > 0 || selectedAbility || minBST > 0
                 ? 'Active'
-                : 'Optional'
+                : undefined
             }
             onToggle={() => toggleSection('advanced')}
             theme={theme}

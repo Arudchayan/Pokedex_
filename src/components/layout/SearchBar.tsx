@@ -33,9 +33,18 @@ const SearchBar: React.FC<SearchBarProps> = ({
         activeElement &&
         (activeElement.tagName === 'INPUT' ||
           activeElement.tagName === 'TEXTAREA' ||
+          activeElement.tagName === 'SELECT' ||
           activeElement.isContentEditable);
 
-      if (e.key === '/' && !isInputActive) {
+      if (
+        e.key === '/' &&
+        !isInputActive &&
+        !e.defaultPrevented &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !document.querySelector('[aria-modal="true"]:not([aria-hidden="true"])')
+      ) {
         e.preventDefault();
         inputRef.current?.focus();
       }
@@ -43,7 +52,7 @@ const SearchBar: React.FC<SearchBarProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [inputRef]);
 
   // Sync local state if prop changes externally (e.g. clear filters)
   useEffect(() => {
@@ -55,7 +64,7 @@ const SearchBar: React.FC<SearchBarProps> = ({
       if (localValue !== value) {
         onChange(localValue);
       }
-    }, 300); // 300ms debounce
+    }, 100);
 
     return () => {
       clearTimeout(handler);
@@ -105,7 +114,13 @@ const SearchBar: React.FC<SearchBarProps> = ({
         value={localValue}
         onChange={handleChange}
         maxLength={MAX_INPUT_LENGTH}
-        placeholder={isCyberpunk ? `${placeholder} [/]` : `${placeholder} (Press /)`}
+        placeholder={
+          id === 'main-search'
+            ? placeholder
+            : isCyberpunk
+              ? `${placeholder} [/]`
+              : `${placeholder} (Press /)`
+        }
         aria-label={placeholder}
         className={`block w-full rounded-md border py-2 pl-10 pr-10 transition focus:outline-none focus:ring-2 ${
           isCyberpunk
@@ -115,6 +130,11 @@ const SearchBar: React.FC<SearchBarProps> = ({
               : 'border-slate-300 bg-white text-slate-900 placeholder-slate-400 focus:ring-primary-500 focus:border-primary-500'
         }`}
       />
+      {!localValue && id === 'main-search' && (
+        <kbd aria-hidden="true" className="guide-key">
+          /
+        </kbd>
+      )}
       {localValue && (
         <button
           type="button"

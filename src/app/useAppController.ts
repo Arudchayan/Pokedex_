@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { playUISound, toggleAudio, isAudioEnabled } from '../services/soundService';
 import { usePokemon } from '../context/PokemonContext';
 import { usePokemonStore } from '../store/usePokemonStore';
@@ -30,7 +30,7 @@ export const useAppController = () => {
     theme,
     isShiny,
     masterPokemonList,
-    filteredPokemon,
+    filteredPokemon: matches,
     reload,
     isCyberpunk,
     undo,
@@ -49,8 +49,18 @@ export const useAppController = () => {
   const MAX_COMPARISON = env.maxComparison;
 
   // Composed controllers
-  const teamController = useTeamController();
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const filteredPokemon = useMemo(
+    () => (favoritesOnly ? matches.filter((entry) => favorites.has(entry.id)) : matches),
+    [favoritesOnly, matches, favorites]
+  );
+  const teamController = useTeamController(filteredPokemon);
   const filterController = useFilterController();
+  const clearFilters = filterController.handleClearFilters;
+  const handleClearFilters = useCallback(() => {
+    setFavoritesOnly(false);
+    clearFilters();
+  }, [clearFilters]);
   const comparisonController = useComparisonController();
 
   const [selectedPokemonId, setSelectedPokemonId] = useState<number | null>(null);
@@ -209,6 +219,9 @@ export const useAppController = () => {
     // Composed controllers
     ...teamController,
     ...filterController,
+    favoritesOnly,
+    setFavoritesOnly,
+    handleClearFilters,
     ...comparisonController,
   };
 };

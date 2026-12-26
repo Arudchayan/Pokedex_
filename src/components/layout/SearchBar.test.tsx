@@ -116,7 +116,7 @@ describe('SearchBar', () => {
     expect(outsideControl).toHaveFocus();
   });
 
-  it('debounces typing and notifies onChange once after the delay', () => {
+  it('coalesces typing and updates results exactly 100ms after the last edit', () => {
     vi.useFakeTimers();
 
     try {
@@ -127,12 +127,12 @@ describe('SearchBar', () => {
 
       fireEvent.change(input, { target: { value: 'p' } });
       act(() => {
-        vi.advanceTimersByTime(200);
+        vi.advanceTimersByTime(75);
       });
 
       fireEvent.change(input, { target: { value: 'pika' } });
       act(() => {
-        vi.advanceTimersByTime(299);
+        vi.advanceTimersByTime(99);
       });
       expect(handleChange).not.toHaveBeenCalled();
 
