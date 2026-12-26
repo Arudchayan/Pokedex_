@@ -8,6 +8,8 @@
 
 Look up the first 1,025 National Dex entries, compare stats and plan a team. Search by a printed name such as `Mr. Mime` or a Dex number such as `#0025`. Press `/` to jump to search.
 
+If PokéAPI is unavailable on your first visit, choose **Browse backup catalog** for a dated copy. **Refresh live catalog** checks for updates without reloading the page. Some details still need PokéAPI.
+
 Open **Tools → Keyboard Shortcuts** to disable global character shortcuts or turn them back on. For smaller image downloads, choose **List View**. The browser remembers these preferences when local storage is available.
 
 Grid cards and profiles show animated GIF sprites. Use the pause button in either header to switch both to still illustrations. Use **Sprite Style** in a profile to see artwork from another generation.
