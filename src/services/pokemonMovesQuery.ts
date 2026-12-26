@@ -8,6 +8,12 @@ export const pokemonMovesQueryKey = (id: number) => ['pokemonMoves', id] as cons
 
 export const POKEMON_MOVES_STALE_TIME = POKEMON_DETAILS_STALE_TIME;
 
+export const pokemonMovesQueryOptions = (id: number) => ({
+  queryKey: pokemonMovesQueryKey(id),
+  queryFn: () => fetchPokemonMoves(id),
+  staleTime: POKEMON_MOVES_STALE_TIME,
+});
+
 /**
  * Imperative fetch that shares the same React Query cache as PokemonDetailView moves.
  */
@@ -15,9 +21,5 @@ export function fetchPokemonMovesQuery(
   queryClient: QueryClient,
   id: number
 ): Promise<PokemonMove[]> {
-  return queryClient.fetchQuery({
-    queryKey: pokemonMovesQueryKey(id),
-    queryFn: () => fetchPokemonMoves(id),
-    staleTime: POKEMON_MOVES_STALE_TIME,
-  });
+  return queryClient.fetchQuery(pokemonMovesQueryOptions(id));
 }

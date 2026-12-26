@@ -135,7 +135,11 @@ const createPokemonMap = (masterList: PokemonListItem[]): Map<string, PokemonLis
   return map;
 };
 
-export const importFromShowdown = (text: string, masterList: PokemonListItem[]): TeamMember[] => {
+export const importFromShowdown = (
+  text: string,
+  masterList: PokemonListItem[],
+  onError?: (message: string) => void
+): TeamMember[] => {
   if (!text || !masterList) return [];
 
   // SECURITY: Truncate input to prevent DoS via massive strings
@@ -237,7 +241,17 @@ export const importFromShowdown = (text: string, masterList: PokemonListItem[]):
       const line = lines[i].trim();
       if (!line) continue;
 
-      if (line.startsWith('Ability:')) {
+      if (line.startsWith('-')) {
+        const moveName = sanitizeString(line.substring(1).trim());
+        if (!moveName) continue;
+        if (member.selectedMoves?.length === 4) {
+          onError?.(
+            `${basePokemon.name} has more than four moves. Remove extra moves before importing.`
+          );
+          return [];
+        }
+        member.selectedMoves?.push(moveName);
+      } else if (line.startsWith('Ability:')) {
         member.selectedAbility = sanitizeString(line.substring(8).trim());
       } else if (line.startsWith('Shiny:')) {
         if (line.toLowerCase().includes('yes')) {
@@ -272,9 +286,6 @@ export const importFromShowdown = (text: string, masterList: PokemonListItem[]):
         // "Adamant Nature"
         const natureName = line.split(' ')[0];
         member.selectedNature = sanitizeString(natureName);
-      } else if (line.startsWith('-')) {
-        const moveName = line.substring(1).trim();
-        member.selectedMoves?.push(sanitizeString(moveName));
       }
     }
 
