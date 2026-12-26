@@ -84,6 +84,19 @@ describe('persistenceSchema', () => {
       });
     });
 
+    it('rejects oversized collections, teams and malformed nested arrays before normalization', () => {
+      const backup = validBackup();
+      const saved = backup.savedTeams![0];
+      for (const overrides of [
+        { savedTeams: Array(51).fill(saved) },
+        { savedTeams: [{ ...saved, team: Array(7).fill(sampleTeam[0]) }] },
+        { team: [{ ...sampleTeam[0], selectedMoves: [{ toString: null }] }] },
+        { team: [{ ...sampleTeam[0], stats: Array(100).fill({ name: 'hp', value: 1 }) }] },
+      ]) {
+        expect(parsePersistenceBackup(JSON.stringify({ ...backup, ...overrides })).ok).toBe(false);
+      }
+    });
+
     it('reports an unsupported schema version', () => {
       const result = parsePersistenceBackup(JSON.stringify({ ...validBackup(), version: '2.0' }));
 

@@ -78,6 +78,16 @@ describe('Catch Calculator Logic', () => {
     expect(getBallMultiplier('DUSK_BALL', [], false)).toBe(1);
   });
 
+  it.each([
+    [1, 1],
+    [2, 5325 / 4096],
+    [10, 15157 / 4096],
+    [11, 4],
+    [40, 4],
+  ])('uses elapsed turns for Timer Ball on turn %i', (turn, expected) => {
+    expect(getBallMultiplier('TIMER_BALL', [], false, turn)).toBe(expected);
+  });
+
   it('getBallMultiplier handles Quick Ball condition correctly', () => {
     expect(getBallMultiplier('QUICK_BALL', [], false, 1)).toBe(5.0);
     expect(getBallMultiplier('QUICK_BALL', [], false, 2)).toBe(1);

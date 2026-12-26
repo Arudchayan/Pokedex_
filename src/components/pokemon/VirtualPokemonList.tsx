@@ -27,9 +27,9 @@ interface VirtualPokemonListProps {
   gridColumnsOverride?: number;
 }
 
-const GRID_ROW_HEIGHT = 360;
-const GRID_ROW_HEIGHT_MOBILE = 260;
-const LIST_ROW_HEIGHT = 140;
+const GRID_ROW_HEIGHT = 274;
+const GRID_ROW_HEIGHT_MOBILE = 232;
+const LIST_ROW_HEIGHT = 102;
 
 const getGridColumns = (width: number) => {
   if (width >= 1280) return 4;
@@ -77,13 +77,12 @@ const VirtualPokemonList: React.FC<VirtualPokemonListProps> = ({
   const columns = viewMode === 'grid' ? gridColumns : 1;
   const isVirtualized = !isPaginationEnabled;
 
-  const paginatedPokemon = useMemo(() => {
+  const itemsToRender = useMemo(() => {
     if (!isPaginationEnabled || !pokemonList) return pokemonList || [];
     const start = (currentPage - 1) * POKEMON_PER_PAGE;
     return pokemonList.slice(start, start + POKEMON_PER_PAGE);
   }, [pokemonList, currentPage, isPaginationEnabled]);
 
-  const itemsToRender = isPaginationEnabled ? paginatedPokemon : pokemonList || [];
   const totalPages = Math.max(1, Math.ceil((pokemonList?.length || 0) / POKEMON_PER_PAGE));
 
   useEffect(() => {
@@ -110,65 +109,41 @@ const VirtualPokemonList: React.FC<VirtualPokemonListProps> = ({
   const totalSize = isVirtualized ? virtualizer.getTotalSize() : 0;
 
   // --- Keyboard navigation ---
-  const [focusedIndex, setFocusedIndex] = useState(-1);
   const containerRef = useRef<HTMLDivElement>(null);
-  const focusingProgrammaticallyRef = useRef(false);
-  const focusedByKeyboardRef = useRef(false);
-  const activeList = isVirtualized ? pokemonList : itemsToRender;
+  const pendingId = useRef<number | null>(null);
+  const focusDetails = useCallback((id: number) => {
+    const button = containerRef.current?.querySelector<HTMLButtonElement>(
+      `[data-poke-id="${id}"] [data-entry-details]`
+    );
+    if (!button) return false;
+    pendingId.current = null;
+    button.focus({ preventScroll: true });
+    button.scrollIntoView?.({ block: 'nearest' });
+    return true;
+  }, []);
 
-  // Reset focus when the visible list changes
-  useEffect(() => {
-    setFocusedIndex(-1);
-  }, [pokemonList?.length, currentPage, isPaginationEnabled]);
-
-  // After focusedIndex changes, scroll the virtualizer and focus the card
-  useEffect(() => {
-    if (focusedIndex < 0 || focusedIndex >= activeList.length) return;
-
-    // Only scroll when navigation happened via keyboard, not mouse click/focus
-    if (focusedByKeyboardRef.current && isVirtualized) {
-      const targetRow = viewMode === 'grid' ? Math.floor(focusedIndex / columns) : focusedIndex;
-      virtualizer.scrollToIndex(targetRow, { align: 'auto' });
-    }
-
-    const timer = setTimeout(() => {
-      const pokemonId = activeList[focusedIndex]?.id;
-      if (pokemonId == null) return;
-      const el = containerRef.current?.querySelector<HTMLElement>(
-        `[data-poke-id="${pokemonId}"] [role="button"]`
-      );
-      if (el && document.activeElement !== el) {
-        focusingProgrammaticallyRef.current = true;
-        el.focus({ preventScroll: true });
-        focusingProgrammaticallyRef.current = false;
-      }
-    }, 50);
-
-    return () => clearTimeout(timer);
-  }, [focusedIndex, isVirtualized, viewMode, columns, activeList, virtualizer]);
-
-  /** Sync focusedIndex when a card receives focus via click / tab */
-  const handleContainerFocus = useCallback(
-    (e: React.FocusEvent) => {
-      if (focusingProgrammaticallyRef.current) return;
-      // Mark as mouse/tab focus — should not trigger scroll-to-index
-      focusedByKeyboardRef.current = false;
-      const pokeIdEl = (e.target as HTMLElement).closest<HTMLElement>('[data-poke-id]');
-      if (pokeIdEl) {
-        const pokeId = Number(pokeIdEl.dataset.pokeId);
-        const idx = activeList.findIndex((p) => p.id === pokeId);
-        if (idx >= 0) setFocusedIndex(idx);
-      }
-    },
-    [activeList]
-  );
+  // A distant Home/End target may only mount after the virtualizer scrolls.
+  React.useLayoutEffect(() => {
+    if (pendingId.current !== null && document.activeElement === containerRef.current)
+      focusDetails(pendingId.current);
+  });
 
   /** Arrow / Home / End keyboard navigation */
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
-      const total = activeList.length;
+      const target = e.target as HTMLElement;
+      if (
+        e.defaultPrevented ||
+        e.altKey ||
+        e.ctrlKey ||
+        e.metaKey ||
+        (target !== e.currentTarget && !target.matches('[data-entry-details]'))
+      )
+        return;
+      const total = itemsToRender.length;
       if (total === 0) return;
-
+      const id = Number(target.closest<HTMLElement>('[data-poke-id]')?.dataset.pokeId);
+      const focusedIndex = itemsToRender.findIndex((item) => item.id === id);
       let next = focusedIndex;
 
       switch (e.key) {
@@ -195,11 +170,14 @@ const VirtualPokemonList: React.FC<VirtualPokemonListProps> = ({
       }
 
       e.preventDefault();
-      // Mark as keyboard navigation so the effect will scroll to the item
-      focusedByKeyboardRef.current = true;
-      setFocusedIndex(next);
+      const nextId = itemsToRender[next].id;
+      if (!focusDetails(nextId) && isVirtualized) {
+        containerRef.current?.focus({ preventScroll: true });
+        pendingId.current = nextId;
+        virtualizer.scrollToIndex(Math.floor(next / columns), { align: 'auto' });
+      }
     },
-    [activeList.length, focusedIndex, columns]
+    [itemsToRender, columns, focusDetails, isVirtualized, virtualizer]
   );
 
   const renderGridRow = (
@@ -220,14 +198,14 @@ const VirtualPokemonList: React.FC<VirtualPokemonListProps> = ({
           top: virtualRow.start,
           left: 0,
           width: '100%',
-          paddingBottom: '1.5rem',
+          paddingBottom: isMobile ? 8 : 16,
         }}
       >
         <div
           style={{
             display: 'grid',
             gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-            gap: '1.5rem',
+            gap: isMobile ? 8 : 16,
           }}
         >
           {rowPokemon.map((pokemon) => (
@@ -285,6 +263,8 @@ const VirtualPokemonList: React.FC<VirtualPokemonListProps> = ({
           onAddToComparison={onAddToComparison}
           isInComparison={comparisonList.includes(pokemon.id)}
           comparisonIsFull={comparisonList.length >= MAX_COMPARISON}
+          isShiny={isShiny}
+          isCyberpunk={isCyberpunk}
           theme={theme}
         />
       </div>
@@ -300,8 +280,9 @@ const VirtualPokemonList: React.FC<VirtualPokemonListProps> = ({
         role="grid"
         aria-label="Pokemon list"
         onKeyDown={handleKeyDown}
-        onFocusCapture={handleContainerFocus}
-        className="outline-none"
+        onBlurCapture={() => {
+          pendingId.current = null;
+        }}
       >
         {isVirtualized ? (
           <div className="relative w-full" style={{ height: `${totalSize}px` }}>
@@ -311,7 +292,7 @@ const VirtualPokemonList: React.FC<VirtualPokemonListProps> = ({
           </div>
         ) : viewMode === 'grid' ? (
           <div
-            className="grid gap-3 sm:gap-6"
+            className="grid gap-2 sm:gap-4"
             style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
           >
             {itemsToRender.map((pokemon) => (
@@ -351,6 +332,8 @@ const VirtualPokemonList: React.FC<VirtualPokemonListProps> = ({
                   onAddToComparison={onAddToComparison}
                   isInComparison={comparisonList.includes(pokemon.id)}
                   comparisonIsFull={comparisonList.length >= MAX_COMPARISON}
+                  isShiny={isShiny}
+                  isCyberpunk={isCyberpunk}
                   theme={theme}
                 />
               </div>

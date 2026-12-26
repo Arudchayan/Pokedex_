@@ -1,0 +1,337 @@
+.dex-entry {
+  container-type: inline-size;
+  --paper: var(--guide-panel, #fffdf9);
+  --ink: var(--guide-ink, #202e30);
+  --muted: var(--guide-muted, #526164);
+  --line: var(--guide-line, #dedfd9);
+  --accent: var(--guide-accent, #08786e);
+}
+.dex-entry[data-theme='dark'] {
+  --paper: var(--guide-panel, #24292c);
+  --ink: var(--guide-ink, #faf8ef);
+  --muted: var(--guide-muted, #b9c5c6);
+  --line: var(--guide-line, #42494a);
+  --accent: var(--guide-accent, #68ded0);
+}
+.dex-sheet {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  color: var(--ink);
+  background: var(--paper);
+  font-variant-numeric: tabular-nums;
+}
+.dex-sheet.cyber-card {
+  --paper: #101424;
+  --ink: #ecffff;
+  --muted: #a0e8ed;
+  --accent: #52ffff;
+  --line: #256173;
+}
+.dex-sheet:has(.dex-details:hover) {
+  border-color: var(--accent);
+}
+.dex-sheet button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+}
+.dex-sheet button:focus-visible,
+.dex-nav button:focus-visible {
+  outline: 3px solid var(--accent, var(--guide-accent, #08786e));
+  outline-offset: -3px;
+}
+.dex-details {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  border-radius: inherit;
+  scroll-margin-top: 120px;
+}
+.dex-art {
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
+  background: color-mix(in srgb, var(--species) 16%, var(--paper));
+  height: clamp(116px, 65cqi, 144px);
+  overflow: hidden;
+}
+.dex-art > * {
+  grid-area: 1/1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.dex-plate {
+  color: color-mix(in srgb, var(--species) 32%, transparent);
+}
+.dex-art img {
+  position: relative;
+  filter: drop-shadow(0 4px 3px #1723231a);
+}
+.dex-number {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.045em;
+  color: var(--muted);
+}
+.dex-card .dex-number {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  color: var(--ink);
+}
+.dex-sheet h3 {
+  font-family: var(--guide-display, inherit);
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 750;
+  text-transform: capitalize;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.dex-card h3 {
+  margin: 8px 12px 4px;
+}
+.dex-types {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.dex-card .dex-types {
+  margin: 0 12px 10px;
+}
+.dex-types span {
+  background: color-mix(in srgb, var(--badge) 22%, var(--paper));
+  color: color-mix(in srgb, var(--badge) 13%, var(--ink));
+  border-radius: 7px;
+  padding: 0 9px;
+  font-size: 12px;
+  line-height: 21px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+.dex-grip,
+.dex-actions,
+.dex-star {
+  position: relative;
+  z-index: 2;
+}
+.dex-grip {
+  cursor: grab;
+  color: var(--muted);
+  padding: 6px;
+}
+.dex-grip svg {
+  width: 16px;
+  height: 20px;
+}
+.dex-card .dex-grip {
+  position: absolute;
+  left: 4px;
+  top: 34px;
+}
+.dex-star {
+  width: 44px;
+  border-radius: 12px;
+}
+.dex-card .dex-star {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+.dex-star svg {
+  width: 20px;
+}
+.dex-star[aria-pressed='true'] {
+  color: #965700;
+}
+.dex-actions {
+  display: flex;
+  color: var(--muted);
+  font-weight: 650;
+  font-size: 13px;
+}
+.dex-card .dex-actions {
+  border-top: 1px solid var(--line);
+}
+.dex-actions button {
+  flex: 1;
+  gap: 5px;
+  min-width: 44px;
+}
+.dex-actions button + button {
+  border-left: 1px solid var(--line);
+}
+.dex-actions svg {
+  width: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dex-actions button:disabled {
+  cursor: default;
+}
+.dex-actions button:disabled[aria-pressed='false'] {
+  opacity: 0.65;
+}
+.dex-actions [aria-pressed='true'],
+.dex-actions button:enabled:hover,
+.dex-star:hover,
+.dex-nav button:hover {
+  color: var(--accent, var(--guide-accent, #08786e));
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+@container (max-width:210px) {
+  .dex-card h3 {
+    font-size: 16px;
+    margin: 6px 6px 3px;
+  }
+  .dex-card .dex-types {
+    margin: 0 6px 7px;
+  }
+  .dex-types span {
+    font-size: 11px;
+    padding: 0 4px;
+  }
+  .dex-card .dex-actions span {
+    display: none;
+  }
+  .dex-card .dex-actions svg {
+    width: 20px;
+  }
+  .dex-card .dex-number {
+    left: 7px;
+    top: 7px;
+    font-size: 11px;
+  }
+  .dex-card .dex-art {
+    padding-top: 18px;
+  }
+  .dex-card .dex-grip {
+    top: 26px;
+    left: 0;
+  }
+}
+.dex-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 28px 76px minmax(126px, 1fr) minmax(144px, auto) 2fr 44px auto;
+  grid-template-areas: 'grip art number types stats star actions' 'grip art name types stats star actions';
+  column-gap: 8px;
+  padding: 6px;
+}
+.dex-row .dex-grip {
+  grid-area: grip;
+}
+.dex-row .dex-art {
+  grid-area: art;
+  height: 76px;
+  border-radius: 10px;
+}
+.dex-row .dex-number {
+  grid-area: number;
+  align-self: end;
+}
+.dex-row h3 {
+  grid-area: name;
+  align-self: start;
+}
+.dex-row .dex-types {
+  grid-area: types;
+}
+.dex-row .dex-star {
+  grid-area: star;
+}
+.dex-row .dex-actions {
+  grid-area: actions;
+}
+.dex-row .dex-actions button {
+  padding: 0 10px;
+}
+.dex-stats {
+  grid-area: stats;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  text-align: center;
+  font-weight: 700;
+  font-size: 14px;
+}
+.dex-stats dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+@container (max-width:960px) {
+  .dex-row .dex-actions span {
+    display: none;
+  }
+  .dex-row {
+    grid-template-columns: 28px 72px minmax(126px, 1fr) minmax(204px, 2fr) 44px auto;
+    grid-template-areas: 'grip art number stats star actions' 'grip art name stats star actions' 'grip art types stats star actions';
+  }
+}
+@container (max-width:620px) {
+  .dex-stats {
+    display: none;
+  }
+  .dex-row {
+    grid-template-columns: 24px 68px 1fr 44px auto;
+    grid-template-areas: 'grip art number star actions' 'grip art name star actions' 'grip art types star actions';
+    column-gap: 4px;
+  }
+  .dex-row h3 {
+    font-size: 16px;
+  }
+}
+@container (max-width:408px) {
+  .dex-row {
+    grid-template-columns: 68px 1fr 44px;
+    grid-template-areas: 'art number star' 'art name star' 'art types star' 'grip actions actions';
+  }
+  .dex-row .dex-actions span {
+    display: inline;
+  }
+  .dex-row .dex-actions button {
+    padding: 0 4px;
+  }
+  .dex-row .dex-grip {
+    justify-self: center;
+  }
+  .dex-row .dex-types span {
+    padding: 0 5px;
+    font-size: 11px;
+  }
+}
+.dex-nav {
+  display: flex;
+  align-items: center;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  padding: 2px 8px;
+  background: inherit;
+  border-bottom: 1px solid var(--guide-line, #80808044);
+}
+.dex-nav button {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 10px;
+}
+.dex-nav button:last-child {
+  margin-left: auto;
+}
+.dex-nav svg {
+  width: 22px;
+  height: 22px;
+}

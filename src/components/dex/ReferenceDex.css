@@ -1,0 +1,141 @@
+.reference-dex {
+  --panel: var(--guide-panel, #fcfdf9);
+  --ink: var(--guide-ink, #162f32);
+  --muted: var(--guide-muted, #496367);
+  --line: var(--guide-line, #cedbd8);
+  --accent: var(--guide-accent, #087568);
+  display: flex;
+  flex-direction: column;
+  height: min(90dvh, 54rem);
+  color: var(--ink);
+}
+
+.dark .reference-dex {
+  --panel: var(--guide-panel, #112329);
+  --ink: var(--guide-ink, #eef9f6);
+  --muted: var(--guide-muted, #b4c9c7);
+  --line: var(--guide-line, #375156);
+  --accent: var(--guide-accent, #70dfca);
+}
+
+[role='dialog'] .reference-dex,
+.reference-dex > .sticky,
+.reference-dex thead {
+  background: var(--panel);
+  border-color: var(--line);
+}
+
+.reference-dex > :last-child {
+  display: flex;
+  flex-direction: column;
+  min-height: 9rem;
+  flex: 1;
+}
+
+.reference-dex h2,
+.reference-dex h3,
+.reference-dex tbody th {
+  color: var(--ink);
+  font-family: var(--guide-display, 'Trebuchet MS', sans-serif);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-transform: capitalize;
+}
+
+.reference-dex h2 {
+  font-size: 1.4rem;
+}
+
+.reference-dex input {
+  background: color-mix(in srgb, var(--accent) 4%, var(--panel));
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.7rem 0.9rem;
+}
+
+.reference-dex input::placeholder,
+.reference-dex li p,
+.reference-dex [role='status'] {
+  color: var(--muted);
+}
+
+.reference-dex :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.reference-dex nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8125rem;
+}
+
+.reference-dex nav button {
+  padding: 0.625rem 0.45rem;
+  font-weight: 700;
+  border-radius: 0.375rem;
+}
+
+.reference-dex nav button:disabled {
+  opacity: 0.45;
+}
+
+@media (max-width: 24rem) {
+  .reference-dex nav {
+    width: 100%;
+    justify-content: space-between;
+    font-size: 0.75rem;
+  }
+
+  .reference-dex nav button {
+    padding-inline: 0.25rem;
+  }
+}
+
+.reference-dex nav button:enabled:hover,
+.reference-dex tbody tr:hover,
+.reference-dex li:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.reference-dex [role='region'] {
+  flex: 1;
+  min-height: 4rem;
+  border-top: 2px solid var(--accent);
+}
+
+.reference-dex li,
+.reference-dex tr {
+  border-bottom: 1px solid var(--line);
+}
+
+.reference-dex li {
+  padding: 1rem 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.reference-dex li p {
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.reference-dex :is(td, th) {
+  padding: 0.7rem clamp(0.4rem, 1vw, 1rem);
+}
+
+.reference-dex thead,
+.reference-dex .dex-category {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+}
+
+.reference-dex thead,
+.reference-dex .dex-category,
+.reference-dex nav button,
+.reference-dex strong {
+  color: color-mix(in srgb, var(--accent) 75%, var(--ink));
+}

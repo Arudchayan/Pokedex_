@@ -52383,12 +52383,16 @@ export type FetchAllPokemonQuery = {
   }>;
 };
 
-export type FetchItemDexQueryVariables = Exact<{ [key: string]: never }>;
+export type FetchItemDexQueryVariables = Exact<{
+  after: Scalars['Int']['input'];
+  limit: Scalars['Int']['input'];
+}>;
 
 export type FetchItemDexQuery = {
   __typename?: 'query_root';
   item: Array<{
     __typename?: 'item';
+    id: number;
     name: string;
     itemcategory?: { __typename?: 'itemcategory'; name: string } | null;
     itemeffecttexts: Array<{ __typename?: 'itemeffecttext'; effect: string }>;
@@ -52552,7 +52556,11 @@ export type GetPokemonMovesQuery = {
       __typename?: 'pokemonmove';
       level: any;
       version_group_id?: number | null;
-      versiongroup?: { __typename?: 'versiongroup'; name: string } | null;
+      versiongroup?: {
+        __typename?: 'versiongroup';
+        name: string;
+        generation_id?: number | null;
+      } | null;
       movelearnmethod?: { __typename?: 'movelearnmethod'; name: string } | null;
       move?: {
         __typename?: 'move';

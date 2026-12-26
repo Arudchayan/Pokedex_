@@ -9,6 +9,7 @@ import { calculateStat } from '../../utils/damageFormula';
 import { MAX_INPUT_LENGTH } from '../../utils/securityUtils';
 import TypeBadge from '../charts/TypeBadge';
 import Loader from '../shared/Loader';
+import { indexLearnset, learnsetWarnings, moveKey } from './learnset';
 
 interface TeamMemberEditorProps {
   member: TeamMember;
@@ -38,6 +39,14 @@ const TeamMemberEditor: React.FC<TeamMemberEditorProps> = ({ member, onClose, on
 
   // Form State
   const [moves, setMoves] = useState<(string | null)[]>([null, null, null, null]);
+  const [game, setGame] = useState('');
+  const learnset = useMemo(() => indexLearnset(details?.moves ?? []), [details]);
+  const selected = moves.filter((name): name is string => !!name);
+  const warnings = learnsetWarnings(learnset, selected, game);
+  const taken = new Set(selected.map(moveKey));
+  const choices = learnset.options.filter(
+    ({ move, games }) => !taken.has(moveKey(move.name)) && (!game || games.has(game))
+  );
   const [ability, setAbility] = useState<string>('');
   const [nature, setNature] = useState<string>('Hardy');
   const [item, setItem] = useState<string>('');
@@ -114,8 +123,8 @@ const TeamMemberEditor: React.FC<TeamMemberEditorProps> = ({ member, onClose, on
         }
 
         // Initialize Stats
-        if (member.evs) setEvs({ ...evs, ...member.evs });
-        if (member.ivs) setIvs({ ...ivs, ...member.ivs });
+        if (member.evs) setEvs((prev) => ({ ...prev, ...member.evs }));
+        if (member.ivs) setIvs((prev) => ({ ...prev, ...member.ivs }));
       } catch (e) {
         if (isMounted) {
           console.error('Failed to load editor data', e);
@@ -129,11 +138,9 @@ const TeamMemberEditor: React.FC<TeamMemberEditorProps> = ({ member, onClose, on
     return () => {
       isMounted = false;
     };
-  }, [member.id, queryClient]);
+  }, [member, queryClient]);
 
   const handleSave = () => {
-    const cleanMoves = moves.filter((m): m is string => !!m);
-
     // Determine the correct image URL based on shiny state
     // We prefer the fresh data from details if available, otherwise fallback to member props
     let finalImageUrl = member.imageUrl;
@@ -148,7 +155,7 @@ const TeamMemberEditor: React.FC<TeamMemberEditorProps> = ({ member, onClose, on
     }
 
     onSave({
-      selectedMoves: cleanMoves,
+      selectedMoves: selected,
       selectedAbility: ability,
       selectedNature: nature,
       selectedItem: item,
@@ -272,8 +279,8 @@ const TeamMemberEditor: React.FC<TeamMemberEditorProps> = ({ member, onClose, on
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex justify-between items-center p-6 border-b border-white/10 shrink-0">
-          <div className="flex items-center gap-4">
+        <div className="flex justify-between items-center p-3 sm:p-6 border-b border-white/10 shrink-0">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-4">
             <div className="flex flex-col items-center gap-2">
               <img
                 src={
@@ -294,9 +301,11 @@ const TeamMemberEditor: React.FC<TeamMemberEditorProps> = ({ member, onClose, on
                 Shiny
               </label>
             </div>
-            <div>
-              <h2 className="text-2xl font-bold capitalize">{member.name}</h2>
-              <div className="flex gap-1 mt-1">
+            <div className="min-w-0">
+              <h2 className="text-lg sm:text-2xl font-bold capitalize [overflow-wrap:anywhere]">
+                {member.name}
+              </h2>
+              <div className="flex flex-wrap gap-1 mt-1">
                 {member.types.map((t) => (
                   <TypeBadge key={t} type={t} />
                 ))}
@@ -348,7 +357,7 @@ const TeamMemberEditor: React.FC<TeamMemberEditorProps> = ({ member, onClose, on
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+        <div className="flex-1 overflow-y-auto p-3 sm:p-6 space-y-6">
           {activeTab === 'main' && (
             <div role="tabpanel" id="panel-main" aria-labelledby="tab-main" className="space-y-6">
               {/* Ability & Nature & Item */}
@@ -470,15 +479,46 @@ const TeamMemberEditor: React.FC<TeamMemberEditorProps> = ({ member, onClose, on
                   </svg>
                   Moveset
                 </h3>
+                <label className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                  Game learnset
+                  <select
+                    value={game}
+                    onChange={(e) => setGame(e.target.value)}
+                    className={`min-w-0 max-w-full rounded-lg border p-2 ${theme === 'dark' ? 'bg-slate-800 border-white/10' : 'bg-slate-50 border-slate-200'}`}
+                  >
+                    <option value="">All games (mixed generations)</option>
+                    {learnset.versions.map(([name, generation]) => (
+                      <option key={name} value={name}>
+                        {generation && `Gen ${generation} · `}
+                        {name.replace(/\b\w/g, (c) => c.toUpperCase())}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <p className="mt-2 text-xs">
+                  Learnsets show move availability only. Tournament rules may differ.
+                </p>
+                <div
+                  role="status"
+                  className={`mb-4 mt-2 text-sm font-medium break-words ${theme === 'dark' ? 'text-amber-200' : 'text-amber-800'}`}
+                >
+                  {warnings.map((warning) => (
+                    <p key={warning}>{warning}</p>
+                  ))}
+                </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {[0, 1, 2, 3].map((index) => {
                     const selectedName = moves[index];
                     return (
                       <div key={index} className="space-y-1">
-                        <label className="block text-xs font-bold uppercase tracking-wider mb-1 opacity-50">
+                        <label
+                          htmlFor={`team-move-${index}`}
+                          className="block text-xs font-bold uppercase tracking-wider mb-1 opacity-70"
+                        >
                           Move {index + 1}
                         </label>
                         <select
+                          id={`team-move-${index}`}
                           value={selectedName || ''}
                           onChange={(e) => updateMove(index, e.target.value)}
                           className={`w-full p-3 rounded-lg border focus:outline-none focus:ring-2 focus:ring-primary-500 capitalize ${theme === 'dark' ? 'bg-black/20 border-white/10' : 'bg-slate-50 border-slate-200'}`}
@@ -487,19 +527,16 @@ const TeamMemberEditor: React.FC<TeamMemberEditorProps> = ({ member, onClose, on
                           {selectedName && (
                             <option value={selectedName}>{selectedName.replace('-', ' ')}</option>
                           )}
-                          {details.moves
-                            .filter((m) => !moves.includes(m.name) || m.name === selectedName)
-                            .sort((a, b) => a.name.localeCompare(b.name))
-                            .map((m) => (
-                              <option key={m.name} value={m.name}>
-                                {m.name.replace('-', ' ')} ({m.type.slice(0, 3)})
-                              </option>
-                            ))}
+                          {choices.map(({ move: m }) => (
+                            <option key={m.name} value={m.name}>
+                              {m.name.replace('-', ' ')} ({m.type.slice(0, 3)})
+                            </option>
+                          ))}
                         </select>
                         {selectedName && (
                           <div className="flex items-center justify-between text-[11px]">
                             {(() => {
-                              const m = details.moves.find((mv) => mv.name === selectedName);
+                              const m = learnset.moves.get(moveKey(selectedName))?.move;
                               if (!m) return null;
                               const isStab =
                                 m.type &&
@@ -591,7 +628,7 @@ const TeamMemberEditor: React.FC<TeamMemberEditorProps> = ({ member, onClose, on
 
               {/* Stats Table */}
               <div
-                className={`rounded-xl border overflow-hidden ${theme === 'dark' ? 'border-white/10' : 'border-slate-200'}`}
+                className={`rounded-xl border overflow-x-auto [&>div]:min-w-[450px] ${theme === 'dark' ? 'border-white/10' : 'border-slate-200'}`}
               >
                 <div
                   className={`grid grid-cols-[1fr_50px_60px_1fr_60px] md:grid-cols-[1fr_60px_80px_2fr_80px] gap-2 p-3 font-bold text-xs uppercase tracking-wider border-b ${theme === 'dark' ? 'bg-white/5 border-white/10' : 'bg-slate-100 border-slate-200'}`}
@@ -647,7 +684,7 @@ const TeamMemberEditor: React.FC<TeamMemberEditorProps> = ({ member, onClose, on
                           value={ev}
                           onChange={(e) => updateEV(stat, parseInt(e.target.value))}
                           aria-label={`${stat.replace('-', ' ')} EV slider`}
-                          className="flex-1 h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer dark:bg-gray-700 accent-primary-500"
+                          className="min-w-0 flex-1 h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer dark:bg-gray-700 accent-primary-500"
                         />
                         <input
                           type="number"

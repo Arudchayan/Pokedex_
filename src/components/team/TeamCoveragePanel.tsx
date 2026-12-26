@@ -1,6 +1,5 @@
 import React, { useMemo } from 'react';
-import { TeamMember } from '../../types';
-import { TYPE_COLORS } from '../../constants';
+import { PokemonMove, TeamMember } from '../../types';
 import { computeOffensiveCoverage } from '../../utils/teamCoverage';
 
 interface TeamCoveragePanelProps {
@@ -31,12 +30,9 @@ const ALL_TYPES = [
 
 export const TeamCoveragePanel: React.FC<TeamCoveragePanelProps> = ({ team, theme }) => {
   const summary = useMemo(() => {
-    const movesByMember = team.map((m) =>
-      (m.selectedMoves || []).map((name): any =>
-        name && (m as any).allMoves
-          ? ((m as any).allMoves.find((mv: any) => mv.name === name) ?? null)
-          : null
-      )
+    const movesByMember = team.map(
+      ({ selectedMoves, allMoves }: TeamMember & { allMoves?: PokemonMove[] }) =>
+        (selectedMoves ?? []).map((name) => allMoves?.find((move) => move.name === name) ?? null)
     );
     return computeOffensiveCoverage(team, movesByMember);
   }, [team]);
@@ -49,27 +45,20 @@ export const TeamCoveragePanel: React.FC<TeamCoveragePanelProps> = ({ team, them
         Offensive Type Coverage
       </h3>
       <div
-        className={`grid grid-cols-6 gap-1 rounded-xl p-3 text-[11px] ${
+        className={`grid grid-cols-3 gap-1 rounded-xl p-2 text-xs ${
           isDark ? 'bg-black/30' : 'bg-slate-50'
         }`}
       >
         {ALL_TYPES.map((type) => {
           const count = summary.hits[type] ?? 0;
-          const baseColor = TYPE_COLORS[type]?.split(' ')[0] ?? 'bg-slate-500';
-
-          let intensity = 'bg-slate-800';
-          if (count === 0) {
-            intensity = isDark ? 'bg-red-900/60' : 'bg-red-100';
-          } else if (count === 1) {
-            intensity = `${baseColor} opacity-70`;
-          } else if (count > 1) {
-            intensity = `${baseColor} opacity-100`;
-          }
+          const intensity = count
+            ? 'font-bold text-[var(--team-accent)]'
+            : 'text-[var(--team-muted)]';
 
           return (
             <div
               key={type}
-              className={`flex flex-col items-center justify-center rounded-lg px-1 py-1 ${intensity}`}
+              className={`flex flex-wrap items-center justify-center gap-1 py-1 ${intensity}`}
             >
               <span className="capitalize leading-tight">{type}</span>
               <span className="text-[10px] font-mono opacity-80">x{count}</span>

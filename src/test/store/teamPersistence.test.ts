@@ -1,0 +1,120 @@
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { usePokemonStoreEffects } from '../../hooks/usePokemonStoreEffects';
+import { usePokemonStore as store } from '../../store/usePokemonStore';
+import { compressTeam } from '../../utils/urlCompression';
+
+const list = [1, 25].map((id) => ({
+  id,
+  name: `Pokemon ${id}`,
+  types: [],
+  stats: [],
+  abilities: [],
+  flavorText: '',
+  imageUrl: `/sprite/${id}`,
+  shinyImageUrl: `/shiny/${id}`,
+}));
+const edits = {
+  selectedMoves: ['thunderbolt'],
+  selectedItem: 'Light Ball',
+  evs: { speed: 252 },
+  ivs: { attack: 0 },
+};
+
+describe('team link hydration and migration', () => {
+  beforeEach(() => {
+    store.setState({ ...store.getInitialState(), team: [], teamCustomizations: {} });
+    localStorage.clear();
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    history.replaceState(null, '', '/');
+  });
+
+  it('restores matching automatic IDs without losing persisted edits or order', async () => {
+    store.setState({ team: [25, 1], teamCustomizations: { 25: edits } });
+    const saved = localStorage.getItem('pokedex-storage')!;
+    store.setState({ team: [], teamCustomizations: {} });
+    localStorage.setItem('pokedex-storage', saved);
+    await store.persist.rehydrate();
+    history.replaceState(null, '', '/?team=25,1');
+    renderHook(usePokemonStoreEffects);
+    act(() => store.getState().setMasterPokemonList(list));
+    expect(window.confirm).not.toHaveBeenCalled();
+    expect(store.getState().team).toEqual([25, 1]);
+    expect(store.getState().teamCustomizations[25]).toEqual(edits);
+  });
+
+  it('hydrates an empty team in URL order when species data is already loaded', () => {
+    store.getState().setMasterPokemonList(list);
+    history.replaceState(null, '', '/?team=25,1,25');
+    renderHook(usePokemonStoreEffects);
+    expect(store.getState().team).toEqual([25, 1]);
+    expect(window.confirm).not.toHaveBeenCalled();
+  });
+
+  it('keeps edits on retained members when accepting a reordered ID link', () => {
+    store.setState({ team: [1, 25], teamCustomizations: { 25: edits } });
+    vi.mocked(window.confirm).mockReturnValue(true);
+    history.replaceState(null, '', '/?team=25,1');
+    renderHook(usePokemonStoreEffects);
+    act(() => store.getState().setMasterPokemonList(list));
+    expect(store.getState().team).toEqual([25, 1]);
+    expect(store.getState().teamCustomizations[25]).toMatchObject(edits);
+  });
+
+  it.each([
+    'team=1',
+    `team_data=${encodeURIComponent(compressTeam([{ ...list[1], selectedItem: 'Berry' }]))}`,
+  ])('protects edits when declining %s', (param) => {
+    store.setState({ team: [25], teamCustomizations: { 25: edits } });
+    history.replaceState({ page: 2 }, '', `/?other=x&${param}#dex`);
+    renderHook(usePokemonStoreEffects);
+    act(() => store.getState().setMasterPokemonList(list));
+    expect(window.confirm).toHaveBeenCalledTimes(1);
+    expect(store.getState().team).toEqual([25]);
+    expect(store.getState().teamCustomizations[25]).toEqual(edits);
+    expect(location.search).toBe('?other=x&team=25');
+    expect(location.hash).toBe('#dex');
+    expect(history.state).toEqual({ page: 2 });
+  });
+
+  it('imports explicit customizations after consent and consumes the share parameter', () => {
+    store.setState({ team: [1] });
+    vi.mocked(window.confirm).mockReturnValue(true);
+    const encoded = compressTeam([{ ...list[1], ...edits }, list[0]]);
+    history.replaceState(null, '', `/?team_data=${encodeURIComponent(encoded)}`);
+    renderHook(usePokemonStoreEffects);
+    act(() => store.getState().setMasterPokemonList(list));
+    expect(window.confirm).toHaveBeenCalledTimes(1);
+    expect(store.getState().team).toEqual([25, 1]);
+    expect(store.getState().teamCustomizations[25]).toMatchObject(edits);
+    expect(new URLSearchParams(location.search).get('team')).toBe('25,1');
+    expect(location.search).not.toContain('team_data');
+  });
+
+  it('keeps legacy sources recoverable when a sibling is corrupt and writes fail', async () => {
+    const legacy = JSON.stringify([{ ...list[1], ...edits }, list[0]]);
+    localStorage.setItem('pokedex_team', legacy);
+    localStorage.setItem('pokedex_favorites', '{');
+    localStorage.setItem(
+      'pokedex_saved_teams',
+      JSON.stringify([{ id: 'a', name: 'A', team: list, updatedAt: 1 }])
+    );
+    vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new Error('quota');
+    });
+    await store.persist.rehydrate();
+    renderHook(usePokemonStoreEffects);
+    act(() => store.getState().setTheme('light'));
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    expect(store.getState().team).toEqual([25, 1]);
+    expect(store.getState().teamCustomizations[25]).toMatchObject(edits);
+    expect(store.getState().savedTeams).toHaveLength(1);
+    expect(localStorage.getItem('pokedex_team')).toBe(legacy);
+    expect(localStorage.getItem('pokedex_favorites')).toBe('{');
+    expect(localStorage.getItem('pokedex_saved_teams')).toBeTruthy();
+    expect(localStorage.getItem('pokedex-storage')).toBeNull();
+  });
+});

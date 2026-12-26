@@ -78,6 +78,20 @@ describe('CatchCalculator states', () => {
     expect(result).toHaveTextContent('24.8%');
   });
 
+  it('updates Timer Ball from the first throw through the ten-turn cap', async () => {
+    renderCalculator();
+    await choosePikachu();
+    fireEvent.change(screen.getByLabelText('Poke Ball'), { target: { value: 'TIMER_BALL' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Calculate Catch Rate' }));
+    const result = screen.getByRole('region', { name: 'Capture Probability' });
+    expect(result).toHaveTextContent('24.8%');
+    const turns = screen.getByRole('combobox', { name: /completed turns/i });
+    fireEvent.change(turns, { target: { value: '1' } });
+    expect(result).toHaveTextContent('32.3%');
+    fireEvent.change(turns, { target: { value: '10' } });
+    expect(result).toHaveTextContent('99.3%');
+  });
+
   it('reports no matching species instead of rendering nothing', () => {
     renderCalculator();
 

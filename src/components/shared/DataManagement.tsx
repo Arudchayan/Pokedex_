@@ -5,6 +5,7 @@ import { useToast } from '../../context/ToastContext';
 import { useAchievements } from '../../context/AchievementContext';
 import {
   buildPersistenceData,
+  MAX_BACKUP_LENGTH,
   parsePersistenceBackup,
   PersistenceRestorePayload,
 } from '../../utils/persistenceSchema';
@@ -166,7 +167,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
   const handleExport = () => {
     const savedTeams = usePokemonStore.getState().savedTeams;
     const data = buildPersistenceData({ team, favorites, savedTeams, theme });
-    const json = JSON.stringify(data, null, 2);
+    const json = JSON.stringify(data);
 
     // Create download link
     const blob = new Blob([json], { type: 'application/json' });
@@ -181,9 +182,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
   };
 
   const handleBackupInputChange = (value: string) => {
-    if (value.length > MAX_INPUT_LENGTH) return;
-
-    setImportData(value);
+    setImportData(value.length > MAX_BACKUP_LENGTH ? '' : value);
     setImportSummary(null);
     restoreFocusAfterConfirmRef.current = false;
     setIsConfirmingRestore(false);
@@ -194,7 +193,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
       setBackupError(null);
     } else {
       setParsedBackup(null);
-      setBackupError(value.trim() ? result.error : null);
+      setBackupError(value.length > MAX_BACKUP_LENGTH || value.trim() ? result.error : null);
     }
   };
 
@@ -213,13 +212,13 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
   const handleConfirmRestore = () => {
     if (!parsedBackup) return;
 
-    // Validation completed before this point; every write below is a synchronous
-    // in-memory store update, so a malformed backup never reaches application state.
-    const store = usePokemonStore.getState();
-    store.setTeam(parsedBackup.team);
-    store.setFavorites(new Set(parsedBackup.favorites));
-    store.setSavedTeams(parsedBackup.savedTeams);
-    store.setTheme(parsedBackup.theme);
+    if (!usePokemonStore.getState().restoreBackup(parsedBackup)) {
+      setIsConfirmingRestore(false);
+      setBackupError(
+        'Could not save the backup. Check available browser storage and try again. Your data is unchanged.'
+      );
+      return;
+    }
 
     setImportSummary({
       teamMembers: parsedBackup.team.length,
@@ -347,7 +346,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
             id="import-data"
             value={importData}
             onChange={(e) => handleBackupInputChange(e.target.value)}
-            maxLength={MAX_INPUT_LENGTH}
+            maxLength={MAX_BACKUP_LENGTH}
             aria-invalid={backupError ? true : undefined}
             aria-describedby={backupError ? 'import-data-error' : undefined}
             className={`w-full h-32 p-3 rounded-lg border text-sm font-mono mb-3 ${
