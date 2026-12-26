@@ -9,6 +9,7 @@ import { useTeamController } from '../hooks/useTeamController';
 import { useFilterController } from '../hooks/useFilterController';
 import { useComparisonController } from '../hooks/useComparisonController';
 import { env } from '../config/env';
+import { MAX_POKEMON_ID } from '../constants';
 
 export type ViewMode = 'grid' | 'list';
 
@@ -65,6 +66,7 @@ export const useAppController = () => {
   const comparisonController = useComparisonController();
 
   const [selectedPokemonId, setSelectedPokemonId] = useState<number | null>(null);
+  const [keepNationalOrder, setKeepNationalOrder] = useState(false);
   const [audioEnabled, setAudioEnabled] = useState(isAudioEnabled());
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [isPaginationEnabled, setIsPaginationEnabled] = useState(false);
@@ -89,6 +91,7 @@ export const useAppController = () => {
   useBodyScrollLock(selectedPokemonId !== null);
 
   const handleSelectPokemon = useCallback((id: number) => {
+    setKeepNationalOrder(false);
     setSelectedPokemonId(id);
   }, []);
 
@@ -96,21 +99,25 @@ export const useAppController = () => {
     setSelectedPokemonId(null);
   }, []);
 
-  const handleNext = useCallback(() => {
-    if (selectedPokemonId === null) return;
-    const currentIndex = filteredPokemon.findIndex((pokemon) => pokemon.id === selectedPokemonId);
-    if (currentIndex > -1 && currentIndex < filteredPokemon.length - 1) {
-      setSelectedPokemonId(filteredPokemon[currentIndex + 1].id);
-    }
-  }, [selectedPokemonId, filteredPokemon]);
-
-  const handlePrevious = useCallback(() => {
-    if (selectedPokemonId === null) return;
-    const currentIndex = filteredPokemon.findIndex((pokemon) => pokemon.id === selectedPokemonId);
-    if (currentIndex > 0) {
-      setSelectedPokemonId(filteredPokemon[currentIndex - 1].id);
-    }
-  }, [selectedPokemonId, filteredPokemon]);
+  const detailNavigation = useMemo(() => {
+    if (selectedPokemonId === null) return {};
+    const index = filteredPokemon.findIndex(({ id }) => id === selectedPokemonId);
+    const national = keepNationalOrder || index === -1;
+    const direction = (step: -1 | 1) => {
+      const id = national ? selectedPokemonId + step : filteredPokemon[index + step]?.id;
+      if (id == null || id < 1 || id > MAX_POKEMON_ID) return undefined;
+      return () => {
+        // Crossing a matching species should still let the reverse arrow go back.
+        setKeepNationalOrder(national);
+        setSelectedPokemonId(id);
+      };
+    };
+    return {
+      navigationLabel: national ? 'National Dex' : 'Current results',
+      handlePrevious: direction(-1),
+      handleNext: direction(1),
+    };
+  }, [filteredPokemon, keepNationalOrder, selectedPokemonId]);
 
   const handleToggleFavorite = useCallback(
     (id: number) => {
@@ -208,8 +215,7 @@ export const useAppController = () => {
     // Handlers (local)
     handleSelectPokemon,
     handleCloseDetail,
-    handleNext,
-    handlePrevious,
+    ...detailNavigation,
     handleToggleFavorite,
     handleToggleAudio,
     handleToggleShiny,
