@@ -15,9 +15,32 @@ const member: TeamMember = {
 };
 function effects(changes: Partial<TeamMember>) {
   render(<EntryHazardAnalysis theme="light" team={[{ ...member, ...changes }]} />);
-  const row = screen.getByText(member.name).closest('tr')!;
+  const row = screen.getByText(changes.name ?? member.name).closest('tr')!;
   return [...row.cells].slice(1).map((cell) => cell.textContent);
 }
+
+it.each([
+  ['Wonder Guard', '', 'KO', 'KO'],
+  ['Wonder Guard', 'Focus Sash', 'KO', 'KO'],
+  ['Wonder Guard', 'Heavy-Duty Boots', 'Immune', 'Immune'],
+  ['Wonder Guard', 'Air Balloon', 'KO', 'Immune'],
+  ['Magic Guard', '', 'Immune', 'Immune'],
+  ['Levitate', '', 'KO', 'Immune'],
+  ['Levitate', 'Iron Ball', 'KO', 'KO'],
+])(
+  'Shedinja switching into Rock and Spikes with %s and %s',
+  (selectedAbility, selectedItem, rock, spikes) => {
+    const result = effects({
+      id: 292,
+      name: 'Shedinja',
+      types: ['bug', 'ghost'],
+      abilities: ['wonder-guard'],
+      selectedAbility,
+      selectedItem,
+    });
+    expect(result.slice(0, 2)).toEqual([rock, spikes]);
+  }
+);
 
 it('uses one ability, defaulting to the first, instead of granting every possible immunity', () => {
   expect(effects({})).toEqual(['12.5%', 'Susceptible', 'Susceptible', '-1 Speed']);

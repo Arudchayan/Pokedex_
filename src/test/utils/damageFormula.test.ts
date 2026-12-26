@@ -194,6 +194,17 @@ describe('Damage Formula Logic', () => {
       damageClass,
     });
 
+    it.each(['ruination', 'comeuppance'])('returns no damage rolls for %s', (name) => {
+      const attacker = createPokemon('attacker', ['dark']);
+      const defender = createPokemon('defender', ['normal']);
+      const move = createMove(name, 'dark', 1, name === 'ruination' ? 'special' : 'physical');
+      expect(calculateDamage({ attacker, defender, move })).toMatchObject({
+        min: 0,
+        max: 0,
+        rolls: [],
+      });
+    });
+
     it.each([
       ['levitate', 'ground'],
       ['flash-fire', 'fire'],

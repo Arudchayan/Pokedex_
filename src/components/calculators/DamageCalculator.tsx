@@ -6,7 +6,12 @@ import { fetchPokemonMovesQuery } from '../../services/pokemonMovesQuery';
 import { usePokemon } from '../../context/PokemonContext';
 import { NATURES, TYPE_COLORS, BATTLE_ITEMS } from '../../constants';
 import TypeBadge from '../charts/TypeBadge';
-import { calculateDamage, BattleContext, BattleStat } from '../../utils/damageFormula';
+import {
+  calculateDamage,
+  BattleContext,
+  BattleStat,
+  hasListedPower,
+} from '../../utils/damageFormula';
 import Modal from '../base/Modal';
 import CalculatorActionButton from './CalculatorActionButton';
 import PokemonAutocomplete from '../shared/PokemonAutocomplete';
@@ -102,7 +107,7 @@ const DamageCalculator: React.FC<DamageCalculatorProps> = ({
           level: 50,
           selectedMove: null,
           imageUrl: details.imageUrl,
-          moves: moves.filter((m) => m.power !== null && m.power > 0),
+          moves: moves.filter((m) => hasListedPower(m.power)),
           evs: { ...DEFAULT_EVS },
           ivs: { ...DEFAULT_IVS },
           nature: 'Hardy',
