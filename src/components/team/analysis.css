@@ -1,0 +1,110 @@
+.analysis-block {
+  border: 1px solid var(--guide-line);
+  border-radius: 12px;
+  color: var(--guide-ink);
+  background: var(--guide-panel);
+  overflow: hidden;
+}
+.analysis-block h3 {
+  font: 700 17px/1.3 var(--guide-display);
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--guide-ink);
+}
+.analysis-note {
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  background: var(--guide-soft);
+  color: var(--guide-muted);
+}
+.checklist-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 1px;
+  background: var(--guide-line);
+  overflow-wrap: anywhere;
+}
+.checklist-items > div {
+  background: var(--guide-panel);
+}
+.checklist-mark {
+  width: 24px;
+  flex-shrink: 0;
+  text-align: center;
+  line-height: 24px;
+  border-radius: 50%;
+  font-weight: 700;
+  color: var(--guide-muted);
+  background: var(--guide-soft);
+}
+.checklist-mark[data-present='true'] {
+  color: var(--guide-accent);
+  background: var(--guide-active);
+}
+.analysis-scroll:focus-visible {
+  outline: 3px solid var(--guide-accent);
+  outline-offset: -3px;
+}
+.analysis-hazards :is(th, td) {
+  padding: 10px 4px;
+}
+.analysis-hazards th:first-child {
+  padding-left: 8px;
+  position: sticky;
+  left: 0;
+  background: var(--guide-panel);
+  border-right: 1px solid var(--guide-line);
+  min-width: 94px;
+  max-width: 112px;
+  overflow-wrap: anywhere;
+}
+.analysis-hazards td {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.speed-entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  color: var(--guide-muted);
+}
+.speed-entry[data-roster='true'] {
+  background: var(--guide-active);
+  color: var(--guide-accent);
+}
+.analysis-summary {
+  display: grid;
+  gap: 14px;
+  color: var(--guide-ink);
+}
+.analysis-summary > div {
+  min-width: 0;
+}
+.analysis-summary dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  font-size: 12px;
+  color: var(--guide-muted);
+  text-align: center;
+}
+.analysis-summary dl div {
+  background: var(--guide-soft);
+  border-radius: 6px;
+  padding: 4px;
+}
+.analysis-summary dd {
+  color: var(--guide-ink);
+  font-size: 15px;
+  font-weight: 700;
+}
+.analysis-warning {
+  color: #942519;
+}
+.dark .analysis-warning {
+  color: #ffbda8;
+}

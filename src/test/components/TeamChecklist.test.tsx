@@ -47,6 +47,12 @@ describe('TeamChecklist', () => {
     expect(notDetected.length).toBeGreaterThan(0);
   });
 
+  it('recognizes hyphenated Showdown moves in each relevant category', () => {
+    const member = { ...mockTeam[0], selectedMoves: ['U-turn', 'Will-O-Wisp', 'Stealth-Rock'] };
+    render(<TeamChecklist team={[member]} theme="dark" />);
+    expect(screen.getAllByText('TestPokemon')).toHaveLength(3);
+  });
+
   it('handles mixed case move names', () => {
     const mixedCaseTeam: TeamMember[] = [
       {

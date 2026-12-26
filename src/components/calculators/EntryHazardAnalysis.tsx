@@ -102,26 +102,27 @@ const EntryHazardAnalysis: React.FC<EntryHazardAnalysisProps> = ({ team, theme }
   if (team.length === 0) return null;
 
   return (
-    <div
-      className={`mt-4 rounded-xl border overflow-hidden ${theme === 'dark' ? 'bg-black/20 border-white/10' : 'bg-white border-slate-200'}`}
-    >
+    <div className="analysis-block analysis-hazards">
       <div
         className={`px-4 py-3 border-b flex justify-between items-center ${theme === 'dark' ? 'border-white/10' : 'border-slate-100'}`}
       >
         <h3
           className={`text-sm font-bold uppercase tracking-wider flex items-center gap-2 ${theme === 'dark' ? 'text-slate-300' : 'text-slate-600'}`}
         >
-          <span className="text-lg">🚧</span> Entry Hazard Analysis
+          Entry Hazard Analysis
         </h3>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse">
+      <div
+        role="region"
+        aria-label="Entry hazards by Pokémon"
+        tabIndex={0}
+        className="overflow-x-auto analysis-scroll"
+      >
+        <table className="w-full text-left border-collapse" aria-label="Effect of each hazard">
           <thead>
-            <tr
-              className={`text-xs uppercase tracking-wider ${theme === 'dark' ? 'text-slate-500 bg-white/5' : 'text-slate-400 bg-slate-50'}`}
-            >
-              <th className="p-3 font-semibold">Pokemon</th>
+            <tr className="text-xs text-[var(--guide-muted)] bg-[var(--guide-soft)]">
+              <th className="p-3 font-semibold">Pokémon</th>
               <th className="p-3 font-semibold text-center">Stealth Rock</th>
               <th className="p-3 font-semibold text-center">Spikes</th>
               <th className="p-3 font-semibold text-center">Toxic Spikes</th>
@@ -136,16 +137,11 @@ const EntryHazardAnalysis: React.FC<EntryHazardAnalysisProps> = ({ team, theme }
                 key={member.id}
                 className={`transition-colors ${theme === 'dark' ? 'hover:bg-white/5' : 'hover:bg-slate-50'}`}
               >
-                <td className="p-3 flex items-center gap-2">
-                  <img
-                    src={member.imageUrl || undefined}
-                    className="w-8 h-8 object-contain"
-                    alt={member.name}
-                  />
+                <th scope="row" className="capitalize">
                   <span className={theme === 'dark' ? 'text-slate-200' : 'text-slate-700'}>
                     {member.name}
                   </span>
-                </td>
+                </th>
 
                 {/* Stealth Rock */}
                 <td className="p-3 text-center">
@@ -157,8 +153,8 @@ const EntryHazardAnalysis: React.FC<EntryHazardAnalysisProps> = ({ team, theme }
                           : 'bg-green-100 text-green-700'
                         : stealthRock.damage >= 25
                           ? theme === 'dark'
-                            ? 'bg-red-500/20 text-red-400 font-bold'
-                            : 'bg-red-100 text-red-700 font-bold'
+                            ? 'bg-red-500/20 text-red-200 font-bold'
+                            : 'bg-red-100 text-red-800 font-bold'
                           : theme === 'dark'
                             ? 'text-slate-400'
                             : 'text-slate-600'
@@ -191,8 +187,8 @@ const EntryHazardAnalysis: React.FC<EntryHazardAnalysisProps> = ({ team, theme }
                     className={`px-2 py-1 rounded ${
                       toxicSpikes.status === 'Absorbs'
                         ? theme === 'dark'
-                          ? 'bg-purple-500/20 text-purple-400 font-bold'
-                          : 'bg-purple-100 text-purple-700 font-bold'
+                          ? 'bg-purple-500/20 text-purple-200 font-bold'
+                          : 'bg-purple-100 text-purple-800 font-bold'
                         : toxicSpikes.status === 'Immune'
                           ? theme === 'dark'
                             ? 'bg-green-500/20 text-green-400'
@@ -227,16 +223,9 @@ const EntryHazardAnalysis: React.FC<EntryHazardAnalysisProps> = ({ team, theme }
           </tbody>
         </table>
       </div>
-      <div
-        className={`px-3 py-2 text-[10px] text-center border-t italic ${
-          theme === 'dark'
-            ? 'bg-white/5 border-white/10 text-slate-500'
-            : 'bg-slate-50 border-slate-100 text-slate-400'
-        }`}
-      >
-        Calculations account for Types, Items (e.g. Heavy-Duty Boots, Air Balloon), and Abilities
-        (e.g. Levitate, Magic Guard).
-      </div>
+      <p className="analysis-note">
+        Scroll across for all four hazards. Estimates include types, items and abilities.
+      </p>
     </div>
   );
 };

@@ -58,7 +58,8 @@ it.each([
     const select = await screen.findByLabelText('Ability');
     expect(select).toHaveValue(value);
     expect(select).toHaveDisplayValue(label);
-    expect(screen.getAllByRole('cell')[3]).toHaveTextContent(toxic);
+    const row = screen.getByRole('rowheader', { name: /weezing-galar/i }).closest('tr')!;
+    expect(row.cells[3]).toHaveTextContent(toxic);
     fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
     expect(save.mock.calls[0][0].selectedAbility).toBe(label);
     expect(
