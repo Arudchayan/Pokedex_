@@ -1,115 +1,46 @@
-import { test, expect } from '@playwright/test';
-import { skipWalkthroughOnboarding, dismissWelcomeModal } from './helpers';
+import { test, expect } from './fixtures';
+import { skipWalkthroughOnboarding } from './helpers';
 
 test('Full Team Builder Flow: Search, Add, DnD, Undo, Export', async ({ page }) => {
-  page.on('console', (msg) => console.log('PAGE LOG:', msg.text()));
-
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await skipWalkthroughOnboarding(page);
   await page.goto('/');
-  await dismissWelcomeModal(page);
+  const team = page.locator('aside[aria-label="Team builder"]');
+  const members = team.getByRole('article');
+  const cards = page.locator('[data-poke-id]');
+  await expect(cards.getByRole('button', { name: /View details for Bulbasaur/i })).toBeVisible();
 
-  // Wait for app to load
-  await expect(page.locator('input[type="search"]')).toBeVisible({ timeout: 10000 });
-
-  // Check for error state
-  const errorState = page.locator('text=Oops! Something went wrong');
-  if (await errorState.isVisible()) {
-    console.log('Error state detected! Clicking retry...');
-    await page.getByRole('button', { name: 'Retry' }).click();
+  for (const name of ['Pikachu', 'Charizard']) {
+    await page.locator('#main-search').fill(name);
+    await expect(cards).toHaveCount(1);
+    await expect(
+      cards.getByRole('button', { name: new RegExp(`View details for ${name}`, 'i') })
+    ).toBeVisible();
+    await cards.getByRole('button', { name: new RegExp(`^Add (${name} )?to team$`, 'i') }).click();
+    await expect(team).toContainText(new RegExp(name, 'i'));
   }
 
-  // Wait for data to load (wait for a specific pokemon like Bulbasaur)
-  // This ensures the initial fetch is done and we aren't just seeing placeholders
-  await page
-    .locator('[data-poke-id]')
-    .filter({ hasText: 'Bulbasaur' })
-    .first()
-    .waitFor({ state: 'visible', timeout: 30000 });
-
-  // Give UI a moment to settle after data load
-  await page.waitForTimeout(1000);
-
-  const searchInput = page.locator('#main-search');
-  const teamBuilder = page.locator('aside[aria-label="Team builder"]');
-  const addPokemonFromGrid = async (name: string) => {
-    await searchInput.click();
-    await searchInput.fill('');
-    await page.keyboard.type(name);
-
-    const pokemonCard = page.locator('[data-poke-id]').filter({
-      has: page.getByRole('button', { name: new RegExp(`^View details for ${name}$`, 'i') }),
-    });
-    await expect(pokemonCard).toBeVisible();
-
-    const addButton = pokemonCard.getByRole('button', { name: 'Add to team', exact: true });
-    await expect(addButton).toBeEnabled();
-    await addButton.click();
-
-    await expect(teamBuilder).toContainText(new RegExp(name, 'i'));
-  };
-
-  // 2. Search & Add Pikachu
-  await addPokemonFromGrid('Pikachu');
-
-  // 3. Search & Add Charizard
-  await addPokemonFromGrid('Charizard');
-
-  // Check slots are present
-  // TeamMemberSlot renders an <article> and has a drag handle button
-  const pikachuArticle = teamBuilder.locator('article').filter({ hasText: /Pikachu/i });
-  const charizardArticle = teamBuilder.locator('article').filter({ hasText: /Charizard/i });
-
-  await expect(pikachuArticle).toBeVisible();
-  await expect(charizardArticle).toBeVisible();
-
-  // Identify drag handles
-  // The handle has aria-label="Reorder {name}. Position {index}."
-  // Position is 1-based index.
-  // Using case-insensitive match because API data might be lowercase
-  const pikachuHandle = page.getByLabel(/Reorder Pikachu/i).first();
-  // Verify initial order (Pikachu top, Charizard bottom)
-  const articlesBefore = await teamBuilder.locator('article').allInnerTexts();
-  expect(articlesBefore[0]).toMatch(/Pikachu/i);
-  expect(articlesBefore[1]).toMatch(/Charizard/i);
-
-  // 4. DnD Reorder
-  // Use keyboard for reliable DnD with @dnd-kit (since manual mouse events are flaky in headless)
-  // Move Pikachu (top) down to Charizard (bottom)
-  await pikachuHandle.focus();
-  await expect(pikachuHandle).toBeFocused();
+  await expect(members).toHaveText([/Pikachu/i, /Charizard/i]);
+  const handle = team.getByRole('button', { name: /Reorder Pikachu/i });
+  await handle.focus();
+  await expect(handle).toBeFocused();
   await page.keyboard.press('Space');
-  await page.waitForTimeout(200);
+  await expect(handle).toHaveAttribute('aria-pressed', 'true');
+  // Wait for dnd-kit to measure the slots and announce each target before dropping.
+  const dragStatus = team.getByRole('status').filter({ hasText: /Draggable item 25/i });
+  await expect(dragStatus).toContainText('over droppable area 25');
   await page.keyboard.press('ArrowDown');
-  await page.waitForTimeout(200);
+  await expect(dragStatus).toContainText('over droppable area 6');
   await page.keyboard.press('Space');
+  await expect(members).toHaveText([/Charizard/i, /Pikachu/i]);
 
-  // Verify order changed
-  // Note: Drag and drop might take a moment or animation
-  await page.waitForTimeout(1000);
-  const articlesAfter = await teamBuilder.locator('article').allInnerTexts();
-  console.log('Articles after reorder:', articlesAfter);
-  expect(articlesAfter[0]).toMatch(/Charizard/i);
-  expect(articlesAfter[1]).toMatch(/Pikachu/i);
+  await team.getByRole('button', { name: 'Undo last action' }).click();
+  await expect(members).toHaveText([/Pikachu/i, /Charizard/i]);
 
-  // 5. Undo
-  const undoButton = page.locator('button[title="Undo"]');
-  await expect(undoButton).toBeEnabled();
-  await undoButton.click();
-
-  // Verify order reverted
-  const articlesReverted = await teamBuilder.locator('article').allInnerTexts();
-  expect(articlesReverted[0]).toMatch(/Pikachu/i);
-  expect(articlesReverted[1]).toMatch(/Charizard/i);
-
-  // 6. Export
-  const exportButton = page.locator('button[title="Export Team"]');
-  await exportButton.click();
-
-  const exportModal = page.getByRole('dialog', { name: /Export Team/i });
-  await expect(exportModal).toBeVisible();
-  await expect(exportModal).toContainText('Copy this text to share your team');
-
-  // Close modal to clean up (optional but good practice)
-  await exportModal.getByRole('button', { name: 'Close' }).click();
-  await expect(exportModal).not.toBeVisible();
+  await team.getByRole('button', { name: 'Export team' }).click();
+  const dialog = page.getByRole('dialog', { name: /Export Team/i });
+  await expect(dialog).toContainText('Copy this text to share your team');
+  await expect(dialog.getByRole('textbox')).toHaveValue('Pikachu\n\nCharizard');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).not.toBeVisible();
 });

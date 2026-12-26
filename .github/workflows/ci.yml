@@ -65,11 +65,8 @@ jobs:
       - name: Import boundaries
         run: npm run check:boundaries
 
-      - name: Domain test coverage gate
+      - name: Unit tests and domain coverage gate
         run: npm run check:domain-tests
-
-      - name: Unit tests
-        run: npm test
 
       - name: Build
         run: npm run build
@@ -100,3 +97,13 @@ jobs:
 
       - name: Run Playwright tests
         run: npx playwright test
+
+      - name: Upload Playwright failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failures
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { skipWalkthroughOnboarding, dismissWelcomeModal } from './helpers';
 
 test('Detail deep-link opens Pikachu from ?pokemon=25', async ({ page }) => {
@@ -22,7 +22,10 @@ test('Detail deep-link opens Pikachu from ?pokemon=25', async ({ page }) => {
 
   await expect(detailDialog).toBeVisible({ timeout: 30000 });
   await expect(detailDialog.getByRole('heading', { name: /Pikachu/i })).toBeVisible();
-  await expect(page).toHaveTitle(/Pikachu/i);
+  await expect(page).toHaveTitle('Pikachu · Pokédex');
+  await page.keyboard.press('Escape');
+  await expect(detailDialog).not.toBeVisible();
+  await expect(page).toHaveTitle('Pokédex · Pokémon Field Guide & Team Builder');
 });
 
 test('Path deep-link /pokemon/25 normalizes to ?pokemon=25 and opens Pikachu', async ({ page }) => {
