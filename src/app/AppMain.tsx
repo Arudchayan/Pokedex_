@@ -738,13 +738,7 @@ export default function AppMain({ controller, teamAnchor }: Props) {
               aria-labelledby={fullBuilderTitleId}
               tabIndex={-1}
             >
-              <div
-                className={`flex items-center justify-between gap-3 px-4 py-3 border-b shrink-0 ${
-                  theme === 'dark' || isCyberpunk
-                    ? 'bg-slate-950 border-white/10 text-white'
-                    : 'bg-white border-slate-200 text-slate-900'
-                }`}
-              >
+              <div className="flex items-center justify-between gap-3 px-4 py-2 border-b shrink-0 bg-[var(--guide-panel)] text-[var(--guide-ink)] border-[var(--guide-line)]">
                 <h2
                   id={fullBuilderTitleId}
                   ref={fullBuilderHeadingRef}
@@ -756,21 +750,13 @@ export default function AppMain({ controller, teamAnchor }: Props) {
                 <button
                   type="button"
                   onClick={() => setMobileFullBuilderOpen(false)}
-                  className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors ${
-                    theme === 'dark' || isCyberpunk
-                      ? 'text-slate-300 hover:bg-white/10 hover:text-white'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
+                  className="rounded-lg px-3 min-h-11 text-sm font-semibold text-[var(--guide-accent)] hover:bg-[var(--guide-active)]"
                   aria-label="Done, close full team builder"
                 >
                   Done
                 </button>
               </div>
-              <div
-                className={`flex-1 overflow-y-auto overscroll-contain p-3 ${
-                  theme === 'dark' || isCyberpunk ? 'bg-slate-950' : 'bg-slate-50'
-                }`}
-              >
+              <div className="flex-1 overflow-y-auto overscroll-contain p-3 bg-[var(--guide-paper)]">
                 <Suspense
                   fallback={
                     <div

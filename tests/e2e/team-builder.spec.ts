@@ -1,6 +1,48 @@
 import { test, expect } from './fixtures';
 import { skipWalkthroughOnboarding } from './helpers';
 
+test('a short desktop sidebar can reach the saved library without losing the roster', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await skipWalkthroughOnboarding(page);
+  await page.goto('/');
+  const team = page.getByRole('complementary', { name: 'Team builder' });
+  await expect(team.getByRole('button', { name: /Add a Pokémon to slot/ })).toHaveCount(6);
+  const trainerCard = team.getByRole('button', { name: 'Show trainer card' });
+  await expect(trainerCard).toHaveCount(0);
+  const tools = team.getByText('Team tools', { exact: true });
+  await tools.press('Enter');
+  await expect(trainerCard).toBeVisible();
+  await tools.press('Enter');
+  await expect(trainerCard).toHaveCount(0);
+  await page
+    .locator('[data-poke-id="4"]')
+    .getByRole('button', { name: /add to team/i })
+    .click();
+  await page
+    .locator('[data-poke-id="6"]')
+    .getByRole('button', { name: /add to team/i })
+    .click();
+  await expect(team).toContainText('2 weak to Water by type.');
+  await expect(trainerCard).toBeVisible();
+  await team.getByRole('button', { name: 'Random team members for empty slots' }).click();
+  await expect(team).toContainText('5/6');
+  const last = team.getByRole('button', { name: 'Show Details' });
+  await last.focus();
+  await expect(last).toBeInViewport({ ratio: 1 });
+  expect(await team.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollTop > 0)).toBe(
+    true
+  );
+  const save = team.getByRole('button', { name: 'Save or load a team' });
+  await save.click();
+  await expect(page.getByRole('dialog', { name: 'Saved Teams' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(save).toBeFocused();
+  await expect(team.getByRole('article')).toHaveCount(5);
+});
+
 for (const width of [320, 1440]) {
   test(`rapid team changes leave one usable notification at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 320 ? 568 : 900 });

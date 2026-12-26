@@ -68,6 +68,9 @@ describe('TeamBuilder', () => {
     expect(screen.getByRole('button', { name: 'Save or load a team' })).toHaveTextContent('Save');
     expect(screen.getByTitle('Undo')).toBeDisabled();
     expect(screen.getByTitle('Export Team')).toHaveTextContent('Export');
+    expect(screen.getByLabelText('Show trainer card')).not.toBeVisible();
+    fireEvent.click(screen.getByText('Team tools'));
+    expect(screen.getByRole('button', { name: 'Show trainer card' })).toBeVisible();
   });
 
   it('renders current team members', () => {
@@ -76,6 +79,43 @@ describe('TeamBuilder', () => {
     expect(screen.getByText('2/6')).toBeInTheDocument();
     expect(screen.getByText('bulbasaur')).toBeInTheDocument();
     expect(screen.getByText('charmander')).toBeInTheDocument();
+  });
+
+  it('uses combined typings for a shared weakness and distinguishes immunity from resistance', () => {
+    const water = [7, 8].map((id) => ({
+      ...mockTeam[0],
+      id,
+      name: `water-${id}`,
+      types: ['water'],
+    }));
+    const ground = { ...mockTeam[0], id: 330, name: 'flygon', types: ['ground', 'dragon'] };
+    const view = renderWithProvider(<TeamBuilder {...defaultProps} team={water} />);
+    expect(screen.getByText(/2 weak to Electric by type. Look for a partner/)).toBeVisible();
+    view.rerender(<TeamBuilder {...defaultProps} team={[...water, ground]} />);
+    expect(screen.getByText(/2 weak to Electric by type/)).toHaveTextContent('flygon is immune.');
+    view.rerender(<TeamBuilder {...defaultProps} team={[...water, mockTeam[0]]} />);
+    expect(screen.getByText(/2 weak to Electric by type/)).toHaveTextContent(
+      'bulbasaur resists it.'
+    );
+    view.rerender(
+      <TeamBuilder {...defaultProps} team={[...water, { ...ground, detailsUnavailable: true }]} />
+    );
+    expect(screen.queryByText(/weak to Electric/)).toBeNull();
+  });
+
+  it('keeps history and sharing available at capacity without offering a random replacement', () => {
+    const team = Array.from({ length: 6 }, (_, i) => ({
+      ...mockTeam[1],
+      id: i + 1,
+      name: `fire-${i}`,
+    }));
+    renderWithProvider(<TeamBuilder {...defaultProps} team={team} />);
+    expect(screen.getByText('6/6')).toBeVisible();
+    expect(screen.getByText(/6 weak to .*No teammate resists it/)).toBeVisible();
+    expect(screen.queryByText(/Slot \d+/)).toBeNull();
+    expect(screen.getByRole('button', { name: /Random team/ })).toBeDisabled();
+    expect(screen.getByTitle('Redo')).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Share team link' })).toBeEnabled();
   });
 
   it('renders empty slots', () => {
