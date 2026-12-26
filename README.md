@@ -8,6 +8,16 @@
 
 Look up the first 1,025 National Dex entries, compare stats and plan a team. Search by a printed name such as `Mr. Mime` or a Dex number such as `#0025`. Press `/` to jump to search.
 
+If PokéAPI is unavailable on your first visit, choose **Browse backup catalog** for a dated copy. **Refresh live catalog** checks for updates without reloading the page. Some details still need PokéAPI.
+
+Open **Tools → Keyboard Shortcuts** to disable global character shortcuts or turn them back on. For smaller image downloads, choose **List View**. The browser remembers these preferences when local storage is available.
+
+Grid cards and profiles show animated GIF sprites. Use the pause button in either header to switch both to still illustrations. Use **Sprite Style** in a profile to see artwork from another generation.
+
+Three random Pokémon walk along the bottom of the screen on a first visit. You can tap through them. Open **Tools → Pokémon Walkers** to turn them off, choose a roster or move them **Above catalog**. Existing walker settings take precedence. With **Interactive** on, drag a walker, tap it and tap a destination, or use the arrow keys and Enter. Escape cancels the move.
+
+The GIF button also pauses roster previews. Walkers have their own on/off switch. Reduced motion, reduced data, Save-Data and connections reported as 3G or slower pause both kinds of motion.
+
 [Live site](https://pokedex.arudchayan.com/) · [Release checks and measurements](docs/field-guide.md)
 
 ![Home View](assets/screenshots/home.png)
@@ -17,12 +27,12 @@ Look up the first 1,025 National Dex entries, compare stats and plan a team. Sea
 ### Core Pokédex
 
 - **Search & Filter**: Find Pokémon by name, ID, type, generation, or base stat total
-- **Detailed Views**: Stats, abilities, evolution chains, flavor text, and move sets
+- **Species profiles**: Inspect stats, abilities, moves and evolution routes. Select an evolution item for details. Game labels are examples.
 - **Shiny Sprites**: Toggle shiny mode globally with `Shift + S`
-- **Display options**: Switch between illustrations and stat rows, then scroll continuously or browse by page
+- **Display options**: Switch between animated sprites, still illustrations and stat rows, then scroll continuously or browse by page
 - **Audio**: Authentic Pokémon cries from PokeAPI (toggleable)
 - **Favorites**: Star Pokémon to save them locally and filter the catalog to just your favorites
-- **Comparison**: Compare up to 4 Pokémon side-by-side
+- **Comparison**: Compare up to four Pokémon side by side. **Share Comparison** copies only the species in that comparison.
 
 ![Pokemon Details](assets/screenshots/details.png)
 
@@ -31,22 +41,25 @@ Look up the first 1,025 National Dex entries, compare stats and plan a team. Sea
 - **6-Pokémon Teams**: Drag & drop interface for building teams
 - **Regional forms**: Keep supported varieties through editing, backup, shared links and Showdown export
 - **Moves**: Filter learnsets by game and check which selected moves are unavailable there. Other legality rules may apply.
-- **Type Coverage Analysis**: Review weaknesses, resistances and attacking coverage against single types
+- **Type coverage**: The offensive matrix counts teammates. The move summary counts attacks. Choose **Edit moves** to replace a type estimate with selected moves.
 - **Stats Radar**: Visualize average team stats
 - **Import/Export**: Share teams in Showdown format via clipboard
-- **Team Analytics**: Identify common vulnerabilities and resistances
+- **Team analytics**: Check shared weaknesses, speed and expected entry hazard effects with the selected ability and held item
+- **Saved teams**: Search the whole library by team name or species. Export a trainer card in either orientation.
 
 ![Team Builder](assets/screenshots/team-builder.png)
 
 ### Back up and recover teams
 
-Use **Tools → Data Management → Download JSON** to save a copy of your collection. The library holds 50 teams. At capacity, back up the collection and explicitly delete a team in **Saved Teams** before adding another. A draft import survives switching dialogs in the same tab. Reloading clears it.
+Use **Tools → Data Management → Download JSON** to save a copy of your collection. The library holds 50 teams. At capacity, back up the collection and delete a team in **Saved Teams** before adding another. Data Management keeps a Showdown import draft while you switch dialogs in the same tab. Reloading clears it. Copy text from Team Export and any pasted backup JSON before closing those dialogs.
 
 If the app cannot read your saved data, download the original on the recovery screen. Repair is available when one extra trailing character is the problem. Repair and reset both require a verified local copy of the original. Avoid clearing site data while recovering a collection.
 
+If a different tab changes your collection, copy any drafts and export your current work before reloading. Anyone with a team link can read its contents. If the team exceeds the link size limit, use a JSON backup instead.
+
 ### Damage Calculator
 
-- **Advanced Damage Calculator**: Simulate battles with real stats
+- **Damage estimates**: Check 16 damage rolls with supported modifiers. Moves with variable or placeholder power may be unavailable.
 - **Customization**: Adjust EVs (0-252), IVs (0-31), natures, and held items
 - **Move Selection**: Choose from actual move pools
 - **Damage Ranges**: Visual health bar showing expected damage
@@ -82,7 +95,7 @@ Test your knowledge with "dle" style challenges:
 - **Styling**: Tailwind CSS 3.4
 - **State**: Zustand + React Query
 - **Data**: PokeAPI GraphQL endpoint
-- **Storage**: IndexedDB via idb-keyval
+- **Storage**: IndexedDB for the catalog, local storage for teams and preferences, and Cache Storage for offline assets
 - **Testing**: Vitest + Playwright
 - **PWA**: Offline support with vite-plugin-pwa
 
@@ -155,7 +168,7 @@ src/
 - **Code Splitting**: Modal-based lazy loading for tools and detail views
 - **PWA Caching**: Reopen the catalog offline after a successful load and service worker activation. Uncached details and images still require a connection.
 - **Memoization**: Optimized re-renders with React.memo and useMemo
-- **IndexedDB**: Fast local persistence
+- **IndexedDB**: Reuse the local catalog while checking for an update
 
 ## Accessibility
 
@@ -178,7 +191,7 @@ src/
 
 Browser automation runs in Chromium. Use an up-to-date browser for offline access and cross-tab saves. The [release review](docs/field-guide.md) records the devices and workflows tested.
 
-Team and preference persistence requires Web Locks and local storage on HTTPS or localhost.
+Team persistence requires Web Locks and local storage on HTTPS or localhost. Individual preferences such as sprite playback use local storage separately.
 Tabs serialize writes and check for changes before committing. If another tab wrote first,
 copy any draft or export your data before reloading the latest version. Without Web Locks,
 existing data stays readable and edits stay in memory; saves and restores are disabled.
@@ -191,7 +204,7 @@ Accepted team links remain in the URL until the snapshot is saved.
 The app is a single-page app with a deliberately small set of entry routes:
 
 - `/` — home/list. `?search=<term>` applies the search term and `?dex=<dex>` selects a dex from the Dex control on a cold load. Supported dex values are `national`, `kanto`, `original-johto`, `hoenn`, `original-sinnoh`, `original-unova`, `kalos-central`, `original-alola`, `galar`, `hisui`, and `paldea`. Invalid or missing values are ignored.
-- `/pokemon/<id>` — supported deep link for a Pokémon (ids 1–1025). Production redirects it to `/?pokemon=<id>`; dev, preview, and service-worker navigations normalize it client-side before the first render.
+- `/pokemon/<id>` — supported deep link for a Pokémon (IDs 1–1025). Vercel redirects to `/?pokemonPath=<id>`. Before the first render the app normalizes that marker or the original path to `/?pokemon=<id>`.
 - Every other path is not an app route. Vercel returns a 404, and the service worker only serves the cached shell for `/` and valid `/pokemon/<id>` paths. Unknown paths are left to the network.
 
 Existing query state such as `?pokemon=<id>`, `?compare=<ids>`, `?team=<ids>`, and `?team_data=<data>` continues to work alongside these entry routes.
@@ -236,6 +249,7 @@ npm run check
 ## Acknowledgments
 
 - Pokémon data from [PokeAPI](https://pokeapi.co/)
+- Animated sprites from the [PokéAPI sprite collection](https://github.com/PokeAPI/sprites), [Pokémon Showdown](https://play.pokemonshowdown.com/) and [the walker pack](https://github.com/Arudchayan/vscode-pokemon)
 - Sprites and cries © The Pokémon Company
 - Built with [React](https://react.dev/), [Vite](https://vitejs.dev/), and [Tailwind CSS](https://tailwindcss.com/)
 

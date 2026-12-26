@@ -39,7 +39,9 @@ test('the production worker separates artwork and reuses current and legacy imag
     return keys
       .flat()
       .map((request) => new URL(request.url).pathname)
-      .filter((url) => url.startsWith(path) || url === '/index.html');
+      .filter(
+        (url) => url.startsWith(path) || url.startsWith('/catalog/') || url === '/index.html'
+      );
   }, thumb);
   expect(precached).toEqual(['/index.html']);
   const images = page.locator('.dex-art img');
