@@ -1,6 +1,7 @@
 import './tool-directory.css';
 
 const symbols = {
+  keyboard: 'M2 5h20v14H2ZM6 9h.5M10 9h.5M14 9h.5M18 9h.5M7 12h.5M11 12h.5M15 12h.5M8 15h8',
   move: 'M12 3 9 9l-6 3 6 3 3 6 3-6 6-3-6-3Z',
   ability: 'M13 2 4 14h7l-1 8 10-13h-8Z',
   item: 'M5 8h14l2 13H3ZM9 8V6a3 3 0 0 1 6 0v2M8 13h8',
@@ -49,6 +50,7 @@ export type ToolItem = {
 };
 
 type Action =
+  | 'keyboard'
   | 'move'
   | 'ability'
   | 'item'
@@ -101,6 +103,7 @@ export function toolGroups(
       title: 'Settings & help',
       items: [
         ...preferences,
+        item('keyboard', 'Keyboard Shortcuts'),
         item('guide', 'Start Walkthrough'),
         item('walk', 'Pokémon Walkers'),
         item('data', 'Data Management'),

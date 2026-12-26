@@ -55,7 +55,8 @@ describe('AppHeader', () => {
     expect(menu).toHaveClass('overscroll-contain');
 
     const items = within(menu).getAllByRole('menuitem');
-    expect(items).toHaveLength(16);
+    expect(items).toHaveLength(17);
+    expect(within(menu).getByRole('menuitem', { name: 'Keyboard Shortcuts' })).toBeVisible();
     expect(items[0]).toHaveTextContent('Move Dex');
 
     // Previously unreachable destinations stay inside the scroll container.

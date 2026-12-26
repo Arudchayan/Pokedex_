@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useShortcutStore } from '../../store/useShortcutStore';
 import { MAX_INPUT_LENGTH } from '../../utils/securityUtils';
 
 const editingSelector =
@@ -26,10 +27,12 @@ const SearchBar: React.FC<SearchBarProps> = ({
   inputRef: externalRef,
 }) => {
   const [localValue, setLocalValue] = useState(value);
+  const shortcutsEnabled = useShortcutStore((s) => s.enabled);
   const internalRef = React.useRef<HTMLInputElement>(null);
   const inputRef = externalRef || internalRef;
 
   useEffect(() => {
+    if (!shortcutsEnabled) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (
         e.key === '/' &&
@@ -53,7 +56,7 @@ const SearchBar: React.FC<SearchBarProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [inputRef]);
+  }, [inputRef, shortcutsEnabled]);
 
   // Sync local state if prop changes externally (e.g. clear filters)
   useEffect(() => {
@@ -116,7 +119,7 @@ const SearchBar: React.FC<SearchBarProps> = ({
         onChange={handleChange}
         maxLength={MAX_INPUT_LENGTH}
         placeholder={
-          id === 'main-search'
+          id === 'main-search' || !shortcutsEnabled
             ? placeholder
             : isCyberpunk
               ? `${placeholder} [/]`
@@ -131,7 +134,7 @@ const SearchBar: React.FC<SearchBarProps> = ({
               : 'border-slate-300 bg-white text-slate-900 placeholder-slate-400 focus:ring-primary-500 focus:border-primary-500'
         }`}
       />
-      {!localValue && id === 'main-search' && (
+      {shortcutsEnabled && !localValue && id === 'main-search' && (
         <kbd aria-hidden="true" className="guide-key">
           /
         </kbd>
