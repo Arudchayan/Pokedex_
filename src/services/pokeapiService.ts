@@ -1,5 +1,5 @@
 import { get, set, del } from 'idb-keyval';
-import { MAX_POKEMON_ID, POKEDEX_OPTIONS } from '../constants';
+import { CATALOG_SNAPSHOT_DATE, MAX_POKEMON_ID, POKEDEX_OPTIONS } from '../constants';
 import {
   PokemonListItem,
   PokemonDetails,
@@ -300,8 +300,50 @@ const refreshCatalog = async (signal?: AbortSignal, stale?: PokemonListItem[]) =
     signal
   );
 
+  const processed = processCatalog(data.pokemon, stale);
+  signal?.throwIfAborted();
+  scheduleIdleTask(async () => {
+    try {
+      await set(CACHE_KEY, processed);
+      await set(CACHE_TIMESTAMP_KEY, Date.now());
+    } catch (e) {
+      console.warn('Failed to cache pokemon list', e);
+    }
+  });
+  return processed;
+};
+
+/** The optional snapshot must never refresh the live catalog's IndexedDB timestamp. */
+export async function fetchCatalogSnapshot(signal: AbortSignal) {
+  const timeout = AbortSignal.timeout(15000);
+  const response = await fetch(`/catalog/${CATALOG_SNAPSHOT_DATE}.ndjson`, {
+    signal: AbortSignal.any?.([signal, timeout]) ?? timeout,
+    credentials: 'omit',
+    mode: 'same-origin',
+  });
+  if (!response.ok) throw new Error('Catalog snapshot unavailable');
+  const lines = (await response.text()).trim().split('\n');
+  signal.throwIfAborted();
+  if (lines.length !== MAX_POKEMON_ID) throw new Error('Incomplete catalog snapshot');
+  const rows: FetchAllPokemonQuery['pokemon'] = lines.map((line) => JSON.parse(line));
+  const catalog = processCatalog(rows);
+  if (
+    catalog.some(
+      (entry, index) =>
+        entry.id !== index + 1 ||
+        entry.stats.length !== 6 ||
+        !entry.abilities.length ||
+        !entry.types.length
+    )
+  ) {
+    throw new Error('Invalid catalog snapshot');
+  }
+  return catalog;
+}
+
+function processCatalog(rows: FetchAllPokemonQuery['pokemon'], stale?: PokemonListItem[]) {
   const ids = new Set<number>();
-  const processed = data.pokemon.map((p) => {
+  const processed = rows.map((p) => {
     if (
       !p ||
       !isSafeString(p.name) ||
@@ -313,7 +355,7 @@ const refreshCatalog = async (signal?: AbortSignal, stale?: PokemonListItem[]) =
       throw new Error('Invalid or duplicate Pokémon catalog row');
     }
     ids.add(p.id);
-    // Prefer static PokeAPI sprites for the catalog list (animated Showdown GIFs are reserved for detail).
+    // Compact sprites are used in List View and on limited connections.
     const genericSprite = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${p.id}.png`;
     const genericShinySprite = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/${p.id}.png`;
     const flavorText = sanitizeString(
@@ -346,7 +388,6 @@ const refreshCatalog = async (signal?: AbortSignal, stale?: PokemonListItem[]) =
     };
   });
 
-  signal?.throwIfAborted();
   // This query covers the entire national catalog. Never replace it with a subset,
   // even if every returned row is valid or new IDs conceal missing ones.
   if (
@@ -356,17 +397,8 @@ const refreshCatalog = async (signal?: AbortSignal, stale?: PokemonListItem[]) =
   ) {
     throw new Error('Invalid or incomplete Pokémon catalog');
   }
-  scheduleIdleTask(async () => {
-    try {
-      await set(CACHE_KEY, processed);
-      await set(CACHE_TIMESTAMP_KEY, Date.now());
-    } catch (e) {
-      console.warn('Failed to cache pokemon list', e);
-    }
-  });
-
   return processed;
-};
+}
 
 export interface Move {
   id: number;

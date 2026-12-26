@@ -1,4 +1,16 @@
-import { useState, useEffect, useId, useRef, Suspense, lazy, useCallback, useMemo } from 'react';
+import {
+  useState,
+  useEffect,
+  useId,
+  useRef,
+  Suspense,
+  lazy,
+  useCallback,
+  useMemo,
+  useContext,
+} from 'react';
+import { CatalogBackup } from '../context/CatalogBackup';
+import { CATALOG_SNAPSHOT_DATE } from '../constants';
 import ReactDOM from 'react-dom';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import FilterControls from '../components/layout/FilterControls';
@@ -190,12 +202,18 @@ export default function AppMain({ controller, teamAnchor }: Props) {
   );
 
   const resultsRef = useRef<HTMLDivElement>(null);
+  const backup = useContext(CatalogBackup);
   const retryButtonRef = useRef<HTMLButtonElement>(null);
   const focusAfterRetryRef = useRef(false);
   const retryWasInFlightRef = useRef(false);
   const retryOutcomeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [retryStatus, setRetryStatus] = useState('');
   const isInitialLoading = loading && !error;
+  const backupStatus = backup?.pending
+    ? 'Loading backup catalog…'
+    : backup?.failed
+      ? 'Could not load the backup. Check your connection and try again.'
+      : '';
 
   const handleRetry = () => {
     if (isRetrying) return;
@@ -225,7 +243,13 @@ export default function AppMain({ controller, teamAnchor }: Props) {
     retryOutcomeTimerRef.current = setTimeout(() => {
       retryOutcomeTimerRef.current = null;
       retryWasInFlightRef.current = false;
-      setRetryStatus(error ? `Retry failed. ${error}` : 'Pokemon data loaded.');
+      setRetryStatus(
+        error
+          ? `Retry failed. ${error}`
+          : backup?.active
+            ? 'Live catalog unavailable. Still showing the backup.'
+            : 'Pokemon data loaded.'
+      );
     }, 0);
 
     return () => {
@@ -234,7 +258,7 @@ export default function AppMain({ controller, teamAnchor }: Props) {
         retryOutcomeTimerRef.current = null;
       }
     };
-  }, [isRetrying, error]);
+  }, [isRetrying, error, backup?.active]);
 
   // Keep keyboard focus anchored to whichever state replaces the Retry button,
   // but only when focus was ours to begin with. If the user has moved on to
@@ -527,16 +551,35 @@ export default function AppMain({ controller, teamAnchor }: Props) {
                 tech may defer announcements for updates inside a busy container.
               */}
               <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">
-                {isInitialLoading ? 'Loading Pokemon...' : retryStatus}
+                {isInitialLoading
+                  ? 'Loading Pokemon...'
+                  : error && !isRetrying && backupStatus
+                    ? backupStatus
+                    : retryStatus}
               </p>
 
+              {backup?.active && !error && (
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--guide-soft)] px-4 py-2 text-sm text-[var(--guide-ink)]">
+                  <p role="status">
+                    Backup catalog from {CATALOG_SNAPSHOT_DATE}. Some details need PokéAPI.
+                  </p>
+                  <button
+                    className="min-h-11 font-bold underline"
+                    type="button"
+                    disabled={backup.refreshing || isRetrying}
+                    onClick={handleRetry}
+                  >
+                    {backup.refreshing ? 'Refreshing…' : 'Refresh live catalog'}
+                  </button>
+                </div>
+              )}
               <div>
                 <div
                   ref={resultsRef}
                   data-tour="pokemon-grid"
                   role="region"
                   aria-label="Pokemon results"
-                  aria-busy={isInitialLoading || Boolean(isRetrying)}
+                  aria-busy={isInitialLoading || Boolean(isRetrying || backup?.pending)}
                   tabIndex={-1}
                   className="outline-none"
                 >
@@ -667,7 +710,7 @@ export default function AppMain({ controller, teamAnchor }: Props) {
                       ref={retryButtonRef}
                       type="button"
                       onClick={handleRetry}
-                      disabled={isRetrying}
+                      disabled={isRetrying || backup?.pending}
                       aria-busy={isRetrying}
                       className={`mt-6 inline-flex items-center gap-2 rounded-full border px-6 py-2 text-sm font-semibold transition disabled:cursor-wait disabled:opacity-70 ${
                         theme === 'dark'
@@ -683,6 +726,25 @@ export default function AppMain({ controller, teamAnchor }: Props) {
                       )}
                       {isRetrying ? 'Retrying...' : 'Retry'}
                     </button>
+                    {backup && (
+                      <div className="mt-4 text-sm">
+                        <button
+                          type="button"
+                          className="min-h-11 font-bold underline disabled:opacity-70"
+                          onClick={() => {
+                            resultsRef.current?.focus();
+                            backup.open();
+                          }}
+                          disabled={isRetrying || backup.pending}
+                        >
+                          Browse backup catalog
+                        </button>
+                        <p>
+                          {backupStatus ||
+                            `PokéAPI data from ${CATALOG_SNAPSHOT_DATE}. Some details may be unavailable.`}
+                        </p>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
