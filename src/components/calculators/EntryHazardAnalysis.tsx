@@ -1,6 +1,7 @@
 import React, { useMemo, memo } from 'react';
 import { TeamMember } from '../../types';
 import { TYPE_RELATIONS } from '../../constants';
+import { abilityKey } from '../../utils/teamAbility';
 
 interface EntryHazardAnalysisProps {
   team: TeamMember[];
@@ -12,26 +13,16 @@ const EntryHazardAnalysis: React.FC<EntryHazardAnalysisProps> = ({ team, theme }
     return team.map((member) => {
       // 1. Check Immunities (Item/Ability)
       const item = (member.selectedItem || '').toLowerCase();
-      // Use selectedAbility if set, otherwise check the abilities list for Levitate/Magic Guard
-      // Note: member.abilities is string[]
-      const abilityName = (member.selectedAbility || '').toLowerCase();
-      const possibleAbilities = (member.abilities || []).map((a) => a.toLowerCase());
+      const abilities = member.selectedAbility
+        ? [abilityKey(member.selectedAbility)]
+        : (member.abilities ?? []).map(abilityKey);
 
       const hasHeavyDutyBoots = item === 'heavy-duty boots';
-      const hasMagicGuard =
-        abilityName === 'magic guard' ||
-        (!member.selectedAbility && possibleAbilities.includes('magic guard'));
-      const hasLevitate =
-        abilityName === 'levitate' ||
-        (!member.selectedAbility && possibleAbilities.includes('levitate'));
+      const hasMagicGuard = abilities.includes('magic-guard');
+      const hasLevitate = abilities.includes('levitate');
       const hasAirBalloon = item === 'air balloon';
-      const hasClearBody =
-        abilityName === 'clear body' ||
-        (!member.selectedAbility && possibleAbilities.includes('clear body'));
-      const hasWhiteSmoke =
-        abilityName === 'white smoke' ||
-        (!member.selectedAbility && possibleAbilities.includes('white smoke')); // similar to Clear Body
-      // Full Metal Body?
+      const hasClearBody = abilities.includes('clear-body');
+      const hasWhiteSmoke = abilities.includes('white-smoke');
 
       const isFlying = member.types.some((t) => t.toLowerCase() === 'flying');
       const isGrounded = !isFlying && !hasLevitate && !hasAirBalloon;
