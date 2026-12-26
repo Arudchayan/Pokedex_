@@ -1,22 +1,49 @@
 import React from 'react';
 import ReactDOM from 'react-dom';
-import { useToast } from '../../context/ToastContext';
+import { toastSlot, useToast } from '../../context/ToastContext';
 import Toast from './Toast';
 
+function modalOpen() {
+  return document.querySelector('[aria-modal="true"]:not([aria-hidden="true"]), dialog[open]');
+}
+
+function focusedToastId() {
+  return document.activeElement?.closest<HTMLElement>('[data-toast-id]')?.dataset.toastId;
+}
+
 const ToastContainer: React.FC = () => {
-  const { toasts, removeToast } = useToast();
+  const { toasts, removeToast, setToastFocused } = useToast();
+  const previous = React.useRef<HTMLElement | null>(null);
+
+  const dismiss = React.useCallback(
+    (id: string, restoreFocus: boolean) => {
+      const target = previous.current;
+      if (
+        restoreFocus &&
+        focusedToastId() === id &&
+        !modalOpen() &&
+        target?.isConnected &&
+        !target.closest(
+          '[hidden], [inert], [aria-hidden="true"], [aria-disabled="true"], :disabled'
+        )
+      ) {
+        target.focus({ preventScroll: true });
+      }
+      removeToast(id);
+    },
+    [removeToast]
+  );
 
   React.useEffect(() => {
     if (!toasts.length) return;
     function handleEscape(event: KeyboardEvent) {
       if (event.key !== 'Escape' || event.defaultPrevented || event.repeat) return;
-      if (document.querySelector('[aria-modal="true"]:not([aria-hidden="true"])')) return;
-      const focused = document.activeElement?.closest<HTMLElement>('[data-toast-id]');
-      removeToast(focused?.dataset.toastId ?? toasts[toasts.length - 1].id);
+      if (modalOpen()) return;
+      dismiss(focusedToastId() ?? toasts[toasts.length - 1].id, true);
     }
     document.addEventListener('keydown', handleEscape);
     return () => document.removeEventListener('keydown', handleEscape);
-  }, [toasts, removeToast]);
+  }, [toasts, dismiss]);
 
   if (toasts.length === 0) return null;
 
@@ -27,8 +54,24 @@ const ToastContainer: React.FC = () => {
     >
       {/* Toast wrapper needs pointer-events-auto so clicks work on toasts but pass through container */}
       {toasts.map((toast) => (
-        <div key={toast.id} data-toast-id={toast.id} className="pointer-events-auto shrink-0">
-          <Toast toast={toast} onRemove={removeToast} />
+        <div
+          key={toastSlot(toast)}
+          data-toast-id={toast.id}
+          className="pointer-events-auto shrink-0"
+          onFocus={(event) => {
+            const from = event.relatedTarget;
+            if (from instanceof Node && event.currentTarget.contains(from)) return;
+            previous.current = from instanceof HTMLElement ? from : null;
+            setToastFocused(toast, true);
+          }}
+          onBlur={(event) => {
+            const to = event.relatedTarget;
+            if (to instanceof Node && event.currentTarget.contains(to)) return;
+            previous.current = null;
+            setToastFocused(toast, false);
+          }}
+        >
+          <Toast toast={toast} onRemove={dismiss} />
         </div>
       ))}
     </div>,
