@@ -1,92 +1,86 @@
-import React, { memo } from 'react';
-import { usePokemon } from '../../context/PokemonContext';
+import { memo, useId } from 'react';
 import { TYPE_COLORS, TYPE_RELATIONS } from '../../constants';
 import TypeBadge from './TypeBadge';
 import Modal from '../base/Modal';
 
-interface TypeChartProps {
-  onClose: () => void;
+const ALL_TYPES = Object.keys(TYPE_COLORS);
+const outcomes: Record<number, { symbol: string; description: string; color: string }> = {
+  2: { symbol: '2×', description: 'Super effective', color: 'text-green-800 dark:text-green-400' },
+  0.5: { symbol: '½×', description: 'Not very effective', color: 'text-red-800 dark:text-red-300' },
+  0: { symbol: '0×', description: 'No effect', color: 'text-slate-600 dark:text-slate-300' },
+  1: { symbol: '1×', description: 'Normal (blank)', color: 'text-slate-700 dark:text-slate-200' },
+};
+
+function ChartLabel({ type }: { type: string }) {
+  return <TypeBadge type={type} className="w-full max-w-20 !min-w-0 !px-1 whitespace-nowrap" />;
 }
 
-const ALL_TYPES = Object.keys(TYPE_COLORS);
-
-const TypeChart: React.FC<TypeChartProps> = ({ onClose }) => {
-  const { theme } = usePokemon();
-
-  const getEffectiveness = (attacker: string, defender: string) => {
-    const relation = TYPE_RELATIONS[attacker];
-    if (!relation) return 1;
-    return relation[defender] ?? 1;
-  };
-
-  const renderCell = (attacker: string, defender: string) => {
-    const effectiveness = getEffectiveness(attacker, defender);
-
-    if (effectiveness === 1) return null;
-
-    let content = '';
-    let className = '';
-
-    if (effectiveness === 2) {
-      content = '2x';
-      className = 'text-green-500 font-bold';
-    } else if (effectiveness === 0.5) {
-      content = '½';
-      className = 'text-red-500 font-bold';
-    } else if (effectiveness === 0) {
-      content = '0';
-      className = 'text-slate-400 font-bold';
-    }
-
-    return <span className={className}>{content}</span>;
-  };
+function TypeChart({ onClose }: { onClose: () => void }) {
+  const legendId = useId();
 
   return (
-    <Modal isOpen={true} onClose={onClose} title="Type Effectiveness Chart" size="full">
-      <p className={`text-sm mb-4 ${theme === 'dark' ? 'text-slate-400' : 'text-slate-500'}`}>
-        Rows attack Columns. Green = Super Effective (2x), Red = Not Very Effective (½x), Gray = No
-        Effect (0x).
-      </p>
-      <p className="text-xs text-slate-400 mb-2 md:hidden">Scroll horizontally to see all types</p>
-
-      <div className="overflow-x-auto overflow-y-auto scrollbar-thin max-h-[70vh]">
-        <table className="w-full min-w-[600px] text-center border-collapse text-xs md:text-sm">
-          <thead className={`sticky top-0 z-10 ${theme === 'dark' ? 'bg-slate-900' : 'bg-white'}`}>
+    <Modal isOpen onClose={onClose} title="Type Effectiveness Chart" size="full">
+      <div
+        id={legendId}
+        className="mb-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-700 dark:text-slate-200"
+      >
+        <p>Rows attack. Columns defend.</p>
+        {[2, 0.5, 0, 1].map((value) => {
+          const { symbol, description, color } = outcomes[value];
+          return (
+            <span key={value} className={color}>
+              <strong>{symbol}</strong> {description}
+            </span>
+          );
+        })}
+        <p className="min-[1400px]:hidden">Scroll sideways for more defenders.</p>
+      </div>
+      <div
+        role="region"
+        aria-label="Type matchups"
+        aria-describedby={legendId}
+        tabIndex={0}
+        className="overflow-auto pr-px pb-px mb-12 sm:mb-0 max-h-[max(10rem,calc(90dvh-18rem))] sm:max-h-[max(10rem,calc(90dvh-13rem))] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:focus-visible:outline-blue-300"
+      >
+        <table
+          aria-label="Attack damage by defending type"
+          className="w-full min-w-[77.5rem] sm:min-w-[80rem] table-fixed border-separate border-spacing-0 text-center text-sm"
+        >
+          <thead>
             <tr>
-              <th
-                className={`p-1 sticky left-0 z-20 ${theme === 'dark' ? 'bg-slate-900' : 'bg-white'}`}
-              >
-                <div className="w-16 md:w-24 h-8 flex items-center justify-center font-bold text-slate-500">
-                  ATK \ DEF
-                </div>
+              <th className="sticky left-0 top-0 z-20 w-20 bg-white dark:bg-slate-900 text-xs text-slate-700 dark:text-slate-200">
+                ATK \ DEF
               </th>
               {ALL_TYPES.map((type) => (
-                <th key={type} className="p-1 min-w-[3rem]">
-                  <div className="flex justify-center transform -rotate-45 origin-bottom-left translate-x-4 md:transform-none md:translate-x-0">
-                    <TypeBadge type={type} />
-                  </div>
+                <th
+                  key={type}
+                  scope="col"
+                  className="sticky top-0 z-10 bg-white dark:bg-slate-900 px-0.5 py-1"
+                >
+                  <ChartLabel type={type} />
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody className={`divide-y ${theme === 'dark' ? 'divide-white/5' : 'divide-slate-200'}`}>
+          <tbody>
             {ALL_TYPES.map((attacker) => (
-              <tr key={attacker} className="hover:bg-white/5 transition-colors">
-                <th
-                  className={`p-1 sticky left-0 z-10 ${theme === 'dark' ? 'bg-slate-900 border-r border-white/10' : 'bg-white border-r border-slate-200'}`}
-                >
-                  <div className="flex justify-start">
-                    <TypeBadge type={attacker} />
-                  </div>
+              <tr key={attacker} className="hover:bg-slate-50 dark:hover:bg-white/5">
+                <th scope="row" className="sticky left-0 bg-white dark:bg-slate-900 px-1 py-0.5">
+                  <ChartLabel type={attacker} />
                 </th>
-                {ALL_TYPES.map((defender) => (
-                  <td
-                    key={`${attacker}-${defender}`}
-                    className={`p-1 border-l ${theme === 'dark' ? 'border-white/5' : 'border-slate-100'}`}
-                  >
-                    {renderCell(attacker, defender)}
-                  </td>
-                ))}
+                {ALL_TYPES.map((defender) => {
+                  const value = TYPE_RELATIONS[attacker]?.[defender] ?? 1;
+                  const { symbol, color } = outcomes[value];
+                  return (
+                    <td
+                      key={defender}
+                      aria-label={`${attacker} attacking ${defender}: ${value} times damage`}
+                      className={`border-l border-t border-slate-200 dark:border-white/10 font-bold ${color}`}
+                    >
+                      {value !== 1 && symbol}
+                    </td>
+                  );
+                })}
               </tr>
             ))}
           </tbody>
@@ -94,6 +88,6 @@ const TypeChart: React.FC<TypeChartProps> = ({ onClose }) => {
       </div>
     </Modal>
   );
-};
+}
 
 export default memo(TypeChart);
