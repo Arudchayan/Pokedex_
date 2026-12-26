@@ -79,27 +79,26 @@ body {
     0 0 20px rgba(147, 51, 234, 0.3);
 }
 
-.modal-enter {
-  opacity: 0;
-  transform: scale(0.95);
-}
-.modal-enter-active {
-  opacity: 1;
-  transform: scale(1);
-  transition:
-    opacity 300ms,
-    transform 300ms;
-}
-.modal-exit {
-  opacity: 1;
-  transform: scale(1);
-}
-.modal-exit-active {
-  opacity: 0;
-  transform: scale(0.95);
-  transition:
-    opacity 300ms,
-    transform 300ms;
+/* Keep text and its background opaque as the dialog opens. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes modal-rise {
+    from {
+      transform: translateY(1.25rem);
+    }
+  }
+  @keyframes modal-scale {
+    from {
+      transform: scale(0.98);
+    }
+  }
+  .modal-panel {
+    animation: modal-rise 200ms ease-out;
+  }
+  @media (min-width: 40rem) {
+    .modal-panel {
+      animation: modal-scale 180ms ease-out;
+    }
+  }
 }
 
 .pixelated {
