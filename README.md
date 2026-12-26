@@ -51,7 +51,7 @@ The GIF button also pauses roster previews. Walkers have their own on/off switch
 
 ### Back up and recover teams
 
-Use **Tools → Data Management → Download JSON** to save a copy of your collection. The library holds 50 teams. At capacity, back up the collection and explicitly delete a team in **Saved Teams** before adding another. A draft import survives switching dialogs in the same tab. Reloading clears it.
+Use **Tools → Data Management → Download JSON** to save a copy of your collection. The library holds 50 teams. At capacity, back up the collection and delete a team in **Saved Teams** before adding another. Data Management keeps a Showdown import draft while you switch dialogs in the same tab. Reloading clears it. Copy text from Team Export and any pasted backup JSON before closing those dialogs.
 
 If the app cannot read your saved data, download the original on the recovery screen. Repair is available when one extra trailing character is the problem. Repair and reset both require a verified local copy of the original. Avoid clearing site data while recovering a collection.
 
