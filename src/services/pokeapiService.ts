@@ -181,7 +181,7 @@ export const isPokemonListItemValid = (data: any): data is PokemonListItem => {
   if (!data || typeof data !== 'object') return false;
 
   // Validate required primitives and safety
-  if (!Number.isSafeInteger(data.id) || data.id <= 0) return false;
+  if (!Number.isSafeInteger(data.id) || data.id <= 0 || data.id > MAX_POKEMON_ID) return false;
   if (!isSafeString(data.name) || !data.name.trim()) return false;
 
   if (!isSafeUrl(data.imageUrl)) return false;
@@ -293,7 +293,7 @@ export const fetchAllPokemons = async (
   signal?.throwIfAborted();
   if (stale) onStale?.(stale);
   try {
-    return await refreshCatalog(signal, stale ? 1 : 3);
+    return await refreshCatalog(signal, stale);
   } catch (error) {
     // React Query retains published data on refresh failure and retries on reconnect.
     if (stale && !onStale && !signal?.aborted) return stale;
@@ -301,7 +301,7 @@ export const fetchAllPokemons = async (
   }
 };
 
-const refreshCatalog = async (signal: AbortSignal | undefined, attempts: number) => {
+const refreshCatalog = async (signal?: AbortSignal, stale?: PokemonListItem[]) => {
   const data = await retryApiCall(
     () =>
       queryPokeAPI<FetchAllPokemonQuery>(
@@ -309,64 +309,67 @@ const refreshCatalog = async (signal: AbortSignal | undefined, attempts: number)
         { limit: MAX_POKEMON_ID },
         { signal }
       ),
-    attempts,
+    stale ? 1 : 3,
     2000, // start with 2s delay
     signal
   );
 
-  const processed = data.pokemon
-    .filter((p) => {
-      // Basic validation to prevent crashes from malformed data
-      const isValidId = validateSafeNumber(p.id);
-      const isValidName = sanitizeString(p.name);
-      // Ensure critical arrays exist
-      const hasTypes = Array.isArray(p.pokemontypes);
-      const hasStats = Array.isArray(p.pokemonstats);
+  const ids = new Set<number>();
+  const processed = data.pokemon.map((p) => {
+    if (
+      !p ||
+      !isSafeString(p.name) ||
+      !Array.isArray(p.pokemontypes) ||
+      !Array.isArray(p.pokemonstats) ||
+      !Array.isArray(p.pokemonabilities) ||
+      ids.has(p.id)
+    ) {
+      throw new Error('Invalid or duplicate Pokémon catalog row');
+    }
+    ids.add(p.id);
+    // Prefer static PokeAPI sprites for the catalog list (animated Showdown GIFs are reserved for detail).
+    const genericSprite = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${p.id}.png`;
+    const genericShinySprite = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/${p.id}.png`;
+    const flavorText = sanitizeString(
+      p.pokemonspecy?.pokemonspeciesflavortexts?.[0]?.flavor_text?.replace(
+        FLAVOR_TEXT_SANITIZATION_REGEX,
+        ' '
+      )
+    );
+    const stats = p.pokemonstats.map((s) => ({
+      name: s.stat?.name || 'unknown',
+      value: s.base_stat,
+    }));
+    const types = p.pokemontypes.map((t) => t.type?.name || 'unknown');
+    const bst = stats.reduce((sum, stat) => sum + stat.value, 0);
 
-      if (!isValidId || !isValidName || !hasTypes || !hasStats) {
-        console.warn(`Sentinel: Skipping invalid pokemon ID: ${p.id}`);
-        return false;
-      }
-      return true;
-    })
-    .map((p) => {
-      // Prefer static PokeAPI sprites for the catalog list (animated Showdown GIFs are reserved for detail).
-      const genericSprite = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${p.id}.png`;
-      const genericShinySprite = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/${p.id}.png`;
-      const flavorText = sanitizeString(
-        p.pokemonspecy?.pokemonspeciesflavortexts?.[0]?.flavor_text?.replace(
-          FLAVOR_TEXT_SANITIZATION_REGEX,
-          ' '
-        )
-      );
-      const stats = p.pokemonstats.map((s) => ({
-        name: s.stat?.name || 'unknown',
-        value: s.base_stat,
-      }));
-      const types = p.pokemontypes.map((t) => t.type?.name || 'unknown');
-      const bst = stats.reduce((sum, stat) => sum + stat.value, 0);
-
-      return {
-        id: p.id,
-        name: p.name,
-        imageUrl: genericSprite,
-        shinyImageUrl: genericShinySprite,
-        types,
-        flavorText: flavorText,
-        stats: stats,
-        bst: bst,
-        abilities: (p.pokemonabilities || []).map((a) => a.ability?.name || 'unknown'),
-        // Optimization: Pre-compute lowercased values for filtering
-        nameLower: p.name.toLowerCase(),
-        flavorTextLower: flavorText.toLowerCase(),
-        abilitiesLower: (p.pokemonabilities || []).map(
-          (a) => a.ability?.name.toLowerCase() || 'unknown'
-        ),
-      };
-    });
+    return {
+      id: p.id,
+      name: p.name,
+      imageUrl: genericSprite,
+      shinyImageUrl: genericShinySprite,
+      types,
+      flavorText: flavorText,
+      stats: stats,
+      bst: bst,
+      abilities: p.pokemonabilities.map((a) => a.ability?.name || 'unknown'),
+      // Optimization: Pre-compute lowercased values for filtering
+      nameLower: p.name.toLowerCase(),
+      flavorTextLower: flavorText.toLowerCase(),
+      abilitiesLower: p.pokemonabilities.map((a) => a.ability?.name.toLowerCase() || 'unknown'),
+    };
+  });
 
   signal?.throwIfAborted();
-  if (!processed.length) throw new Error('Empty Pokémon catalog');
+  // This query covers the entire national catalog. Never replace it with a subset,
+  // even if every returned row is valid or new IDs conceal missing ones.
+  if (
+    !processed.length ||
+    !processed.every(isPokemonListItemValid) ||
+    stale?.some(({ id }) => !ids.has(id))
+  ) {
+    throw new Error('Invalid or incomplete Pokémon catalog');
+  }
   scheduleIdleTask(async () => {
     try {
       await set(CACHE_KEY, processed);
@@ -686,7 +689,8 @@ const ENCOUNTER_CACHE_PREFIX = 'pokemon_encounters_';
 const ENCOUNTER_LRU_KEY = 'pokemon_encounters_lru';
 /** Cap IndexedDB encounter cache size (mirrors soundService audio cache). */
 const ENCOUNTER_CACHE_MAX_ENTRIES = 50;
-const REGIONAL_DEX_CACHE_PREFIX = 'pokedex_regional_';
+// v1 omitted valid zero entries such as Victini in the Unova Dex.
+const REGIONAL_DEX_CACHE_PREFIX = 'pokedex_regional_v2_';
 
 const encounterCacheKey = (pokemonId: number) => `${ENCOUNTER_CACHE_PREFIX}${pokemonId}`;
 const encounterTsKey = (pokemonId: number) => `${ENCOUNTER_CACHE_PREFIX}${pokemonId}_ts`;

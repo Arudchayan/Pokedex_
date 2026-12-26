@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import { clear, set } from 'idb-keyval';
+import { clear, get, set } from 'idb-keyval';
 import {
   fetchAllPokemons,
   fetchItemDex,
@@ -10,6 +10,13 @@ import { queryPokeAPI } from './pokeapiClient';
 
 vi.mock('./pokeapiClient', () => ({ queryPokeAPI: vi.fn() }));
 const query = vi.mocked(queryPokeAPI);
+const row = (id: number) => ({
+  id,
+  name: `pokemon-${id}`,
+  pokemontypes: [],
+  pokemonstats: [],
+  pokemonabilities: [],
+});
 
 describe('catalog service recovery', () => {
   beforeEach(async () => {
@@ -24,7 +31,7 @@ describe('catalog service recovery', () => {
   it('coalesces regional lookups, rejects invalid entries, and retries with Unova #000', async () => {
     await expect(fetchRegionalDexMap('bogus')).rejects.toThrow();
     expect(query).not.toHaveBeenCalled();
-    const key = 'pokedex_regional_original-unova';
+    const key = 'pokedex_regional_v2_original-unova';
     await set(key, [[494, '0']]);
     await set(`${key}_ts`, Date.now());
     const load = () => fetchRegionalDexMap('original-unova');
@@ -41,6 +48,45 @@ describe('catalog service recovery', () => {
     await vi.runAllTimersAsync();
     expect((await load()).get(494)).toBe(0);
     expect(query).toHaveBeenCalledTimes(2);
+  });
+
+  it('bypasses a fresh legacy Unova cache that dropped Victini and stores the corrected map', async () => {
+    const key = 'pokedex_regional_original-unova';
+    await set(key, [[495, 1]]);
+    await set(`${key}_ts`, Date.now());
+    query.mockResolvedValueOnce({
+      pokemondexnumber: [
+        { pokemon_species_id: 494, pokedex_number: 0 },
+        { pokemon_species_id: 495, pokedex_number: 1 },
+      ],
+    });
+    expect((await fetchRegionalDexMap('original-unova')).get(494)).toBe(0);
+    await vi.runAllTimersAsync();
+    expect((await fetchRegionalDexMap('original-unova')).get(494)).toBe(0);
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['malformed row', [row(1), row(2), { id: 3 }]],
+    ['malformed stat', [row(1), { ...row(2), pokemonstats: [{ base_stat: 'bad' }] }]],
+    ['valid subset', [row(1)]],
+    ['same-size substitution', [row(1), row(3)]],
+    ['duplicate', [row(1), row(2), row(2)]],
+    ['fractional ID', [row(1), row(2), row(2.5)]],
+  ])('keeps stale data and timestamp after a refresh with a %s', async (_, pokemon) => {
+    query.mockResolvedValueOnce({ pokemon: [row(1), row(2)] });
+    const original = await fetchAllPokemons();
+    await vi.runAllTimersAsync();
+    const timestamp = await get('pokedex_master_list_timestamp');
+    vi.advanceTimersByTime(86400001);
+    query.mockResolvedValue({ pokemon });
+    await expect(fetchAllPokemons()).resolves.toEqual(original);
+    const publish = vi.fn();
+    await expect(fetchAllPokemons(undefined, publish)).rejects.toThrow();
+    expect(publish).toHaveBeenCalledWith(original);
+    await vi.runAllTimersAsync();
+    expect(await get('pokedex_master_list_v2')).toEqual(original);
+    expect(await get('pokedex_master_list_timestamp')).toBe(timestamp);
   });
 
   it('retains an expired catalog on network failure but propagates cancellation', async () => {
@@ -75,7 +121,7 @@ describe('catalog service recovery', () => {
     await set('pokedex_master_list_v2', [{ id: 1, name: 'missing fields' }]);
     const publish = vi.fn();
     query.mockResolvedValueOnce({
-      pokemon: [{ id: 25, name: 'pikachu', pokemontypes: [], pokemonstats: [] }],
+      pokemon: [row(25)],
     });
     await expect(fetchAllPokemons(undefined, publish)).resolves.toMatchObject([{ id: 25 }]);
     expect(publish).not.toHaveBeenCalled();
