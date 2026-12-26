@@ -1,10 +1,12 @@
 import LZString from 'lz-string';
 import { PokemonListItem, TeamMember } from '../types';
 import { sanitizeString, MAX_DECOMPRESSED_LENGTH, MAX_COMPRESSED_LENGTH } from './securityUtils';
-import { UI_CONSTANTS } from '../constants';
+import { regionalForm, resolveRegionalMember } from './regionalForms';
+import { env } from '../config/env';
 
 interface CompressedTeamMember {
   id: number;
+  f?: number;
   m?: string[]; // moves (names)
   a?: string; // ability
   n?: string; // nature
@@ -24,6 +26,10 @@ export const compressTeam = (team: TeamMember[]): string => {
 
   const simplifiedTeam: CompressedTeamMember[] = team.map((member) => {
     const data: CompressedTeamMember = { id: member.id };
+    if (member.formId !== undefined) {
+      if (!regionalForm(member.id, member.formId)) throw new Error('Unsupported team form');
+      data.f = member.formId;
+    }
 
     if (member.selectedMoves && member.selectedMoves.length > 0) {
       data.m = member.selectedMoves;
@@ -69,7 +75,10 @@ export const compressTeam = (team: TeamMember[]): string => {
     }
 
     // Check shiny status via URL
-    if (member.imageUrl && member.shinyImageUrl && member.imageUrl === member.shinyImageUrl) {
+    if (
+      member.isShiny ||
+      (member.imageUrl && member.shinyImageUrl && member.imageUrl === member.shinyImageUrl)
+    ) {
       data.s = true;
     }
 
@@ -80,8 +89,23 @@ export const compressTeam = (team: TeamMember[]): string => {
   return LZString.compressToEncodedURIComponent(jsonString);
 };
 
-export const decompressTeam = (compressed: string, masterList: PokemonListItem[]): TeamMember[] => {
-  if (!compressed || !masterList || masterList.length === 0) return [];
+export function teamShareUrl(team: TeamMember[]): string {
+  const url = new URL(window.location.href);
+  url.search = '';
+  url.hash = '';
+  url.searchParams.set('team_data', compressTeam(team));
+  return url.href;
+}
+
+export const decompressTeam = (compressed: string, masterList: PokemonListItem[]): TeamMember[] =>
+  resolveCompressedTeam(compressed, masterList) ?? [];
+
+/** Null means a catalog refresh could supply a missing species; [] rejects the payload. */
+export const resolveCompressedTeam = (
+  compressed: string,
+  masterList: PokemonListItem[]
+): TeamMember[] | null => {
+  if (!compressed || !masterList) return [];
 
   // SECURITY: Limit compressed size to prevent DoS before decompression
   if (compressed.length > MAX_COMPRESSED_LENGTH) {
@@ -102,16 +126,23 @@ export const decompressTeam = (compressed: string, masterList: PokemonListItem[]
     const simplifiedTeam: CompressedTeamMember[] = JSON.parse(jsonString);
     if (!Array.isArray(simplifiedTeam)) return [];
 
-    if (simplifiedTeam.length > UI_CONSTANTS.MAX_TEAM_SIZE) {
+    if (simplifiedTeam.length > env.teamCapacity) {
       return [];
     }
 
+    // Reject invalid identities even when a preceding species is still loading.
+    const ids = new Set<number>();
+    for (const data of simplifiedTeam) {
+      if (!Number.isSafeInteger(data?.id) || data.id <= 0 || ids.has(data.id)) return [];
+      if (data.f !== undefined && !regionalForm(data.id, data.f)) return [];
+      ids.add(data.id);
+    }
     const team: TeamMember[] = [];
 
     for (const data of simplifiedTeam) {
       const original = masterList.find((p) => p.id === data.id);
       // Never offer a partial roster when the species list is incomplete.
-      if (!original) return [];
+      if (!original) return null;
 
       // Clone basic Pokemon data
       // SECURITY: Sanitize all string inputs to prevent XSS
@@ -126,7 +157,8 @@ export const decompressTeam = (compressed: string, masterList: PokemonListItem[]
       };
 
       // Handle Shiny
-      if (data.s) {
+      if (data.s === true) {
+        member.isShiny = true;
         member.imageUrl = member.shinyImageUrl;
       }
 
@@ -150,7 +182,9 @@ export const decompressTeam = (compressed: string, masterList: PokemonListItem[]
         });
       }
 
-      team.push(member);
+      team.push(
+        data.f === undefined ? member : resolveRegionalMember({ ...member, formId: data.f })
+      );
     }
 
     return team;

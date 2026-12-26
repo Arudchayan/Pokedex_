@@ -24,7 +24,13 @@ export interface SavedTeamEntry {
   updatedAt: number;
 }
 
-export interface PokemonState {
+export interface TeamSnapshot {
+  team: number[];
+  /** Per-species team slot customizations (moves/EVs/etc). Keyed by pokemon id. */
+  teamCustomizations: Record<number, TeamMemberCustomization>;
+}
+
+export interface PokemonState extends TeamSnapshot {
   // Data
   masterPokemonList: PokemonListItem[];
   loading: boolean;
@@ -47,14 +53,11 @@ export interface PokemonState {
   isFiltering: boolean;
 
   // User Data (normalized: store IDs, resolve to objects via selectors)
-  team: number[];
-  /** Per-species team slot customizations (moves/EVs/etc). Keyed by pokemon id. */
-  teamCustomizations: Record<number, TeamMemberCustomization>;
   favorites: Set<number>;
 
-  // Team History for Undo/Redo (normalized: ID arrays)
-  history: number[][];
-  future: number[][];
+  // Team History for Undo/Redo
+  history: TeamSnapshot[];
+  future: TeamSnapshot[];
 
   // Comparisons (normalized: ID array)
   comparisonList: number[];

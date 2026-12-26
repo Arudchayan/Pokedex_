@@ -1,6 +1,8 @@
 import type { PokemonMove } from '../../types';
 
-export const moveKey = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
+import { moveKey } from '../../utils/moveKey';
+
+export { moveKey };
 
 export function indexLearnset(rows: PokemonMove[]) {
   const games = new Map<string, number | undefined>();

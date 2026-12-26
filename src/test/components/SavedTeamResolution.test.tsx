@@ -102,8 +102,9 @@ const mockClipboard = () => {
 };
 
 describe('saved team resolution', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     localStorage.clear();
+    await usePokemonStore.persist.rehydrate();
     usePokemonStore.setState({
       team: [],
       teamCustomizations: {},
@@ -156,13 +157,16 @@ describe('saved team resolution', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(UNAVAILABLE_EXPORT));
 
     writeText.mockClear();
+    history.replaceState(null, '', '/?search=private&team=1&extra=secret#fragment');
     const shareButton = screen.getByRole('button', { name: 'Share team link' });
     expect(shareButton).toBeEnabled();
     fireEvent.click(shareButton);
     await waitFor(() => expect(writeText).toHaveBeenCalled());
 
     const shareUrl = new URL(writeText.mock.calls[0][0] as string);
-    expect(shareUrl.searchParams.get('team')).toBeNull();
+    history.replaceState(null, '', '/');
+    expect([...shareUrl.searchParams.keys()]).toEqual(['team_data']);
+    expect(shareUrl.hash).toBe('');
     const compressed = shareUrl.searchParams.get('team_data');
     expect(compressed).toBeTruthy();
 
@@ -234,8 +238,8 @@ describe('saved team resolution', () => {
     });
   }, 10000);
 
-  it('retains the team name and full library after a quota failure and allows retry', () => {
-    const savedTeams = Array.from({ length: 50 }, (_, i) => ({
+  it('retains the team name and library after a quota failure on the last slot and allows retry', async () => {
+    const savedTeams = Array.from({ length: 49 }, (_, i) => ({
       id: String(i),
       name: `Saved ${i}`,
       team: [resolvedPokemon()],
@@ -259,13 +263,13 @@ describe('saved team resolution', () => {
       throw new DOMException('Full', 'QuotaExceededError');
     });
     fireEvent.click(save);
-    expect(screen.getByRole('alert')).toHaveTextContent(/could not save/i);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not save/i);
     expect(input).toHaveValue('Retry me');
     expect(usePokemonStore.getState().savedTeams).toBe(savedTeams);
     expect(localStorage.getItem('pokedex-storage')).toBe(before);
     spy.mockRestore();
     fireEvent.click(save);
-    expect(input).toHaveValue('');
+    await waitFor(() => expect(input).toHaveValue(''));
     expect(usePokemonStore.getState().savedTeams[0].name).toBe('Retry me');
     expect(screen.queryByText(/could not save/i)).not.toBeInTheDocument();
   });

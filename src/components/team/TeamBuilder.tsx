@@ -44,8 +44,8 @@ interface TeamBuilderProps {
   onSelect: (id: number) => void;
   teamCapacity?: number;
   theme: 'dark' | 'light';
-  onUpdateTeamMember: (id: number, updates: Partial<TeamMember>) => void;
-  onLoadTeam: (team: TeamMember[]) => void;
+  onUpdateTeamMember: (id: number, updates: Partial<TeamMember>) => boolean | void;
+  onLoadTeam: (team: TeamMember[]) => boolean | void;
   onRandomize: () => void;
   hasFilteredPokemon: boolean;
   isCyberpunk?: boolean;
@@ -367,7 +367,8 @@ const TeamBuilder: React.FC<TeamBuilderProps> = ({
             {analyzableTeam.length > 0 && (
               <button
                 onClick={() => setShowAnalytics(!showAnalytics)}
-                className={`text-xs transition-colors ${theme === 'dark' ? 'text-primary-400 hover:text-primary-300' : 'text-primary-600 hover:text-primary-500'}`}
+                aria-expanded={showAnalytics}
+                className="min-h-9 text-xs text-[var(--guide-accent)] hover:underline"
               >
                 {showAnalytics ? 'Hide' : 'Show'} Details
               </button>
@@ -381,9 +382,7 @@ const TeamBuilder: React.FC<TeamBuilderProps> = ({
               >
                 Analytics unavailable
               </p>
-              <p
-                className={`mt-1 text-xs ${theme === 'dark' ? 'text-slate-500' : 'text-slate-400'}`}
-              >
+              <p className="mt-1 text-xs text-[var(--guide-muted)]">
                 Team details haven&apos;t loaded yet. Counts and slots still reflect your saved
                 team.
               </p>
@@ -411,10 +410,7 @@ const TeamBuilder: React.FC<TeamBuilderProps> = ({
                           : 'border-slate-200 bg-white text-slate-700'
                       }`}
                     >
-                      {type}{' '}
-                      <span className={theme === 'dark' ? 'text-primary-300' : 'text-primary-600'}>
-                        x{typeCounts[type]}
-                      </span>
+                      {type} <span className="text-[var(--guide-accent)]">x{typeCounts[type]}</span>
                     </span>
                   ))}
                 </div>

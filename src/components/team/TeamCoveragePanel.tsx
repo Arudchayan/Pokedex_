@@ -34,7 +34,7 @@ const ALL_TYPES = [
 export const TeamCoveragePanel: React.FC<TeamCoveragePanelProps> = ({ team, theme }) => {
   const members = team.filter((member) => member.selectedMoves?.some(Boolean));
   const learnsets = useQueries({
-    queries: members.map((member) => pokemonMovesQueryOptions(member.id)),
+    queries: members.map((member) => pokemonMovesQueryOptions(member.formId ?? member.id)),
   });
   const movesByMember = members.map((member, i) => {
     const rows = learnsets[i].data ?? [];
@@ -64,28 +64,35 @@ export const TeamCoveragePanel: React.FC<TeamCoveragePanelProps> = ({ team, them
           {message}
         </p>
       ) : (
-        <div
-          className={`grid grid-cols-3 gap-1 rounded-xl p-2 text-xs ${
-            isDark ? 'bg-black/30' : 'bg-slate-50'
-          }`}
-        >
-          {ALL_TYPES.map((type) => {
-            const count = summary.hits[type] ?? 0;
-            const intensity = count
-              ? 'font-bold text-[var(--team-accent)]'
-              : 'text-[var(--team-muted)]';
+        <>
+          <p className="text-xs text-[var(--team-muted)]">
+            Counts estimate how many selected moves are super effective against each single type.
+            Variable-power moves count regardless of strength. Status and fixed-damage moves are
+            excluded. Abilities, items and field effects can change matchups.
+          </p>
+          <div
+            className={`grid grid-cols-3 gap-1 rounded-xl p-2 text-xs ${
+              isDark ? 'bg-black/30' : 'bg-slate-50'
+            }`}
+          >
+            {ALL_TYPES.map((type) => {
+              const count = summary.hits[type] ?? 0;
+              const intensity = count
+                ? 'font-bold text-[var(--team-accent)]'
+                : 'text-[var(--team-muted)]';
 
-            return (
-              <div
-                key={type}
-                className={`flex flex-wrap items-center justify-center gap-1 py-1 ${intensity}`}
-              >
-                <span className="capitalize leading-tight">{type}</span>
-                <span className="text-[10px] font-mono opacity-80">x{count}</span>
-              </div>
-            );
-          })}
-        </div>
+              return (
+                <div
+                  key={type}
+                  className={`flex flex-wrap items-center justify-center gap-1 py-1 ${intensity}`}
+                >
+                  <span className="capitalize leading-tight">{type}</span>
+                  <span className="text-[10px] font-mono opacity-80">x{count}</span>
+                </div>
+              );
+            })}
+          </div>
+        </>
       )}
     </div>
   );

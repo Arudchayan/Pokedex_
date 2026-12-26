@@ -10,6 +10,7 @@ import ReactDOM from 'react-dom';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
 interface MobileTeamSheetProps {
+  triggerContainer?: HTMLElement | null;
   team: TeamMember[];
   onRemove: (id: number) => void;
   onClear: () => void;
@@ -28,6 +29,7 @@ interface MobileTeamSheetProps {
 }
 
 const MobileTeamSheet: React.FC<MobileTeamSheetProps> = ({
+  triggerContainer,
   team,
   onRemove,
   onClear,
@@ -93,7 +95,7 @@ const MobileTeamSheet: React.FC<MobileTeamSheetProps> = ({
     if (isDesktop) setIsOpen(false);
   }, [isDesktop]);
 
-  const handleFabClick = () => {
+  const handleOpen = () => {
     playUISound('click');
     setIsOpen(true);
   };
@@ -109,34 +111,37 @@ const MobileTeamSheet: React.FC<MobileTeamSheetProps> = ({
     setPickerSlot(slotNumber);
   };
 
+  const trigger = (
+    <button
+      type="button"
+      onClick={handleOpen}
+      className="guide-team-trigger lg:hidden flex items-center gap-2 rounded-xl px-3"
+      aria-haspopup="dialog"
+      aria-expanded={isOpen}
+      aria-label={`Team: ${safeTeam.length}/${teamCapacity}. Tap to manage team.`}
+    >
+      <svg
+        className="w-5 h-5"
+        fill="none"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        strokeWidth="2"
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
+        />
+      </svg>
+      <span className="text-sm font-bold">
+        {safeTeam.length}/{teamCapacity}
+      </span>
+    </button>
+  );
+
   return (
     <>
-      {/* Floating Action Button - only on mobile; lifts above ComparisonBar via --chrome-bottom-offset */}
-      <button
-        type="button"
-        onClick={handleFabClick}
-        className="lg:hidden fixed right-4 z-[55] flex items-center gap-2 rounded-[14px] px-4 py-3.5 shadow-md bg-teal-700 text-white hover:bg-teal-800"
-        style={{ bottom: 'calc(5rem + var(--chrome-bottom-offset, 0px))' }}
-        aria-label={`Team: ${safeTeam.length}/${teamCapacity}. Tap to manage team.`}
-      >
-        <svg
-          className="w-5 h-5"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          strokeWidth="2"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
-          />
-        </svg>
-        <span className="text-sm font-bold">
-          {safeTeam.length}/{teamCapacity}
-        </span>
-      </button>
-
+      {triggerContainer ? ReactDOM.createPortal(trigger, triggerContainer) : trigger}
       {/* Bottom Sheet */}
       {isOpen &&
         ReactDOM.createPortal(
@@ -266,7 +271,11 @@ const MobileTeamSheet: React.FC<MobileTeamSheetProps> = ({
                       </div>
                     ) : (
                       <img
-                        src={`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${member.id}.png`}
+                        src={
+                          member.formId
+                            ? member.imageUrl
+                            : `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${member.id}.png`
+                        }
                         alt={member.name}
                         className="w-12 h-12 pixelated"
                       />
@@ -425,9 +434,7 @@ const MobileTeamSheet: React.FC<MobileTeamSheetProps> = ({
                             }`}
                           >
                             {type}{' '}
-                            <span className={isDark ? 'text-primary-300' : 'text-primary-600'}>
-                              x{typeCounts[type]}
-                            </span>
+                            <span className="text-[var(--guide-accent)]">x{typeCounts[type]}</span>
                           </span>
                         ))}
                       </div>
@@ -476,9 +483,7 @@ const MobileTeamSheet: React.FC<MobileTeamSheetProps> = ({
                     </svg>
                     Open full team builder
                   </button>
-                  <p
-                    className={`mt-2 text-center text-[11px] ${isDark ? 'text-slate-500' : 'text-slate-400'}`}
-                  >
+                  <p className="mt-2 text-center text-xs text-[var(--guide-muted)]">
                     Edit movesets, export, share, and more
                   </p>
                 </div>

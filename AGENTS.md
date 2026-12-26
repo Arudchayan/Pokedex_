@@ -2,7 +2,7 @@
 
 ## Cursor Cloud specific instructions
 
-This is a React 19 / Vite 8 / TypeScript 5.8 frontend SPA (Pokédex web app). No backend, no database, no Docker — all data comes from the public PokeAPI GraphQL endpoint.
+This is a React 19 / Vite 8 / TypeScript 5.8 frontend SPA (Pokédex web app). It uses the public PokéAPI GraphQL endpoint, browser storage and a service worker. No backend or Docker setup is required.
 
 ### Prerequisites
 
@@ -21,13 +21,14 @@ All standard scripts are in `package.json`. Quick reference:
 | Type check | `npm run typecheck` |
 | Unit tests | `npm test` (Vitest) |
 | Build | `npm run build` |
-| Full check | `npm run check` (typecheck + boundaries + test + build) |
-| E2E tests | `npx playwright install --with-deps && npx playwright test` |
+| Full check | `npm run check` (typecheck, lint, boundaries, unit tests, domain coverage and build) |
+| E2E tests | `npx playwright install --with-deps chromium` then `npx playwright test --workers=1` |
+| Live smoke tests | After `npm run build`, run `npx playwright test --config=tests/live/playwright.config.ts` |
 
 ### Non-obvious notes
 
-- The `.env` file is needed for local dev; copy from `.env.example`. No secrets are required — the PokeAPI GraphQL endpoint is public.
+- Use `npm ci` to install the locked dependencies. `.env` is optional. Leave `NODE_ENV` unset so Vite chooses the correct build mode.
 - The Vite dev server listens on `0.0.0.0:3000` (not the Vite default 5173), configured in `vite.config.ts`.
-- ESLint uses flat config (eslint 9.x); the lint script targets `.ts,.tsx` extensions only.
-- Playwright browsers must be installed separately (`npx playwright install --with-deps`) before running E2E tests. This is intentionally not in the update script to avoid bloat.
+- ESLint uses flat config (`eslint.config.js`).
+- Playwright requires a separate Chromium install. The standard browser suite uses local fixtures. The live suite needs internet access and starts a production preview on port 4178.
 - The `check:boundaries` script (`tsx scripts/check-import-boundaries.ts`) enforces architectural import rules; it runs as part of `npm run check`.

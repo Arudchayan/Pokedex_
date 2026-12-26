@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { TeamMember } from '../../types';
 import { exportTeamToClipboard } from '../../utils/teamExport';
-import { compressTeam } from '../../utils/urlCompression';
+import { teamShareUrl } from '../../utils/urlCompression';
 import { TIMEOUT_DELAYS } from '../../constants';
 
 interface TeamBuilderActionsProps {
@@ -61,10 +61,7 @@ export default function TeamBuilderActions(props: TeamBuilderActionsProps) {
   async function copy(link: boolean) {
     try {
       if (link) {
-        const url = new URL(window.location.href);
-        url.searchParams.set('team_data', compressTeam(props.team));
-        url.searchParams.delete('team');
-        await navigator.clipboard.writeText(url.toString());
+        await navigator.clipboard.writeText(teamShareUrl(props.team));
         setMessage('Link copied');
       } else {
         setMessage((await exportTeamToClipboard(props.team)) ? 'Team copied' : 'Copy failed');
@@ -82,7 +79,7 @@ export default function TeamBuilderActions(props: TeamBuilderActionsProps) {
         <button
           type="button"
           title="Saved Teams"
-          aria-label="Show saved teams"
+          aria-label="Save or load a team"
           onClick={props.onShowSavedTeams}
         >
           <Icon name="save" />
@@ -112,7 +109,7 @@ export default function TeamBuilderActions(props: TeamBuilderActionsProps) {
         <button
           type="button"
           title="Randomize Team"
-          aria-label="Randomize team"
+          aria-label="Random team members for empty slots"
           disabled={!props.hasFilteredPokemon}
           onClick={props.onRandomize}
         >
@@ -144,7 +141,7 @@ export default function TeamBuilderActions(props: TeamBuilderActionsProps) {
         <button
           type="button"
           title="Toggle Analytics"
-          aria-label="Toggle team analytics"
+          aria-label="Team analysis"
           aria-pressed={props.showAnalytics}
           onClick={props.onShowAnalytics}
         >

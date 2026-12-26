@@ -42,7 +42,7 @@ const defaultPokemonList: PokemonListItem[] = [
   },
 ];
 
-const defaultPokemonDetails: PokemonDetails = {
+export const defaultPokemonDetails: PokemonDetails = {
   id: 1,
   name: 'bulbasaur',
   types: ['grass', 'poison'],
@@ -136,7 +136,7 @@ const defaultItems: Item[] = [
 
 export const fetchAllPokemonsMock = vi.fn().mockResolvedValue(defaultPokemonList);
 const fetchPokemonDetailsMock = vi.fn().mockResolvedValue(defaultPokemonDetails);
-const fetchPokemonMovesMock = vi.fn().mockResolvedValue(defaultPokemonDetails.moves);
+export const fetchPokemonMovesMock = vi.fn().mockResolvedValue(defaultPokemonDetails.moves);
 const fetchAllMovesMock = vi.fn().mockResolvedValue(defaultMoves);
 const fetchAllItemsMock = vi.fn().mockResolvedValue(defaultItems);
 const fetchMoveDexMock = vi.fn().mockResolvedValue([]);

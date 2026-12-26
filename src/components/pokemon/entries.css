@@ -187,7 +187,7 @@
 .dex-actions [aria-pressed='true'],
 .dex-actions button:enabled:hover,
 .dex-star:hover,
-.dex-nav button:hover {
+.dex-nav button:enabled:hover {
   color: var(--accent, var(--guide-accent, #08786e));
   background: color-mix(in srgb, currentColor 9%, transparent);
 }
@@ -203,11 +203,9 @@
     font-size: 11px;
     padding: 0 4px;
   }
-  .dex-card .dex-actions span {
-    display: none;
-  }
-  .dex-card .dex-actions svg {
-    width: 20px;
+  .dex-card .dex-actions button {
+    font-size: 12px;
+    gap: 4px;
   }
   .dex-card .dex-number {
     left: 7px;
@@ -220,6 +218,13 @@
   .dex-card .dex-grip {
     top: 26px;
     left: 0;
+  }
+}
+@container (max-width:184px) {
+  .dex-card .dex-actions button {
+    flex-direction: column;
+    gap: 2px;
+    line-height: 1.2;
   }
 }
 .dex-row {
@@ -327,6 +332,10 @@
   min-width: 44px;
   min-height: 44px;
   border-radius: 10px;
+}
+.dex-nav button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 .dex-nav button:last-child {
   margin-left: auto;

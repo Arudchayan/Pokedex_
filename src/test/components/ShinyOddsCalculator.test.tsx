@@ -133,7 +133,7 @@ describe('ShinyOddsCalculator', () => {
         .getAllByRole('button')
         .filter((button) => button.getAttribute('aria-pressed') === 'true')
     ).toHaveLength(1);
-    expect(screen.getByText('1 in 1365')).toBeInTheDocument();
+    expect(screen.getByText('1 in 1366')).toBeInTheDocument();
   });
 
   it('supports keyboard activation of hunting methods', async () => {
@@ -167,7 +167,7 @@ describe('ShinyOddsCalculator', () => {
 
     expect(outbreakButton).toHaveAttribute('aria-pressed', 'true');
     expect(masudaButton).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByText('1 in 1365')).toBeInTheDocument();
+    expect(screen.getByText('1 in 1366')).toBeInTheDocument();
   });
 
   it('updates odds when Shiny Charm is toggled', () => {
@@ -181,8 +181,7 @@ describe('ShinyOddsCalculator', () => {
     // Toggle Shiny Charm
     fireEvent.click(getCharmCheckbox());
 
-    // 1/4096 -> 1/1365 with Charm
-    expect(screen.getByText('1 in 1365')).toBeInTheDocument();
+    expect(screen.getByText('1 in 1366')).toBeInTheDocument();
   });
 
   it('disables Shiny Charm with an explanation in Gen 3 and keeps base odds', () => {
@@ -250,17 +249,18 @@ describe('ShinyOddsCalculator', () => {
     fireEvent.click(charmCheckbox);
     expect(charmCheckbox).not.toBeChecked();
     expect(screen.getByText('1 in 1365')).toBeInTheDocument();
+    expect(screen.getByText(/linear approximation/i)).toBeInTheDocument();
   });
 
   it('resets a stale Shiny Charm on unsupported generations and does not silently re-apply it', () => {
     const handleClose = vi.fn();
     renderWithProvider(<ShinyOddsCalculator onClose={handleClose} />);
 
-    // Gen 9 default: enable Charm, 1/4096 -> 1/1365.
+    // Gen 9 default: enable Charm for three independent rolls.
     const charmCheckbox = getCharmCheckbox();
     fireEvent.click(charmCheckbox);
     expect(charmCheckbox).toBeChecked();
-    expect(screen.getByText('1 in 1365')).toBeInTheDocument();
+    expect(screen.getByText('1 in 1366')).toBeInTheDocument();
 
     // Switching to Gen 4 drops the Charm and recalculates without it.
     selectGeneration('gen4');
@@ -277,7 +277,7 @@ describe('ShinyOddsCalculator', () => {
     // Only an explicit toggle re-applies the bonus.
     fireEvent.click(charmCheckbox);
     expect(charmCheckbox).toBeChecked();
-    expect(screen.getByText('1 in 1365')).toBeInTheDocument();
+    expect(screen.getByText('1 in 1366')).toBeInTheDocument();
   });
 
   it('exposes the unavailable Shiny Charm state to assistive technology and keyboard users', async () => {
@@ -336,13 +336,49 @@ describe('ShinyOddsCalculator', () => {
     expect(within(sparklingGroup).getAllByRole('button')).toHaveLength(4);
   });
 
+  it.each([
+    ['Random Encounters', false, [1, 2, 3, 4]],
+    ['Random Encounters', true, [3, 4, 5, 6]],
+    ['Mass Outbreak (60+ KOs)', false, [3, 4, 5, 6]],
+    ['Mass Outbreak (60+ KOs)', true, [5, 6, 7, 8]],
+    ['Masuda Method', false, [6, 6, 6, 6]],
+    ['Masuda Method', true, [8, 8, 8, 8]],
+  ] as const)('shows rounded Gen 9 odds for %s (Charm: %s)', (name, charm, rolls) => {
+    const results = [
+      [4096, '0.0244%'],
+      [2048, '0.0488%'],
+      [1366, '0.0732%'],
+      [1024, '0.0976%'],
+      [820, '0.1220%'],
+      [683, '0.1464%'],
+      [586, '0.1708%'],
+      [512, '0.1951%'],
+    ] as const;
+    renderWithProvider(<ShinyOddsCalculator onClose={vi.fn()} />);
+    if (charm) fireEvent.click(getCharmCheckbox());
+    expect(screen.queryByText(/linear approximation/i)).not.toBeInTheDocument();
+    const levels = ['Off', 'Lv. 1', 'Lv. 2', 'Lv. 3'] as const;
+    const random = screen.getByText('Random Encounters');
+    const method = screen.getByText(name);
+    if (name !== 'Masuda Method') fireEvent.click(method);
+    levels.forEach((level, index) => {
+      // Set Power on a wild encounter before switching to eggs, where it is disabled.
+      if (name === 'Masuda Method') fireEvent.click(random);
+      fireEvent.click(screen.getByText(level));
+      if (name === 'Masuda Method') fireEvent.click(method);
+      const [denominator, percentage] = results[rolls[index] - 1];
+      expect(screen.getByText(`1 in ${denominator}`)).toBeInTheDocument();
+      expect(screen.getByText(percentage)).toBeInTheDocument();
+    });
+  });
+
   it('updates the odds for each Sparkling Power level and applies it once', () => {
     const handleClose = vi.fn();
     renderWithProvider(<ShinyOddsCalculator onClose={handleClose} />);
 
     const expectedLevels = [
       { level: 'Lv. 1', odds: '1 in 2048' },
-      { level: 'Lv. 2', odds: '1 in 1365' },
+      { level: 'Lv. 2', odds: '1 in 1366' },
       { level: 'Lv. 3', odds: '1 in 1024' },
       { level: 'Off', odds: '1 in 4096' },
     ] as const;
@@ -383,9 +419,9 @@ describe('ShinyOddsCalculator', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Mass Outbreak (60+ KOs)' }));
     expect(screen.getByText('1 in 512')).toBeInTheDocument();
 
-    // Dropping back to Lv. 2 removes exactly one roll: 7 rolls -> 1/585.
+    // Dropping back to Lv. 2 removes exactly one roll.
     fireEvent.click(getSparklingButton('Lv. 2'));
-    expect(screen.getByText('1 in 585')).toBeInTheDocument();
+    expect(screen.getByText('1 in 586')).toBeInTheDocument();
   });
 
   it('disables Sparkling Power for Masuda eggs, explains why, and does not restore it', () => {

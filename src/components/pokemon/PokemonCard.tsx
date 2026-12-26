@@ -2,6 +2,7 @@ import React, { memo, useEffect, useRef, useState } from 'react';
 import { PokemonListItem } from '../../types';
 import { TYPE_COLORS_HEX } from '../../constants';
 import { playPokemonCry, isAudioEnabled } from '../../services/soundService';
+import { useIsVisible } from '../../hooks/useIntersectionObserver';
 import './entries.css';
 
 export interface PokemonCardProps {
@@ -20,6 +21,7 @@ export interface PokemonCardProps {
   isShiny?: boolean;
   isCyberpunk?: boolean;
   row?: boolean;
+  reducedData?: boolean;
 }
 
 const statLabels: Record<string, string> = {
@@ -47,19 +49,29 @@ const PokemonCard: React.FC<PokemonCardProps> = ({
   isShiny,
   isCyberpunk,
   row = false,
+  reducedData = false,
 }) => {
   const { id, name, types } = pokemon;
   const [hovered, setHovered] = useState(false);
   const [failedImage, setFailedImage] = useState<string>();
-  const cry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(cry.current), [id]);
+  const imageRef = useRef<HTMLImageElement>(null);
+  const nearViewport = useIsVisible(imageRef, { rootMargin: '160px 0px', freezeOnceVisible: true });
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(hoverTimer.current), [id, row]);
+  const cancelHover = () => {
+    clearTimeout(hoverTimer.current);
+    setHovered(false);
+  };
   const shiny = isShiny || (!row && hovered);
   const sprite = shiny ? pokemon.shinyImageUrl : pokemon.imageUrl;
-  const fallback = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${shiny ? 'shiny/' : ''}${id}.png`;
+  const base = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
+  const file = `${shiny ? 'shiny/' : ''}${id}.png`;
+  const compact = base + file;
+  const official = `${base}other/official-artwork/${file}`;
   const artwork =
-    sprite === fallback
-      ? sprite.replace('/sprites/pokemon/', '/sprites/pokemon/other/official-artwork/')
-      : sprite;
+    sprite === compact || sprite === official ? (row || reducedData ? compact : official) : sprite;
+  const fallback = artwork === compact ? official : compact;
+  const src = artwork && artwork !== failedImage ? artwork : fallback;
   const teamLabel = isInTeam ? 'Remove from team' : teamIsFull ? 'Team full' : 'Add to team';
   const compareLabel = isInComparison
     ? 'In Comparison'
@@ -78,17 +90,16 @@ const PokemonCard: React.FC<PokemonCardProps> = ({
           !window.matchMedia('(any-hover: hover)').matches
         )
           return;
-        if (!row) setHovered(true);
-        clearTimeout(cry.current);
-        if (isAudioEnabled())
-          cry.current = setTimeout(() => {
-            if (isAudioEnabled()) playPokemonCry(id);
-          }, 200);
+        clearTimeout(hoverTimer.current);
+        const audioEnabledOnEntry = isAudioEnabled();
+        if (row && !audioEnabledOnEntry) return;
+        hoverTimer.current = setTimeout(() => {
+          if (!row) setHovered(true);
+          if (audioEnabledOnEntry && isAudioEnabled()) playPokemonCry(id);
+        }, 175);
       }}
-      onPointerLeave={() => {
-        setHovered(false);
-        clearTimeout(cry.current);
-      }}
+      onPointerLeave={cancelHover}
+      onPointerCancel={cancelHover}
     >
       <div
         className={`dex-sheet ${row ? 'dex-row' : 'dex-card'} ${isCyberpunk ? 'cyber-card cyber-card-glow' : ''}`}
@@ -116,7 +127,8 @@ const PokemonCard: React.FC<PokemonCardProps> = ({
             </svg>
           )}
           <img
-            src={artwork && artwork !== failedImage ? artwork : fallback}
+            ref={imageRef}
+            src={nearViewport || typeof IntersectionObserver === 'undefined' ? src : undefined}
             onError={() => setFailedImage(artwork)}
             alt={name}
             width={160}
@@ -215,10 +227,10 @@ const PokemonCard: React.FC<PokemonCardProps> = ({
                 title={compareLabel}
                 aria-label={
                   isInComparison
-                    ? `${name} is in comparison`
+                    ? `Added ${name} to comparison`
                     : comparisonIsFull
                       ? compareLabel
-                      : `Add ${name} to comparison`
+                      : `Compare ${name}`
                 }
                 disabled={isInComparison || comparisonIsFull}
                 aria-pressed={!!isInComparison}

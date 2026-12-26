@@ -1,5 +1,17 @@
 import { PokemonListItem, TeamMember } from '../types';
+import { NATURES } from '../constants';
 import { sanitizeString, MAX_INPUT_LENGTH } from './securityUtils';
+import { regionalData } from './regionalData';
+import { resolveRegionalMember } from './regionalForms';
+import { abilityLabel, matchAbility } from './teamAbility';
+
+// smogon/pokemon-showdown data/pokedex.ts omits the API's standard/breed suffixes.
+// Battle-only transformations (including Zen Mode) aren't selectable team forms.
+function showdownFormName(name: string) {
+  return name
+    .replace(/-(standard|breed)$/, '')
+    .replace(/(^|-)[a-z]/g, (part) => part.toUpperCase());
+}
 
 // Mapping from API stat names to Showdown stat names
 const STAT_NAME_MAP: Record<string, string> = {
@@ -32,7 +44,8 @@ export const exportToShowdown = (team: TeamMember[]): string => {
   if (!team || team.length === 0) return '';
 
   return team
-    .map((pokemon) => {
+    .map((entry) => {
+      const pokemon = resolveRegionalMember(entry);
       // Explicitly mark unresolved members instead of emitting a fake species name.
       if (pokemon.detailsUnavailable) {
         return `#${pokemon.id} (details unavailable)`;
@@ -40,6 +53,7 @@ export const exportToShowdown = (team: TeamMember[]): string => {
 
       // 1. Name & Item
       let header = pokemon.name.charAt(0).toUpperCase() + pokemon.name.slice(1);
+      if (pokemon.formId) header = showdownFormName(pokemon.name);
       if (pokemon.selectedItem) {
         header += ` @ ${pokemon.selectedItem}`;
       }
@@ -47,7 +61,8 @@ export const exportToShowdown = (team: TeamMember[]): string => {
 
       // 2. Ability
       if (pokemon.selectedAbility) {
-        exportText += `\nAbility: ${pokemon.selectedAbility}`;
+        const slug = matchAbility(pokemon.selectedAbility, pokemon.abilities ?? []);
+        exportText += `\nAbility: ${slug ? abilityLabel(slug) : pokemon.selectedAbility}`;
       }
 
       // 3. Shiny
@@ -132,8 +147,77 @@ const createPokemonMap = (masterList: PokemonListItem[]): Map<string, PokemonLis
     const cleanName = p.name.toLowerCase().replace(/[^a-z0-9]/g, '');
     map.set(cleanName, p);
   });
+  const byId = new Map(masterList.map((p) => [p.id, p]));
+  for (const [id, formId, name] of regionalData) {
+    const base = byId.get(id);
+    if (base)
+      map.set(
+        showdownFormName(name).toLowerCase().replaceAll('-', ''),
+        resolveRegionalMember({ ...base, formId })
+      );
+  }
   return map;
 };
+
+/** Check for details the permissive Showdown reader would drop during full-team replacement. */
+export function validateShowdownSet(block: string): string | undefined {
+  const seen = new Set<string>();
+  for (const [index, raw] of block.split('\n').entries()) {
+    const line = raw.trim();
+    const location = `line ${index + 1}: `;
+    if (sanitizeString(line) !== line) {
+      return location + 'Remove unsupported characters from this line.';
+    }
+    if (index === 0) {
+      const parts = line.split('@');
+      if (parts.length > 2 || (parts.length === 2 && !parts[1].trim())) {
+        return location + 'Use one item after @ or remove the @.';
+      }
+      continue;
+    }
+    if (line.startsWith('-')) {
+      if (!line.slice(1).trim()) return location + 'Enter a move after the dash.';
+      continue;
+    }
+    const field = line.includes(':') ? line.split(':', 1)[0] : 'Nature';
+    if (seen.has(field)) return location + `Use only one ${field} line.`;
+    seen.add(field);
+    if (line.startsWith('Ability:')) {
+      if (!line.slice(8).trim()) return location + 'Enter an ability name.';
+    } else if (line.startsWith('Shiny:')) {
+      if (!/^Shiny:\s*(yes|no)$/i.test(line)) return location + 'Use Shiny: Yes or Shiny: No.';
+    } else if (line.startsWith('EVs:') || line.startsWith('IVs:')) {
+      const max = field === 'EVs' ? 252 : 31;
+      const stats = new Set<string>();
+      let total = 0;
+      for (const part of line.slice(4).split('/')) {
+        const match = /^(\d+) ([A-Za-z]+)$/.exec(part.trim());
+        if (
+          !match ||
+          !Object.hasOwn(SHOWDOWN_STAT_MAP, match[2]) ||
+          Number(match[1]) > max ||
+          stats.has(match[2])
+        ) {
+          return (
+            location + `Invalid ${field}. Use 0–${max} per stat, each once (e.g. 4 HP / 0 Atk).`
+          );
+        }
+        stats.add(match[2]);
+        total += Number(match[1]);
+      }
+      if (field === 'EVs' && total > 510) return location + 'Reduce total EVs to 510 or less.';
+    } else if (line.endsWith(' Nature')) {
+      if (!Object.hasOwn(NATURES, line.slice(0, -7))) {
+        return location + 'Enter a valid nature, for example Timid Nature.';
+      }
+    } else {
+      return (
+        location +
+        `Unsupported line "${line.slice(0, 48)}". Remove it or separate Pokemon with a blank line.`
+      );
+    }
+  }
+}
 
 export const importFromShowdown = (
   text: string,
@@ -147,11 +231,15 @@ export const importFromShowdown = (
   const safeText = text.length > MAX_INPUT_LENGTH ? text.substring(0, MAX_INPUT_LENGTH) : text;
 
   // Normalize line endings
-  const normalizedText = safeText.replace(/\r\n/g, '\n');
+  const normalizedText = safeText.trim().replace(/\r\n?/g, '\n');
 
   // Split by double newline to separate Pokemon
   // But strictly, Showdown export uses double newlines between sets.
   const blocks = normalizedText.split(/\n\s*\n/);
+  if (onError && (blocks.length > 6 || text.length > MAX_INPUT_LENGTH)) {
+    onError('Import at most 6 complete sets within the input limit.');
+    return [];
+  }
 
   const foundTeam: TeamMember[] = [];
   const pokemonMap = createPokemonMap(masterList);
@@ -160,6 +248,13 @@ export const importFromShowdown = (
 
   for (const block of blocks) {
     if (!block.trim()) continue;
+    if (onError) {
+      const error = validateShowdownSet(block);
+      if (error) {
+        onError(`Set ${processedCount + 1}, ${error}`);
+        return [];
+      }
+    }
     if (processedCount >= 6) break; // Limit to 6 Pokemon usually, but let caller decide.
     // Safety limits: keep parsing bounded to prevent DoS.
     if (foundTeam.length >= 20) break; // Hard limit for safety
@@ -226,7 +321,14 @@ export const importFromShowdown = (
     }
 
     const basePokemon = findPokemonInMap(speciesName, pokemonMap);
-    if (!basePokemon) continue;
+    if (!basePokemon) {
+      onError?.(`Set ${processedCount + 1}: species or form not recognized.`);
+      return [];
+    }
+    if (onError && foundTeam.some((p) => p.id === basePokemon.id)) {
+      onError('Remove duplicate species before importing. Each species can appear only once.');
+      return [];
+    }
 
     const member: TeamMember = {
       ...basePokemon,

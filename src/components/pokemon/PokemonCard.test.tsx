@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { screen, fireEvent } from '@testing-library/react';
+import { act, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProvider } from '../../test/utils';
 import PokemonCard from './PokemonCard';
@@ -25,24 +25,60 @@ describe('PokemonCard', () => {
   const onAddToTeam = vi.fn();
   const onToggleFavorite = vi.fn();
 
+  it('uses the small shiny sprite on limited data and falls back if it is unavailable', () => {
+    const base = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
+    const official = `${base}other/official-artwork/shiny/25.png`;
+    renderWithProvider(
+      <PokemonCard
+        pokemon={{ ...mockPokemon, shinyImageUrl: official }}
+        onSelect={onSelect}
+        theme="dark"
+        isShiny
+        reducedData
+      />
+    );
+    const image = screen.getByAltText('pikachu');
+    expect(image).toHaveAttribute('src', `${base}shiny/25.png`);
+    fireEvent.error(image);
+    expect(image).toHaveAttribute('src', official);
+  });
+
+  it('retains a custom image on limited data', () => {
+    renderWithProvider(
+      <PokemonCard pokemon={mockPokemon} onSelect={onSelect} theme="light" reducedData />
+    );
+    expect(screen.getByAltText('pikachu')).toHaveAttribute('src', 'pikachu.png');
+  });
+
   it('only previews shiny artwork for a hovering pointer, including on hybrid devices', () => {
     renderWithProvider(<PokemonCard pokemon={mockPokemon} onSelect={onSelect} theme="light" />);
     const image = screen.getByAltText('pikachu');
     const media = vi.fn();
     vi.stubGlobal('matchMedia', media);
+    vi.useFakeTimers();
     try {
       media.mockReturnValue({ matches: false } as MediaQueryList);
       fireEvent.pointerEnter(image, { pointerType: 'mouse' });
+      act(() => vi.advanceTimersByTime(200));
       expect(image).toHaveAttribute('src', 'pikachu.png');
       media.mockReturnValue({ matches: true } as MediaQueryList);
       fireEvent.pointerEnter(image, { pointerType: 'touch' });
       fireEvent.mouseEnter(image);
+      act(() => vi.advanceTimersByTime(200));
       expect(image).toHaveAttribute('src', 'pikachu.png');
       fireEvent.pointerEnter(image, { pointerType: 'mouse' });
+      act(() => vi.advanceTimersByTime(150));
+      expect(image).toHaveAttribute('src', 'pikachu.png');
+      fireEvent.pointerLeave(image, { pointerType: 'mouse' });
+      act(() => vi.advanceTimersByTime(200));
+      expect(image).toHaveAttribute('src', 'pikachu.png');
+      fireEvent.pointerEnter(image, { pointerType: 'mouse' });
+      act(() => vi.advanceTimersByTime(175));
       expect(image).toHaveAttribute('src', 'pikachu-shiny.png');
       fireEvent.pointerLeave(image, { pointerType: 'mouse' });
       expect(image).toHaveAttribute('src', 'pikachu.png');
     } finally {
+      vi.useRealTimers();
       vi.unstubAllGlobals();
     }
   });

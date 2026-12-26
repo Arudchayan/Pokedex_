@@ -42,8 +42,11 @@ describe('AppHeader', () => {
     const user = userEvent.setup();
     renderWithProvider(<AppHeader onRandomPokemon={vi.fn()} />);
 
-    await user.click(screen.getByRole('button', { name: 'Tools' }));
+    const trigger = screen.getByRole('button', { name: 'Tools' });
+    expect(trigger).not.toHaveAttribute('aria-controls');
+    await user.click(trigger);
     const menu = await screen.findByRole('menu', { name: 'Tools' });
+    expect(trigger).toHaveAttribute('aria-controls', menu.id);
 
     // The menu itself is the bounded scroll container: 100dvh minus the sticky
     // header/margin offset, so it can never run past the bottom of the viewport.

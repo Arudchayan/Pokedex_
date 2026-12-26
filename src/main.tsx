@@ -3,6 +3,8 @@ import ReactDOM from 'react-dom/client';
 import { Analytics } from '@vercel/analytics/react';
 import { SpeedInsights } from '@vercel/speed-insights/react';
 import App from './App';
+import StorageRecovery from './components/shared/StorageRecovery';
+import { useStorageRecovery } from './store/usePokemonStore';
 import ErrorBoundary from './components/shared/ErrorBoundary';
 import { PokemonProvider } from './context/PokemonContext';
 import { ToastProvider } from './context/ToastContext';
@@ -23,7 +25,8 @@ import './styles/guide.css';
 
 // Support `/pokemon/:id` entry links and filter state before the app reads the URL.
 normalizePokemonPathInLocation();
-applyUrlFilters(window.location.search);
+const recovery = useStorageRecovery.getState();
+if (!recovery) applyUrlFilters(window.location.search);
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
@@ -34,19 +37,23 @@ const root = ReactDOM.createRoot(rootElement);
 root.render(
   <React.StrictMode>
     <ErrorBoundary>
-      <QueryClientProvider client={queryClient}>
-        <PokemonProvider>
-          <ToastProvider>
-            <AchievementProvider>
-              <WalkthroughProvider tours={ALL_TOURS}>
-                <App />
-                <ToastContainer />
-              </WalkthroughProvider>
-            </AchievementProvider>
-          </ToastProvider>
-        </PokemonProvider>
-        {import.meta.env.DEV && <ReactQueryDevtools initialIsOpen={false} />}
-      </QueryClientProvider>
+      {recovery ? (
+        <StorageRecovery recovery={recovery} />
+      ) : (
+        <QueryClientProvider client={queryClient}>
+          <PokemonProvider>
+            <ToastProvider>
+              <AchievementProvider>
+                <WalkthroughProvider tours={ALL_TOURS}>
+                  <App />
+                  <ToastContainer />
+                </WalkthroughProvider>
+              </AchievementProvider>
+            </ToastProvider>
+          </PokemonProvider>
+          {import.meta.env.DEV && <ReactQueryDevtools initialIsOpen={false} />}
+        </QueryClientProvider>
+      )}
     </ErrorBoundary>
     {env.enableAnalytics && (
       <>

@@ -42,6 +42,7 @@ const COMPARISON_BAR_HEIGHT = '5.5rem';
 
 export default function AppShell() {
   const controller = useAppController();
+  const [teamAnchor, setTeamAnchor] = useState<HTMLSpanElement | null>(null);
   const { theme, isCyberpunk, handleRandomPokemon } = controller;
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
   const [showUpdateBanner, setShowUpdateBanner] = useState(false);
@@ -122,9 +123,9 @@ export default function AppShell() {
         }
       />
 
-      <AppHeader onRandomPokemon={handleRandomPokemon} />
+      <AppHeader onRandomPokemon={handleRandomPokemon} teamAnchorRef={setTeamAnchor} />
 
-      <AppMain controller={controller} />
+      <AppMain controller={controller} teamAnchor={teamAnchor} />
 
       {showUpdateBanner && (
         <div

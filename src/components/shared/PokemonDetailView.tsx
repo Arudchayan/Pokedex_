@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useId } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { PokemonForm, PokemonListItem } from '../../types';
+import { PokemonForm, PokemonListItem, TeamMember } from '../../types';
+import { regionalForm, resolveRegionalMember } from '../../utils/regionalForms';
 import { fetchPokemonDetails, fetchPokemonMoves } from '../../services/pokeapiService';
 import {
   pokemonDetailsQueryKey,
@@ -27,8 +28,9 @@ import '../pokemon/entries.css';
 interface PokemonDetailViewProps {
   pokemonId: number;
   onClose: () => void;
-  onNext: () => void;
-  onPrevious: () => void;
+  navigationLabel?: string;
+  onNext?: () => void;
+  onPrevious?: () => void;
   onSelect?: (id: number) => void;
   onAddToTeam?: (pokemon: PokemonListItem) => void;
   onRemoveFromTeam?: (id: number) => void;
@@ -44,6 +46,7 @@ interface PokemonDetailViewProps {
 const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
   pokemonId,
   onClose,
+  navigationLabel,
   onNext,
   onPrevious,
   onSelect,
@@ -60,11 +63,25 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const focusedNavButton = useRef<HTMLButtonElement | null>(null);
+  React.useLayoutEffect(() => {
+    // Some browsers blur a newly disabled button before the layout effect runs.
+    const button = focusedNavButton.current;
+    if (
+      button?.disabled &&
+      (document.activeElement === button || document.activeElement === document.body)
+    ) {
+      button.parentElement
+        ?.querySelector<HTMLButtonElement>('button:enabled')
+        ?.focus({ preventScroll: true });
+    }
+  }, [onNext, onPrevious]);
   React.useLayoutEffect(() => {
     if (panelRef.current) panelRef.current.scrollTop = 0;
   }, [pokemonId]);
   const previousFocusRef = useRef<Element | null>(null);
-  const { theme, isShiny: globalShiny } = usePokemon();
+  const { theme, isShiny: globalShiny, teamCustomizations } = usePokemon();
+  const rosterFormId = teamCustomizations?.[pokemonId]?.formId;
   const [selectedForm, setSelectedForm] = useState<PokemonForm | null>(null);
   const [showShiny, setShowShiny] = useState(false);
   // Optimization: derived state instead of useState + useEffect
@@ -82,7 +99,7 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
     staleTime: POKEMON_DETAILS_STALE_TIME,
   });
 
-  const movesPokemonId = pokemon?.id ?? pokemonId;
+  const movesPokemonId = selectedForm?.id ?? pokemonId;
   const {
     data: moves = [],
     isLoading: movesLoading,
@@ -158,14 +175,10 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
             ))
         )
           return;
+        const navigate = e.key === 'ArrowLeft' ? onPreviousRef.current : onNextRef.current;
+        if (!navigate) return;
         e.preventDefault();
-      }
-      if (e.key === 'ArrowLeft') {
-        onPreviousRef.current();
-        return;
-      }
-      if (e.key === 'ArrowRight') {
-        onNextRef.current();
+        navigate();
         return;
       }
       if (e.key !== 'Tab') return;
@@ -200,14 +213,13 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
   // Sync document title with open Pokémon
   useEffect(() => {
     const catalogTitle = document.title;
-    const name = pokemon
-      ? pokemon.name.charAt(0).toUpperCase() + pokemon.name.slice(1)
-      : 'Pokémon details';
+    const label = selectedForm && !selectedForm.isDefault ? selectedForm.name : pokemon?.name;
+    const name = label ? label.charAt(0).toUpperCase() + label.slice(1) : 'Pokémon details';
     document.title = `${name} · Pokédex`;
     return () => {
       document.title = catalogTitle;
     };
-  }, [pokemon]);
+  }, [pokemon, selectedForm]);
 
   // Sync local shiny state with global shiny state when opening
   useEffect(() => {
@@ -217,11 +229,11 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
   useEffect(() => {
     if (pokemon) {
       const defaultForm = pokemon.forms.find((f) => f.isDefault) || pokemon.forms[0];
-      setSelectedForm(defaultForm);
+      setSelectedForm(pokemon.forms.find((form) => form.id === rosterFormId) ?? defaultForm);
       setIsMovesExpanded(false);
       setSelectedGen(null);
     }
-  }, [pokemon]);
+  }, [pokemon, rosterFormId]);
 
   // Optimization: useMemo instead of useEffect to avoid double render
   const typeEffectiveness = useMemo(() => {
@@ -248,13 +260,25 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
     }
   };
 
+  const supported =
+    selectedForm &&
+    pokemon &&
+    (selectedForm.isDefault ||
+      regionalForm(pokemon.id, selectedForm.id)?.[2] === selectedForm.name);
+  const teamRestriction = !supported
+    ? 'This form is unavailable for teams.'
+    : isInTeam && (rosterFormId ?? pokemon.id) !== selectedForm.id
+      ? 'Another form is on your team. Remove it first.'
+      : undefined;
+
   const handleAddToTeam = () => {
-    if (!pokemon || !selectedForm || !onAddToTeam) {
+    if (!pokemon || !selectedForm || !onAddToTeam || teamRestriction) {
       return;
     }
 
-    const listItem: PokemonListItem = {
+    const listItem: TeamMember = {
       id: pokemon.id,
+      ...(!selectedForm.isDefault && { formId: selectedForm.id, isShiny: showShiny }),
       name: pokemon.name,
       imageUrl: selectedForm.imageUrl,
       shinyImageUrl: selectedForm.shinyImageUrl,
@@ -264,7 +288,7 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
       abilities: selectedForm.abilities.map((a) => a.name),
     };
 
-    onAddToTeam(listItem);
+    onAddToTeam(resolveRegionalMember(listItem));
   };
 
   const handleRemoveFromTeam = () => {
@@ -331,8 +355,19 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="dex-nav">
-          <button onClick={onPrevious} aria-label="Previous Pokemon">
+        <div
+          className="dex-nav"
+          role="group"
+          aria-label={navigationLabel}
+          onFocus={(event) => {
+            if (event.target instanceof HTMLButtonElement) focusedNavButton.current = event.target;
+          }}
+          onBlur={(event) => {
+            if (!(event.target instanceof HTMLButtonElement && event.target.disabled))
+              focusedNavButton.current = null;
+          }}
+        >
+          <button onClick={onPrevious} disabled={!onPrevious} aria-label="Previous Pokemon">
             <svg
               xmlns="http://www.w3.org/2000/svg"
               className="h-12 w-12"
@@ -348,7 +383,7 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
               />
             </svg>
           </button>
-          <button onClick={onNext} aria-label="Next Pokemon">
+          <button onClick={onNext} disabled={!onNext} aria-label="Next Pokemon">
             <svg
               xmlns="http://www.w3.org/2000/svg"
               className="h-12 w-12"
@@ -359,6 +394,9 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
             </svg>
           </button>
+          <span className="ml-2 text-sm font-medium" aria-live="polite">
+            {navigationLabel}
+          </span>
           <button onClick={onClose} aria-label="Close">
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -397,6 +435,7 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
               onAddToTeam={onAddToTeam ? handleAddToTeam : undefined}
               onRemoveFromTeam={onRemoveFromTeam ? handleRemoveFromTeam : undefined}
               isInTeam={isInTeam}
+              teamRestriction={teamRestriction}
               teamIsFull={teamIsFull}
               megaForm={megaForm}
               isMegaEvolved={isMegaEvolved}
@@ -420,7 +459,12 @@ const PokemonDetailView: React.FC<PokemonDetailViewProps> = ({
                         : selectedForm.imageUrl;
 
                       // If a generation is selected and it exists in the data
-                      if (selectedGen && pokemon.genSprites && pokemon.genSprites[selectedGen]) {
+                      if (
+                        selectedForm.isDefault &&
+                        selectedGen &&
+                        pokemon.genSprites &&
+                        pokemon.genSprites[selectedGen]
+                      ) {
                         const genSpriteSet = pokemon.genSprites[selectedGen];
                         const genSprite =
                           showShiny && genSpriteSet.shiny

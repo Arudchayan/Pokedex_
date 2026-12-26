@@ -65,7 +65,7 @@ describe('TeamBuilder', () => {
         screen.getByRole('button', { name: `Add a Pokémon to slot ${i} of 6` })
       ).toHaveTextContent(`Slot ${i}`);
     }
-    expect(screen.getByRole('button', { name: 'Show saved teams' })).toHaveTextContent('Save');
+    expect(screen.getByRole('button', { name: 'Save or load a team' })).toHaveTextContent('Save');
     expect(screen.getByTitle('Undo')).toBeDisabled();
     expect(screen.getByTitle('Export Team')).toHaveTextContent('Export');
   });
@@ -106,7 +106,9 @@ describe('TeamBuilder', () => {
     renderWithProvider(<TeamBuilder {...defaultProps} />);
 
     const showDetailsBtn = screen.getByText(/Show Details/i);
+    expect(showDetailsBtn).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(showDetailsBtn);
+    expect(showDetailsBtn).toHaveAttribute('aria-expanded', 'true');
 
     expect(screen.getByText('Type Coverage')).toBeInTheDocument();
     // Check for type counts: Grass x1, Poison x1, Fire x1

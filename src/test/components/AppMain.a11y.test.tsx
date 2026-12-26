@@ -160,12 +160,14 @@ describe('AppMain Accessibility', () => {
     expect(screen.getByRole('button', { name: 'Filters (3 active)' })).toBeInTheDocument();
   });
 
-  it('moves focus into the full team builder and restores it to the FAB on Escape', async () => {
+  it('moves focus into the full team builder and restores it to the header on Escape', async () => {
     const user = userEvent.setup();
-    render(<AppMain controller={mockController} />);
+    render(<header />);
+    const header = screen.getByRole('banner');
+    render(<AppMain controller={mockController} teamAnchor={header} />);
 
-    const fab = screen.getByRole('button', { name: /Team: 0\/6/i });
-    await user.click(fab);
+    const trigger = within(header).getByRole('button', { name: /Team: 0\/6/i });
+    await user.click(trigger);
 
     const sheet = screen.getByRole('dialog', { name: 'Team Builder' });
     await user.click(within(sheet).getByRole('button', { name: /Open full team builder/i }));
@@ -179,7 +181,7 @@ describe('AppMain Accessibility', () => {
     await user.keyboard('{Escape}');
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(fab).toHaveFocus();
+    expect(trigger).toHaveFocus();
   });
 
   it('exposes exactly one loading status and hides the decorative skeleton', () => {

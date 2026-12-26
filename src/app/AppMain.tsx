@@ -15,9 +15,10 @@ const TeamBuilder = lazy(() => import('../components/team/TeamBuilder'));
 
 type Props = {
   controller: AppController;
+  teamAnchor?: HTMLSpanElement | null;
 };
 
-export default function AppMain({ controller }: Props) {
+export default function AppMain({ controller, teamAnchor }: Props) {
   const {
     theme,
     isCyberpunk,
@@ -114,6 +115,7 @@ export default function AppMain({ controller }: Props) {
   // Below xl the results sit beside the filters, so window width overestimates
   // the available card width (3 columns at 1024 would leave ~100px cards).
   const isXlViewport = useMediaQuery('(min-width: 1280px)');
+  const gridColumnsOverride = isXlViewport ? undefined : !mobileFiltersOpen && isDesktop ? 3 : 2;
 
   useFocusTrap({
     active: mobileFullBuilderOpen,
@@ -329,18 +331,10 @@ export default function AppMain({ controller }: Props) {
                         ? 'text-slate-400 hover:text-slate-200'
                         : 'text-slate-500 hover:text-slate-700'
                   }`}
-                  title="Infinite Scroll"
-                  aria-label="Infinite Scroll"
+                  title="Scroll through all results"
                   aria-pressed={!isPaginationEnabled}
                 >
-                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M19 13l-7 7-7-7m14-8l-7 7-7-7"
-                    />
-                  </svg>
+                  Scroll
                 </button>
                 <button
                   type="button"
@@ -354,18 +348,10 @@ export default function AppMain({ controller }: Props) {
                         ? 'text-slate-400 hover:text-slate-200'
                         : 'text-slate-500 hover:text-slate-700'
                   }`}
-                  title="Pagination"
-                  aria-label="Pagination"
+                  title="Browse results by page"
                   aria-pressed={isPaginationEnabled}
                 >
-                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                    />
-                  </svg>
+                  Pages
                 </button>
               </div>
 
@@ -555,7 +541,10 @@ export default function AppMain({ controller }: Props) {
                   className="outline-none"
                 >
                   {isInitialLoading ? (
-                    <PokemonGridSkeleton count={12} />
+                    <PokemonGridSkeleton
+                      viewMode={viewMode}
+                      gridColumnsOverride={gridColumnsOverride}
+                    />
                   ) : error ? null : (
                     <>
                       <VirtualPokemonList
@@ -576,9 +565,7 @@ export default function AppMain({ controller }: Props) {
                         isShiny={isShiny}
                         isCyberpunk={isCyberpunk}
                         isPaginationEnabled={isPaginationEnabled}
-                        gridColumnsOverride={
-                          isXlViewport ? undefined : !mobileFiltersOpen && isDesktop ? 3 : 2
-                        }
+                        gridColumnsOverride={gridColumnsOverride}
                       />
 
                       {filteredPokemon.length === 0 && (
@@ -721,8 +708,9 @@ export default function AppMain({ controller }: Props) {
           </Suspense>
         </div>
 
-        {/* Mobile team builder - FAB + bottom sheet */}
+        {/* Keep the team shortcut in the sticky header, clear of card actions. */}
         <MobileTeamSheet
+          triggerContainer={teamAnchor}
           team={teamPokemon}
           onRemove={handleRemoveFromTeam}
           onClear={handleClearTeam}
@@ -772,7 +760,7 @@ export default function AppMain({ controller }: Props) {
                       ? 'text-slate-300 hover:bg-white/10 hover:text-white'
                       : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                   }`}
-                  aria-label="Close full team builder"
+                  aria-label="Done, close full team builder"
                 >
                   Done
                 </button>

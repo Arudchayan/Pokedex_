@@ -59,7 +59,7 @@ it.each(['grid', 'list'] as const)(
     expect(actions.onAddToTeam).toHaveBeenCalledWith(pokemonList[0]);
     await user.pointer({
       keys: '[TouchA]',
-      target: screen.getByLabelText('Add bulbasaur to comparison'),
+      target: screen.getByLabelText('Compare bulbasaur'),
     });
     expect(actions.onAddToComparison).toHaveBeenCalledWith(pokemonList[0]);
     expect(actions.onSelect).not.toHaveBeenCalled();

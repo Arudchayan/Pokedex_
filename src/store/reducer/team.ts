@@ -1,10 +1,17 @@
-import type { Action, PokemonState, ReducerContext } from '../pokemonStoreTypes';
+import type { Action, PokemonState, ReducerContext, TeamSnapshot } from '../pokemonStoreTypes';
 import { extractTeamCustomization, mergeTeamCustomization } from '../teamCustomization';
 
-export function pushHistory(history: number[][], currentTeam: number[], maxHistory: number) {
-  const next = [...history, currentTeam];
-  if (next.length > maxHistory) next.shift();
-  return next;
+function snapshot({ team, teamCustomizations }: TeamSnapshot): TeamSnapshot {
+  return structuredClone({ team, teamCustomizations });
+}
+
+export function pushHistory(history: TeamSnapshot[], current: TeamSnapshot, maxHistory: number) {
+  if (maxHistory <= 0) return [];
+  return [...history, snapshot(current)].slice(-maxHistory);
+}
+
+function recordChange(state: PokemonState, ctx: ReducerContext) {
+  return { history: pushHistory(state.history, state, ctx.maxHistory), future: [] };
 }
 
 function pruneCustomizations(
@@ -37,29 +44,29 @@ export function reducePokemonStoreTeam(
         teamCustomizations: customization
           ? { ...state.teamCustomizations, [id]: customization }
           : state.teamCustomizations,
-        history: pushHistory(state.history, state.team, ctx.maxHistory),
-        future: [],
+        ...recordChange(state, ctx),
       };
     }
 
     case 'REMOVE_FROM_TEAM': {
       const team = state.team.filter((tid) => tid !== action.payload);
+      if (team.length === state.team.length) return state;
       return {
         team,
         teamCustomizations: pruneCustomizations(state.teamCustomizations, team),
-        history: pushHistory(state.history, state.team, ctx.maxHistory),
-        future: [],
+        ...recordChange(state, ctx),
       };
     }
 
     case 'UPDATE_TEAM_MEMBER': {
       const { id, updates } = action.payload;
       if (!state.team.includes(id)) return state;
+      const existing = state.teamCustomizations[id];
+      const next = mergeTeamCustomization(existing, updates);
+      if (JSON.stringify(existing ?? {}) === JSON.stringify(next)) return state;
       return {
-        teamCustomizations: {
-          ...state.teamCustomizations,
-          [id]: mergeTeamCustomization(state.teamCustomizations[id], updates),
-        },
+        teamCustomizations: { ...state.teamCustomizations, [id]: next },
+        ...recordChange(state, ctx),
       };
     }
 
@@ -79,17 +86,16 @@ export function reducePokemonStoreTeam(
       team.splice(toIndex, 0, movedId);
       return {
         team,
-        history: pushHistory(state.history, state.team, ctx.maxHistory),
-        future: [],
+        ...recordChange(state, ctx),
       };
     }
 
     case 'CLEAR_TEAM':
+      if (!state.team.length) return state;
       return {
         team: [],
         teamCustomizations: {},
-        history: pushHistory(state.history, state.team, ctx.maxHistory),
-        future: [],
+        ...recordChange(state, ctx),
       };
 
     case 'SET_TEAM': {
@@ -121,8 +127,7 @@ export function reducePokemonStoreTeam(
       return {
         team: teamIds,
         teamCustomizations,
-        history: pushHistory(state.history, state.team, ctx.maxHistory),
-        future: [],
+        ...recordChange(state, ctx),
       };
     }
 
@@ -130,9 +135,9 @@ export function reducePokemonStoreTeam(
       if (state.history.length === 0) return state;
       const previousTeam = state.history[state.history.length - 1];
       return {
-        team: previousTeam,
+        ...previousTeam,
         history: state.history.slice(0, -1),
-        future: [state.team, ...state.future],
+        future: [snapshot(state), ...state.future].slice(0, ctx.maxHistory),
       };
     }
 
@@ -140,8 +145,8 @@ export function reducePokemonStoreTeam(
       if (state.future.length === 0) return state;
       const nextTeam = state.future[0];
       return {
-        team: nextTeam,
-        history: pushHistory(state.history, state.team, ctx.maxHistory),
+        ...nextTeam,
+        history: pushHistory(state.history, state, ctx.maxHistory),
         future: state.future.slice(1),
       };
     }

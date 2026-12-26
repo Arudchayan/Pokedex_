@@ -16,6 +16,9 @@ function ToastHarness() {
       <button type="button" onClick={() => addToast('Saved', 'success', 0)}>
         Show notification
       </button>
+      <button type="button" onClick={() => addToast('Failed', 'error', 0)}>
+        Show error
+      </button>
       <button type="button" onClick={() => setOpen(true)}>
         Open dialog
       </button>
@@ -27,6 +30,23 @@ function ToastHarness() {
 }
 
 describe('Toast inert exemption', () => {
+  it('lets dialogs handle Escape first, then dismisses only the focused toast', async () => {
+    const user = userEvent.setup({ delay: null });
+    renderWithProvider(<ToastHarness />);
+    await user.click(screen.getByText('Show notification'));
+    await user.click(screen.getByText('Show error'));
+    await user.click(screen.getByText('Open dialog'));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getAllByRole('alert')).toHaveLength(2);
+    screen.getAllByRole('button', { name: 'Dismiss notification' })[0].focus();
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('alert')).toHaveTextContent('Failed');
+    expect(screen.getByRole('alert')).toHaveAttribute('aria-live', 'assertive');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('keeps notifications visible and interactive while a dialog is open', async () => {
     const restoreInert = installInertSupport();
 

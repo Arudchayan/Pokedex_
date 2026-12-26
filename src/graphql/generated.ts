@@ -1,13 +1,5 @@
 export type Maybe<T> = T | null;
 export type InputMaybe<T> = Maybe<T>;
-export type Exact<T extends { [key: string]: unknown }> = { [K in keyof T]: T[K] };
-export type MakeOptional<T, K extends keyof T> = Omit<T, K> & { [SubKey in K]?: Maybe<T[SubKey]> };
-export type MakeMaybe<T, K extends keyof T> = Omit<T, K> & { [SubKey in K]: Maybe<T[SubKey]> };
-export type MakeEmpty<T extends { [key: string]: unknown }, K extends keyof T> = {
-  [_ in K]?: never;
-};
-export type Incremental<T> =
-  T | { [P in keyof T]?: P extends ' $fragmentName' | '__typename' ? T[P] : never };
 /** All built-in and custom scalars, mapped to their actual values */
 export type Scalars = {
   ID: { input: string; output: string };
@@ -15,9 +7,9 @@ export type Scalars = {
   Boolean: { input: boolean; output: boolean };
   Int: { input: number; output: number };
   Float: { input: number; output: number };
-  float8: { input: any; output: any };
-  jsonb: { input: any; output: any };
-  smallint: { input: any; output: any };
+  float8: { input: number; output: number };
+  jsonb: { input: unknown; output: unknown };
+  smallint: { input: number; output: number };
 };
 
 /** Boolean expression to compare columns of type "Boolean". All fields are combined with logical 'AND'. */
@@ -52339,252 +52331,179 @@ export type Versionname_Variance_Order_By = {
   version_id?: InputMaybe<Order_By>;
 };
 
+/** Internal type. DO NOT USE DIRECTLY. */
+type Exact<T extends { [key: string]: unknown }> = { [K in keyof T]: T[K] };
+/** Internal type. DO NOT USE DIRECTLY. */
+export type Incremental<T> =
+  T | { [P in keyof T]?: P extends ' $fragmentName' | '__typename' ? T[P] : never };
 export type FetchAbilityDexQueryVariables = Exact<{ [key: string]: never }>;
 
 export type FetchAbilityDexQuery = {
-  __typename?: 'query_root';
-  ability: Array<{
-    __typename?: 'ability';
-    name: string;
-    abilityeffecttexts: Array<{ __typename?: 'abilityeffecttext'; effect: string }>;
-  }>;
+  ability: Array<{ name: string; abilityeffecttexts: Array<{ effect: string }> }>;
 };
 
 export type FetchAllPokemonQueryVariables = Exact<{
-  limit: Scalars['Int']['input'];
+  limit: number;
 }>;
 
 export type FetchAllPokemonQuery = {
-  __typename?: 'query_root';
   pokemon: Array<{
-    __typename?: 'pokemon';
     id: number;
     name: string;
-    pokemontypes: Array<{
-      __typename?: 'pokemontype';
-      type?: { __typename?: 'type'; name: string } | null;
-    }>;
-    pokemonspecy?: {
-      __typename?: 'pokemonspecies';
-      pokemonspeciesflavortexts: Array<{
-        __typename?: 'pokemonspeciesflavortext';
-        flavor_text: string;
-      }>;
-    } | null;
-    pokemonstats: Array<{
-      __typename?: 'pokemonstat';
-      base_stat: any;
-      stat?: { __typename?: 'stat'; name: string } | null;
-    }>;
-    pokemonabilities: Array<{
-      __typename?: 'pokemonability';
-      ability?: { __typename?: 'ability'; name: string } | null;
-    }>;
+    pokemontypes: Array<{ type: { name: string } | null }>;
+    pokemonspecy: { pokemonspeciesflavortexts: Array<{ flavor_text: string }> } | null;
+    pokemonstats: Array<{ base_stat: number; stat: { name: string } | null }>;
+    pokemonabilities: Array<{ ability: { name: string } | null }>;
   }>;
 };
 
 export type FetchItemDexQueryVariables = Exact<{
-  after: Scalars['Int']['input'];
-  limit: Scalars['Int']['input'];
+  after: number;
+  limit: number;
 }>;
 
 export type FetchItemDexQuery = {
-  __typename?: 'query_root';
   item: Array<{
-    __typename?: 'item';
     id: number;
     name: string;
-    itemcategory?: { __typename?: 'itemcategory'; name: string } | null;
-    itemeffecttexts: Array<{ __typename?: 'itemeffecttext'; effect: string }>;
+    itemcategory: { name: string } | null;
+    itemeffecttexts: Array<{ effect: string }>;
   }>;
 };
 
 export type FetchItemsQueryVariables = Exact<{ [key: string]: never }>;
 
 export type FetchItemsQuery = {
-  __typename?: 'query_root';
   item: Array<{
-    __typename?: 'item';
     id: number;
     name: string;
-    itemprices: Array<{ __typename?: 'itemprice'; purchase_price?: number | null }>;
-    itemflavortexts: Array<{ __typename?: 'itemflavortext'; flavor_text: string }>;
+    itemprices: Array<{ purchase_price: number | null }>;
+    itemflavortexts: Array<{ flavor_text: string }>;
   }>;
 };
 
 export type FetchMoveDexQueryVariables = Exact<{ [key: string]: never }>;
 
 export type FetchMoveDexQuery = {
-  __typename?: 'query_root';
   move: Array<{
-    __typename?: 'move';
     name: string;
-    accuracy?: any | null;
-    power?: any | null;
-    pp?: any | null;
-    type_id?: number | null;
-    move_damage_class_id?: number | null;
-    type?: { __typename?: 'type'; name: string } | null;
-    movedamageclass?: { __typename?: 'movedamageclass'; name: string } | null;
+    accuracy: number | null;
+    power: number | null;
+    pp: number | null;
+    type_id: number | null;
+    move_damage_class_id: number | null;
+    type: { name: string } | null;
+    movedamageclass: { name: string } | null;
   }>;
 };
 
 export type FetchMovesQueryVariables = Exact<{ [key: string]: never }>;
 
 export type FetchMovesQuery = {
-  __typename?: 'query_root';
   move: Array<{
-    __typename?: 'move';
     id: number;
     name: string;
-    power?: any | null;
-    pp?: any | null;
-    accuracy?: any | null;
-    type?: { __typename?: 'type'; name: string } | null;
-    movedamageclass?: { __typename?: 'movedamageclass'; name: string } | null;
+    power: number | null;
+    pp: number | null;
+    accuracy: number | null;
+    type: { name: string } | null;
+    movedamageclass: { name: string } | null;
   }>;
 };
 
 export type GetEncounterLocationsQueryVariables = Exact<{
-  pokemonId: Scalars['Int']['input'];
+  pokemonId: number;
 }>;
 
 export type GetEncounterLocationsQuery = {
-  __typename?: 'query_root';
   encounter: Array<{
-    __typename?: 'encounter';
-    min_level: any;
-    max_level: any;
-    encounterslot?: {
-      __typename?: 'encounterslot';
-      rarity: any;
-      encountermethod?: { __typename?: 'encountermethod'; name: string } | null;
-    } | null;
-    version?: { __typename?: 'version'; name: string } | null;
-    locationarea?: {
-      __typename?: 'locationarea';
-      location?: { __typename?: 'location'; name: string } | null;
-    } | null;
+    min_level: number;
+    max_level: number;
+    encounterslot: { rarity: number; encountermethod: { name: string } | null } | null;
+    version: { name: string } | null;
+    locationarea: { location: { name: string } | null } | null;
   }>;
 };
 
 export type GetPokemonDetailsQueryVariables = Exact<{
-  id: Scalars['Int']['input'];
+  id: number;
 }>;
 
 export type GetPokemonDetailsQuery = {
-  __typename?: 'query_root';
   pokemonspecies: Array<{
-    __typename?: 'pokemonspecies';
     id: number;
     name: string;
-    capture_rate?: any | null;
-    base_happiness?: any | null;
-    gender_rate?: any | null;
-    pokemoncolor?: { __typename?: 'pokemoncolor'; name: string } | null;
-    pokemonhabitat?: { __typename?: 'pokemonhabitat'; name: string } | null;
-    pokemonspeciesnames: Array<{ __typename?: 'pokemonspeciesname'; genus: string }>;
-    growthrate?: { __typename?: 'growthrate'; name: string } | null;
-    pokemonshape?: { __typename?: 'pokemonshape'; name: string } | null;
-    pokemonegggroups: Array<{
-      __typename?: 'pokemonegggroup';
-      egggroup?: { __typename?: 'egggroup'; name: string } | null;
-    }>;
-    evolutionchain?: {
-      __typename?: 'evolutionchain';
+    capture_rate: number | null;
+    base_happiness: number | null;
+    gender_rate: number | null;
+    pokemoncolor: { name: string } | null;
+    pokemonhabitat: { name: string } | null;
+    pokemonspeciesnames: Array<{ genus: string }>;
+    growthrate: { name: string } | null;
+    pokemonshape: { name: string } | null;
+    pokemonegggroups: Array<{ egggroup: { name: string } | null }>;
+    evolutionchain: {
       pokemonspecies: Array<{
-        __typename?: 'pokemonspecies';
         id: number;
         name: string;
-        evolves_from_species_id?: number | null;
-        pokemons: Array<{
-          __typename?: 'pokemon';
-          pokemonsprites: Array<{ __typename?: 'pokemonsprites'; sprites: any }>;
-        }>;
+        evolves_from_species_id: number | null;
+        pokemons: Array<{ pokemonsprites: Array<{ sprites: unknown }> }>;
         pokemonevolutions: Array<{
-          __typename?: 'pokemonevolution';
-          min_level?: any | null;
-          min_happiness?: any | null;
-          held_item_id?: number | null;
+          min_level: number | null;
+          min_happiness: number | null;
+          held_item_id: number | null;
           time_of_day: string;
-          evolutiontrigger?: { __typename?: 'evolutiontrigger'; name: string } | null;
-          item?: { __typename?: 'item'; name: string } | null;
-          move?: { __typename?: 'move'; name: string } | null;
-          location?: { __typename?: 'location'; name: string } | null;
+          evolutiontrigger: { name: string } | null;
+          item: { name: string } | null;
+          move: { name: string } | null;
+          location: { name: string } | null;
         }>;
       }>;
     } | null;
-    pokemonspeciesflavortexts: Array<{
-      __typename?: 'pokemonspeciesflavortext';
-      flavor_text: string;
-    }>;
+    pokemonspeciesflavortexts: Array<{ flavor_text: string }>;
     pokemons: Array<{
-      __typename?: 'pokemon';
       id: number;
       name: string;
-      height?: any | null;
-      weight?: any | null;
+      height: number | null;
+      weight: number | null;
       is_default: boolean;
-      pokemonsprites: Array<{ __typename?: 'pokemonsprites'; sprites: any }>;
-      pokemontypes: Array<{
-        __typename?: 'pokemontype';
-        type?: { __typename?: 'type'; name: string } | null;
-      }>;
-      pokemonstats: Array<{
-        __typename?: 'pokemonstat';
-        base_stat: any;
-        stat?: { __typename?: 'stat'; name: string } | null;
-      }>;
-      pokemonabilities: Array<{
-        __typename?: 'pokemonability';
-        ability?: { __typename?: 'ability'; name: string } | null;
-      }>;
+      pokemonsprites: Array<{ sprites: unknown }>;
+      pokemontypes: Array<{ type: { name: string } | null }>;
+      pokemonstats: Array<{ base_stat: number; stat: { name: string } | null }>;
+      pokemonabilities: Array<{ ability: { name: string } | null }>;
     }>;
   }>;
 };
 
 export type GetPokemonMovesQueryVariables = Exact<{
-  id: Scalars['Int']['input'];
+  id: number;
 }>;
 
 export type GetPokemonMovesQuery = {
-  __typename?: 'query_root';
   pokemon: Array<{
-    __typename?: 'pokemon';
     id: number;
     pokemonmoves: Array<{
-      __typename?: 'pokemonmove';
-      level: any;
-      version_group_id?: number | null;
-      versiongroup?: {
-        __typename?: 'versiongroup';
+      level: number;
+      version_group_id: number | null;
+      versiongroup: { name: string; generation_id: number | null } | null;
+      movelearnmethod: { name: string } | null;
+      move: {
         name: string;
-        generation_id?: number | null;
-      } | null;
-      movelearnmethod?: { __typename?: 'movelearnmethod'; name: string } | null;
-      move?: {
-        __typename?: 'move';
-        name: string;
-        power?: any | null;
-        accuracy?: any | null;
-        pp?: any | null;
-        priority?: any | null;
-        type?: { __typename?: 'type'; name: string } | null;
-        movedamageclass?: { __typename?: 'movedamageclass'; name: string } | null;
+        power: number | null;
+        accuracy: number | null;
+        pp: number | null;
+        priority: number | null;
+        type: { name: string } | null;
+        movedamageclass: { name: string } | null;
       } | null;
     }>;
   }>;
 };
 
 export type GetRegionalDexQueryVariables = Exact<{
-  pokedexName: Scalars['String']['input'];
+  pokedexName: string;
 }>;
 
 export type GetRegionalDexQuery = {
-  __typename?: 'query_root';
-  pokemondexnumber: Array<{
-    __typename?: 'pokemondexnumber';
-    pokedex_number: any;
-    pokemon_species_id?: number | null;
-  }>;
+  pokemondexnumber: Array<{ pokedex_number: number; pokemon_species_id: number | null }>;
 };

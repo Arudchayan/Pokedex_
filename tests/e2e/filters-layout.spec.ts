@@ -36,8 +36,7 @@ const POKEMON_FIXTURE = [
 ];
 
 /**
- * Answers the catalog request from a fixture and drops unrelated GraphQL calls,
- * so layout tests do not depend on the public API.
+ * Serve catalog and matching species details locally. Abort unrelated GraphQL calls.
  */
 const stubCatalogQuery = (page: Page, status: number, body: string) =>
   page.route(GRAPHQL_URL, async (route) => {
@@ -51,6 +50,24 @@ const stubCatalogQuery = (page: Page, status: number, body: string) =>
       query = (route.request().postDataJSON() as { query?: string }).query ?? '';
     } catch {
       // A request without a JSON body cannot be the catalog query.
+    }
+
+    if (query.includes('getPokemonDetails')) {
+      const { id } = route.request().postDataJSON().variables;
+      const entry = POKEMON_FIXTURE.find((item) => item.id === id);
+      const pokemonspecies = entry
+        ? [
+            {
+              id,
+              name: entry.name,
+              pokemonspeciesnames: [{ genus: 'Test Pokémon' }],
+              ...entry.pokemonspecy,
+              pokemons: [{ ...entry, is_default: true, height: 10, weight: 100 }],
+            },
+          ]
+        : [];
+      await route.fulfill({ json: { data: { pokemonspecies } } });
+      return;
     }
 
     if (!query.includes('fetchAllPokemon')) {
@@ -74,8 +91,21 @@ test('a first visit supports number lookup, favorites and recovery without a tou
   await mockCatalogQuery(page);
   await page.goto('/');
   const search = page.locator('#main-search');
+  const team = page.getByRole('banner').getByRole('button', { name: /^Team: 0\/6/ });
+  await expect(team).toBeVisible();
+  await team.click();
+  await expect(page.getByRole('dialog', { name: 'Team Builder' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(team).toBeFocused();
   const favorites = page.getByRole('button', { name: 'Show favorites only' });
   await expect(favorites).toHaveAccessibleName(/^Favorites 0 /);
+  const controls = page.locator('.guide-views button, .guide-favorites');
+  await expect(controls).toHaveCount(5);
+  for (const control of await controls.all()) {
+    const bounds = await control.boundingBox();
+    expect(bounds?.width).toBeGreaterThanOrEqual(36);
+    expect(bounds?.height).toBeGreaterThanOrEqual(36);
+  }
   const results = page.getByRole('region', { name: 'Pokemon results' });
   const details = results.getByRole('button', { name: /^View details for/i });
   await search.fill('#0004');
@@ -97,6 +127,138 @@ test('a first visit supports number lookup, favorites and recovery without a tou
   await expect(search).toBeFocused();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
+});
+
+for (const touch of [true, false]) {
+  test.describe(touch ? 'Touch catalog' : 'Desktop catalog', () => {
+    test.use({
+      hasTouch: touch,
+      isMobile: touch,
+      viewport: touch ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+    });
+    test('independent card actions, detail navigation and ordered team export survive reload', async ({
+      page,
+    }) => {
+      const activate = (control: Locator) => (touch ? control.tap() : control.click());
+      await mockCatalogQuery(page);
+      await page.goto('/');
+      const search = page.locator('#main-search');
+      await search.fill('char');
+      const cards = page.getByRole('gridcell');
+      await expect(cards).toHaveCount(3);
+      const first = cards.first();
+      await activate(first.getByRole('button', { name: /add charmander to favorites/i }));
+      for (const index of [2, 0]) {
+        await activate(cards.nth(index).getByRole('button', { name: /add to team/i }));
+        await expect(
+          cards.nth(index).getByRole('button', { name: /remove from team/i })
+        ).toBeVisible();
+      }
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await activate(first.getByRole('button', { name: /view details for charmander/i }));
+      const detail = page.getByRole('dialog');
+      await expect(detail.getByRole('heading', { name: /charmander/i })).toBeVisible();
+      const stats = detail.getByRole('button', { name: /Base Stats \(Total:/ });
+      const panelId = await stats.getAttribute('aria-controls');
+      expect(panelId).toBeTruthy();
+      const statPanel = detail.locator(`[id="${panelId}"]`);
+      await expect(statPanel).toBeVisible();
+      await activate(stats);
+      await expect(stats).toHaveAttribute('aria-expanded', 'false');
+      await expect(statPanel).toBeHidden();
+      await activate(stats);
+      await expect(stats).toHaveAttribute('aria-expanded', 'true');
+      await expect(statPanel).toBeVisible();
+      await activate(detail.getByRole('button', { name: /Next Pok[eé]mon/i }));
+      await expect(detail.getByRole('heading', { name: /charmeleon/i })).toBeVisible();
+      await activate(detail.getByRole('button', { name: 'Close', exact: true }));
+      await expect(search).toHaveValue('char');
+      await expect(cards).toHaveCount(3);
+      await expect(
+        first.getByRole('button', { name: /remove charmander from favorites/i })
+      ).toBeVisible();
+      await expect(page).toHaveURL(/[?&]team=6(?:%2C|,)4(?:&|$)/i);
+      // An intact shared URL can hide a failure to persist the roster locally.
+      await page.evaluate(() => history.replaceState(null, '', '/'));
+      await page.reload();
+      await expect(cards.first()).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: /remove charmander from favorites/i })
+      ).toBeVisible();
+      if (touch) {
+        await activate(page.getByRole('banner').getByRole('button', { name: /^Team: 2\/6/ }));
+        await activate(
+          page.getByRole('dialog').getByRole('button', { name: /Open full team builder/i })
+        );
+        await expect(
+          page.getByRole('button', { name: /^Done, close full team builder/i })
+        ).toBeVisible();
+      }
+      const builder = page.getByRole('complementary', { name: 'Team builder' });
+      const roster = builder.locator('article');
+      await expect(roster).toHaveCount(2);
+      await expect(roster.nth(0)).toContainText(/charizard/i);
+      await expect(roster.nth(1)).toContainText(/charmander/i);
+      await activate(builder.getByRole('button', { name: /export team/i }));
+      const output = page
+        .getByRole('dialog', { name: 'Export Team' })
+        .locator('textarea[readonly]');
+      await expect(output).toHaveValue('Charizard\n\nCharmander');
+      const transfer = page.getByRole('group', { name: 'Team transfer' });
+      const exportButton = transfer.getByRole('button', { name: 'Export' });
+      const importButton = transfer.getByRole('button', { name: 'Import' });
+      await expect(exportButton).toHaveAttribute('aria-pressed', 'true');
+      await activate(importButton);
+      await expect(importButton).toHaveAttribute('aria-pressed', 'true');
+      await expect(exportButton).toHaveAttribute('aria-pressed', 'false');
+      await activate(exportButton);
+      await expect(output).toHaveValue('Charizard\n\nCharmander');
+    });
+  });
+}
+
+test.describe('Narrow touch cards', () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  for (const width of [320, 360, 390]) {
+    test(`action labels fit the same row at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 740 });
+      await mockCatalogQuery(page);
+      await page.goto('/?team=1,2,3,4,5');
+      const rows = page.getByRole('gridcell').locator('.dex-actions');
+      const checkRow = async (row: Locator, labels: string[]) => {
+        await expect(row.locator('span')).toHaveText(labels);
+        const buttons = row.locator('button');
+        for (const button of await buttons.all()) {
+          await expect(button.locator('span')).toBeVisible();
+          await expect(button).toHaveCSS('height', '44px');
+          expect(
+            await button.evaluate((el) => {
+              const box = el.getBoundingClientRect();
+              const text = el.querySelector('span')!.getBoundingClientRect();
+              return (
+                box.width >= 44 &&
+                text.left >= box.left &&
+                text.right <= box.right &&
+                text.top >= box.top &&
+                text.bottom <= box.bottom
+              );
+            })
+          ).toBe(true);
+        }
+      };
+
+      await checkRow(rows.nth(5), ['Team', 'Compare']);
+      await checkRow(rows.first(), ['Remove', 'Compare']);
+      await rows.nth(5).getByText('Team').tap();
+      for (let i = 0; i < 4; i++) {
+        await rows.nth(i).getByText('Compare').tap();
+      }
+      await checkRow(rows.first(), ['Remove', 'Added']);
+      await checkRow(rows.nth(6), ['Full', 'Full']);
+      await expectNoHorizontalOverflow(page);
+    });
+  }
 });
 
 async function loadHome(page: Page) {
@@ -163,7 +325,7 @@ async function expectReadableCard(page: Page, card: Locator) {
   expect(box.width).toBeGreaterThanOrEqual(MIN_READABLE_CARD_WIDTH);
 }
 
-/** The floating team button must never cover the filter controls. */
+/** The team shortcut must never cover the filter controls. */
 async function expectTeamFabClearsFilters(page: Page, filterPanel: Locator) {
   const fab = page.locator('button[aria-label^="Team:"]:visible').first();
   if ((await fab.count()) === 0) return;
@@ -179,7 +341,7 @@ async function expectTeamFabClearsFilters(page: Page, filterPanel: Locator) {
     fabBox.x + fabBox.width > panelBox.x &&
     fabBox.y < panelBox.y + panelBox.height &&
     fabBox.y + fabBox.height > panelBox.y;
-  expect(overlaps, 'team FAB should not cover the filter panel').toBe(false);
+  expect(overlaps, 'team shortcut should not cover the filter panel').toBe(false);
 }
 
 test.describe('expanded filters keep results visible on tablet widths', () => {
@@ -243,6 +405,15 @@ test('filters stay usable beside the results at 1024', async ({ page }, testInfo
   await page.setViewportSize({ width: 1024, height: 700 });
   await mockCatalogQuery(page);
   await loadHome(page);
+  const actions = page.getByRole('gridcell').first().locator('.dex-actions button');
+  await expect(actions).toHaveCount(2);
+  for (const action of await actions.all()) {
+    await expect(action.locator('span')).toBeVisible();
+    expect((await action.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    expect(await action.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+      true
+    );
+  }
 
   const toggle = page.locator('button[aria-label^="Filters"]:visible').first();
   await expect(toggle).toHaveCount(1);
@@ -293,6 +464,80 @@ test('filters stay usable beside the results at 1024', async ({ page }, testInfo
   });
 });
 
+for (const width of [320, 390, 1024, 1440]) {
+  test(`pagination modes fit and switch by keyboard at ${width}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    const pokemon = Array.from({ length: 1025 }, (_, i) =>
+      makePokemon(i + 1, `pokemon-${i + 1}`, ['grass'])
+    );
+    await stubCatalogQuery(page, 200, JSON.stringify({ data: { pokemon } }));
+    await page.addInitScript(
+      (ids) => {
+        localStorage.setItem('pokedex_favorites', JSON.stringify(ids));
+      },
+      pokemon.map(({ id }) => id)
+    );
+    await loadHome(page);
+    const toolbar = page.locator('.guide-toolbar');
+    const favorites = toolbar.getByRole('button', { name: /^Favorites 1025 / });
+    const modes = toolbar.getByRole('group', { name: 'Pagination Mode' });
+    const scroll = modes.getByRole('button', { name: 'Scroll', exact: true });
+    const pages = modes.getByRole('button', { name: 'Pages', exact: true });
+    const next = page.getByRole('button', { name: 'Next Page' });
+    await expect(toolbar.getByRole('status')).toContainText('1,025');
+    await expect(scroll).toHaveText('Scroll');
+    await expect(pages).toHaveText('Pages');
+    await expect(scroll).toHaveAttribute('aria-pressed', 'true');
+    await expect(pages).toHaveAttribute('aria-pressed', 'false');
+    await page.evaluate(() => document.fonts.ready);
+
+    async function checkToolbar(mode: string) {
+      await expectNoHorizontalOverflow(page);
+      const controls = toolbar.locator('.guide-summary > *, .guide-views button');
+      const boxes = await controls.evaluateAll((elements) =>
+        elements.map((element) => {
+          const { left, right, top, bottom, height } = element.getBoundingClientRect();
+          return { left, right, top, bottom, height };
+        })
+      );
+      expect(boxes).toHaveLength(7);
+      const [, , favoriteButton] = boxes;
+      for (const [index, box] of boxes.entries()) {
+        expect(box.left).toBeGreaterThanOrEqual(0);
+        expect(box.right).toBeLessThanOrEqual(width);
+        if (index >= 2) {
+          expect(box.height).toBeGreaterThanOrEqual(34);
+          expect(Math.abs(box.top - favoriteButton.top)).toBeLessThanOrEqual(3);
+        }
+        for (const other of boxes.slice(index + 1)) {
+          expect(box.right <= other.left || box.bottom <= other.top).toBe(true);
+        }
+      }
+      await testInfo.attach(`${mode}-${width}`, {
+        body: await toolbar.screenshot(),
+        contentType: 'image/png',
+      });
+    }
+    await checkToolbar('Scroll');
+    await favorites.click();
+    await expect(toolbar.getByRole('heading')).toHaveText('Favorites');
+    await scroll.focus();
+    await page.keyboard.press('Tab');
+    await expect(pages).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(pages).toHaveAttribute('aria-pressed', 'true');
+    await expect(scroll).toHaveAttribute('aria-pressed', 'false');
+    await expect(next).toBeEnabled();
+    await checkToolbar('Pages');
+    await next.click();
+    await expect(page.getByText(/^Page 2 of /)).toBeVisible();
+    await scroll.press('Space');
+    await expect(scroll).toHaveAttribute('aria-pressed', 'true');
+    await expect(pages).toHaveAttribute('aria-pressed', 'false');
+    await expect(next).toHaveCount(0);
+  });
+}
+
 test('desktop layout at 1440 still stacks filters above results', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await mockCatalogQuery(page);
@@ -309,6 +554,17 @@ test('desktop layout at 1440 still stacks filters above results', async ({ page 
   if (!filterBox || !resultsBox) return;
   expect(resultsBox.y).toBeGreaterThanOrEqual(filterBox.y + filterBox.height);
   await expectTopWithinViewport(page, page.locator('[aria-label^="View details for"]').first());
+  const rows = page.getByRole('grid', { name: 'Pokemon list' }).getByRole('row');
+  await expect(rows).toHaveCount(2);
+  for (const row of await rows.all()) {
+    await expect(row.getByRole('gridcell')).toHaveCount(4);
+    await expect(row).toBeInViewport({ ratio: 1 });
+  }
+  await page.getByRole('button', { name: 'Show favorites only' }).focus();
+  for (const name of ['Scroll', 'Pages', 'Grid View', 'List View', 'Number (Pokedex #)']) {
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name, exact: true })).toBeFocused();
+  }
   await expectNoHorizontalOverflow(page);
   await testInfo.attach('filters-layout-1440x900', {
     body: await page.screenshot(),
