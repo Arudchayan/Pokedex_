@@ -47,6 +47,8 @@ describe('WalkersEngine spawn strategy', () => {
     engine.tick(0, world);
     engine.tick(50, world);
     expect(walkers[0]).toMatchObject({ x: 679, y: 43 });
+    engine.tick(100, { width: 320, height: 80 });
+    expect(walkers[0]).toMatchObject({ dragging: true, x: 272, y: 32 });
   });
 
   it('spawns selected species without duplicates when count matches chosen size', () => {
