@@ -1,7 +1,8 @@
 import { defineConfig } from '@playwright/test';
 
 // Opt-in release smoke test: uses the built service worker and the live catalog.
-const baseURL = 'http://127.0.0.1:4178';
+const port = Number(process.env.PLAYWRIGHT_PORT ?? 4178);
+const baseURL = `http://127.0.0.1:${port}`;
 export default defineConfig({
   testDir: '.',
   timeout: 120_000,
@@ -15,7 +16,7 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
   },
   webServer: {
-    command: 'npm run preview -- --host 127.0.0.1 --port 4178 --strictPort',
+    command: `npm run preview -- --host 127.0.0.1 --port ${port} --strictPort`,
     url: baseURL,
     reuseExistingServer: false,
     cwd: process.cwd(),
