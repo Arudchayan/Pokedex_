@@ -45,20 +45,18 @@ export function usePokemonDetailSharer({
       hydratedFromUrlRef.current = null;
     }
 
-    const params = new URLSearchParams(window.location.search);
-    const current = params.get('pokemon');
+    const url = new URL(window.location.href);
+    const current = url.searchParams.get('pokemon');
     const next = selectedPokemonId != null ? String(selectedPokemonId) : null;
 
     if (current === next) return;
 
-    if (selectedPokemonId != null) {
-      params.set('pokemon', String(selectedPokemonId));
+    if (next != null) {
+      url.searchParams.set('pokemon', next);
     } else {
-      params.delete('pokemon');
+      url.searchParams.delete('pokemon');
     }
 
-    const qs = params.toString();
-    const newUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
-    window.history.replaceState(null, '', newUrl);
+    window.history.replaceState(window.history.state, '', url);
   }, [selectedPokemonId, ready]);
 }

@@ -1,36 +1,18 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { usePokemonDetailSharer } from './usePokemonDetailSharer';
 
 describe('usePokemonDetailSharer', () => {
-  const originalLocation = window.location;
-
-  beforeEach(() => {
-    // @ts-expect-error — stub location for URL sync tests
-    delete window.location;
-    // @ts-expect-error — stub location for URL sync tests
-    window.location = {
-      ...originalLocation,
-      pathname: '/',
-      search: '',
-      href: 'http://localhost/',
-    };
-    vi.spyOn(window.history, 'replaceState').mockImplementation((_state, _title, url) => {
-      const next = String(url ?? '');
-      const qIndex = next.indexOf('?');
-      window.location.search = qIndex >= 0 ? next.slice(qIndex) : '';
-      window.location.pathname = qIndex >= 0 ? next.slice(0, qIndex) || '/' : next || '/';
-    });
-  });
+  const originalUrl = window.location.href;
+  const originalState = window.history.state;
 
   afterEach(() => {
     vi.restoreAllMocks();
-    // @ts-expect-error — restore real location
-    window.location = originalLocation;
+    window.history.replaceState(originalState, '', originalUrl);
   });
 
   it('hydrates selection from ?pokemon= on mount', () => {
-    window.location.search = '?pokemon=25';
+    window.history.replaceState(null, '', '/?pokemon=25');
     const onSelect = vi.fn();
 
     renderHook(() => usePokemonDetailSharer({ selectedPokemonId: null, onSelect }));
@@ -39,7 +21,7 @@ describe('usePokemonDetailSharer', () => {
   });
 
   it('ignores invalid pokemon query values', () => {
-    window.location.search = '?pokemon=abc';
+    window.history.replaceState(null, '', '/?pokemon=abc');
     const onSelect = vi.fn();
 
     renderHook(() => usePokemonDetailSharer({ selectedPokemonId: null, onSelect }));
@@ -48,7 +30,7 @@ describe('usePokemonDetailSharer', () => {
   });
 
   it('ignores pokemon query values outside the National Dex range', () => {
-    window.location.search = '?pokemon=1026';
+    window.history.replaceState(null, '', '/?pokemon=1026');
     const onSelect = vi.fn();
 
     renderHook(() => usePokemonDetailSharer({ selectedPokemonId: null, onSelect }));
@@ -57,7 +39,8 @@ describe('usePokemonDetailSharer', () => {
   });
 
   it('does not strip ?pokemon while waiting for selection after hydrate', () => {
-    window.location.search = '?pokemon=25&compare=1';
+    window.history.replaceState(null, '', '/?pokemon=25&compare=1');
+    vi.spyOn(window.history, 'replaceState');
     const onSelect = vi.fn();
 
     renderHook(() => usePokemonDetailSharer({ selectedPokemonId: null, onSelect }));
@@ -69,7 +52,8 @@ describe('usePokemonDetailSharer', () => {
   });
 
   it('writes ?pokemon= when selection changes after hydrate', () => {
-    window.location.search = '';
+    window.history.replaceState(null, '', '/');
+    vi.spyOn(window.history, 'replaceState');
     const onSelect = vi.fn();
 
     const { rerender } = renderHook(
@@ -85,8 +69,28 @@ describe('usePokemonDetailSharer', () => {
     expect(window.location.search).toContain('pokemon=6');
   });
 
+  it('preserves pending consent and unrelated navigation state on detail open and close', () => {
+    const path = '/dex?team=2&extra=x';
+    window.history.replaceState(null, '', `${path}#pending`);
+    const onSelect = vi.fn();
+    const { rerender } = renderHook(
+      ({ selectedPokemonId }) => usePokemonDetailSharer({ selectedPokemonId, onSelect }),
+      { initialProps: { selectedPokemonId: null as number | null } }
+    );
+
+    const state = { pendingTeamConsent: true, page: 3 };
+    window.history.replaceState(state, '');
+    rerender({ selectedPokemonId: 1 });
+    expect(window.location.href).toBe(`${window.location.origin}${path}&pokemon=1#pending`);
+    expect(window.history.state).toEqual(state);
+
+    rerender({ selectedPokemonId: null });
+    expect(window.location.href).toBe(`${window.location.origin}${path}#pending`);
+    expect(window.history.state).toEqual(state);
+  });
+
   it('removes pokemon param when detail closes', () => {
-    window.location.search = '?pokemon=6&compare=1';
+    window.history.replaceState(null, '', '/?pokemon=6&compare=1');
     const onSelect = vi.fn();
 
     const { rerender } = renderHook(
