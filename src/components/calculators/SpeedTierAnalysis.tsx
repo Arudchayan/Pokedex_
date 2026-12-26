@@ -1,6 +1,18 @@
 import React, { useMemo, memo } from 'react';
 import { TeamMember } from '../../types';
 import { calculateStat } from '../../utils/damageFormula';
+import { abilityKey } from '../../utils/teamAbility';
+
+// Training items still reduce Speed when Klutz suppresses other held items.
+const trainingItems = new Set([
+  'machobrace',
+  'poweranklet',
+  'powerband',
+  'powerbelt',
+  'powerbracer',
+  'powerlens',
+  'powerweight',
+]);
 
 interface SpeedTierAnalysisProps {
   team: TeamMember[];
@@ -60,10 +72,11 @@ const SpeedTierAnalysis: React.FC<SpeedTierAnalysisProps> = ({ team, theme }) =>
       );
 
       // 3. Modifiers (Item)
-      const item = (member.selectedItem || '').toLowerCase();
-      if (item === 'choice scarf') {
+      const item = (member.selectedItem ?? '').toLowerCase().replace(/[-\s]/g, '');
+      const klutz = abilityKey(member.selectedAbility || member.abilities?.[0] || '') === 'klutz';
+      if (!klutz && item === 'choicescarf') {
         speed = Math.floor(speed * 1.5);
-      } else if (item === 'iron ball' || item === 'macho brace' || item === 'power anklet') {
+      } else if ((!klutz && item === 'ironball') || trainingItems.has(item)) {
         speed = Math.floor(speed * 0.5);
       }
 
