@@ -80,6 +80,8 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
   const [nature, setNature] = useState<string>('Hardy');
   const [item, setItem] = useState<string>('');
   const [itemSearch, setItemSearch] = useState('');
+  const pendingItem = itemSearch !== item;
+  const saveBlocked = overLimit || pendingItem;
   const [showItemDropdown, setShowItemDropdown] = useState(false);
   const [activeItem, setActiveItem] = useState(-1);
   const formId = React.useId();
@@ -172,7 +174,7 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
   }, [member, queryClient]);
 
   const handleSave = () => {
-    if (overLimit) return;
+    if (saveBlocked) return;
     // Determine the correct image URL based on shiny state
     // We prefer the fresh data from details if available, otherwise fallback to member props
     let finalImageUrl = member.imageUrl;
@@ -482,6 +484,7 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
                   id={`${formId}-item`}
                   role="combobox"
                   aria-autocomplete="list"
+                  aria-describedby={pendingItem ? `${formId}-item-help` : undefined}
                   aria-expanded={itemsOpen}
                   aria-controls={itemsOpen ? `${formId}-items` : undefined}
                   aria-activedescendant={activeId}
@@ -494,9 +497,10 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
                     setItemSearch(e.target.value);
                     setActiveItem(-1);
                     setShowItemDropdown(!!e.target.value);
-                    if (e.target.value === '') setItem('');
+                    setItem('');
                   }}
                   onFocus={() => setShowItemDropdown(!!itemSearch)}
+                  onClick={() => setShowItemDropdown(true)}
                   maxLength={MAX_INPUT_LENGTH}
                   placeholder="Search for an item..."
                   className={`w-full p-3 rounded-lg border focus:outline-none focus:ring-2 focus:ring-primary-500 capitalize ${theme === 'dark' ? 'bg-black/20 border-white/10' : 'bg-slate-50 border-slate-200'}`}
@@ -818,8 +822,13 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
 
       {/* Footer */}
       <div
-        className={`p-6 border-t flex justify-end gap-3 shrink-0 ${theme === 'dark' ? 'border-white/10' : 'border-slate-200'}`}
+        className={`p-6 border-t flex flex-wrap justify-end gap-3 shrink-0 ${theme === 'dark' ? 'border-white/10' : 'border-slate-200'}`}
       >
+        {pendingItem && (
+          <p id={`${formId}-item-help`} role="status" className="w-full text-sm">
+            Select a held item from the suggestions or clear the field to save.
+          </p>
+        )}
         <button
           onClick={onClose}
           className={`px-4 py-2 rounded-lg font-bold transition-colors ${theme === 'dark' ? 'text-slate-400 hover:text-white hover:bg-white/5' : 'text-slate-600 hover:bg-slate-100'}`}
@@ -828,7 +837,7 @@ const EditorForm: React.FC<TeamMemberEditorProps> = ({ member, onClose, onSave, 
         </button>
         <button
           onClick={handleSave}
-          disabled={overLimit}
+          disabled={saveBlocked}
           className="px-6 py-2 bg-primary-600 enabled:hover:bg-primary-500 text-white rounded-lg font-bold disabled:opacity-50 disabled:cursor-not-allowed"
         >
           Save Changes

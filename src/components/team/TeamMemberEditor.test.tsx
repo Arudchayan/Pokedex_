@@ -119,6 +119,59 @@ describe('TeamMemberEditor', () => {
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ selectedItem: 'choice-scarf' }));
   });
 
+  it('reopens dismissed suggestions by click or ArrowDown without refocusing', async () => {
+    setPokeapiServiceMock({ fetchAllItems: items });
+    const user = userEvent.setup();
+    renderWithProvider(
+      <TeamMemberEditor member={mockMember} onClose={onClose} onSave={onSave} theme="dark" />
+    );
+    const input = await screen.findByLabelText('Held Item');
+    await user.type(input, 'choice');
+    await user.keyboard('{Escape}');
+    expect(input).toHaveFocus();
+    await user.click(input);
+    expect(screen.getByRole('listbox')).toBeVisible();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(input).toHaveValue('choice-band');
+  });
+
+  it.each(['select', 'clear'])('blocks saving an edited item until %s', async (action) => {
+    setPokeapiServiceMock({ fetchAllItems: items });
+    const user = userEvent.setup();
+    const save = vi.fn();
+    renderWithProvider(
+      <TeamMemberEditor
+        member={{ ...mockMember, selectedItem: 'choice-band' }}
+        onClose={onClose}
+        onSave={save}
+        theme="dark"
+      />
+    );
+    const input = await screen.findByLabelText('Held Item');
+    const button = screen.getByRole('button', { name: 'Save Changes' });
+    expect(input).toHaveValue('choice-band');
+    await user.click(input);
+    await user.keyboard('{Control>}a{/Control}scarf{Escape}');
+    expect(input).toHaveValue('scarf');
+    expect(input).toHaveAccessibleDescription(/select a held item/i);
+    expect(button).toBeDisabled();
+    await user.click(button);
+    expect(save).not.toHaveBeenCalled();
+    if (action === 'select') {
+      await user.click(input);
+      await user.click(screen.getByRole('option', { name: 'choice scarf' }));
+    } else {
+      await user.clear(input);
+    }
+    expect(button).toBeEnabled();
+    await user.click(button);
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ selectedItem: action === 'select' ? 'choice-scarf' : '' })
+    );
+  });
+
   it('exposes all legacy moves and requires explicit correction before saving', async () => {
     setPokeapiServiceMock();
     const save = vi.fn();
