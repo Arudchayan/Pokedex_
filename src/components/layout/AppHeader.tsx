@@ -4,6 +4,7 @@ import SearchBar from './SearchBar';
 import { useShortcutStore } from '../../store/useShortcutStore';
 import ScrollToTop from './ScrollToTop';
 import ThemeSelector from './ThemeSelector';
+import SpriteToggle from '../shared/SpriteToggle';
 import MobileDrawer from './MobileDrawer';
 import { toolGroups, ToolIcon } from './toolDirectory';
 import { openWalkthroughModal } from '../walkthrough/WalkthroughManager';
@@ -282,6 +283,7 @@ const AppHeader: React.FC<AppHeaderProps> = memo(({ onRandomPokemon, teamAnchorR
           </button>
         </div>
         <div className="guide-nav flex">
+          <SpriteToggle />
           <span ref={teamAnchorRef} className="lg:hidden" />
           {/* Mobile drawer toggle - visible below md */}
           <button

@@ -231,6 +231,35 @@ body,
   color: var(--guide-accent);
   background-color: var(--guide-active);
 }
+.guide-nav .sprite-toggle,
+.species-plate .sprite-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 42px;
+  min-height: 42px;
+  gap: 4px;
+  padding-inline: 10px;
+  border: 1px solid var(--guide-line);
+  border-radius: 10px;
+  background: var(--guide-panel);
+  color: var(--guide-ink);
+  font: 700 0.8rem/1 var(--guide-display);
+}
+.species-plate .sprite-toggle {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+}
+.sprite-toggle:focus-visible {
+  outline: 2px solid var(--guide-accent);
+  outline-offset: 2px;
+}
+@media (max-width: 1130px) {
+  .guide-nav .sprite-toggle span {
+    display: none;
+  }
+}
 @media (min-width: 768px) and (max-width: 879px) {
   .guide-header-inner {
     gap: 10px;
@@ -538,6 +567,17 @@ body,
   .guide-toolbar {
     gap: 6px;
     margin-bottom: 8px;
+  }
+}
+@media (max-width: 359px) {
+  .guide-header .guide-brand h1 {
+    font-size: 1.35rem;
+  }
+  .guide-nav {
+    gap: 2px;
+  }
+  .guide-nav .guide-team-trigger {
+    padding-inline: 6px;
   }
 }
 @media (max-width: 440px) {

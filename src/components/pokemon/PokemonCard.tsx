@@ -5,6 +5,7 @@ import { playPokemonCry, isAudioEnabled } from '../../services/soundService';
 import { useIsVisible } from '../../hooks/useIntersectionObserver';
 import type { SortOption } from '../../types/sorting';
 import FieldLandscape from './FieldLandscape';
+import { animatedSprite } from '../../utils/animatedSprite';
 import './entries.css';
 
 export interface PokemonCardProps {
@@ -24,6 +25,7 @@ export interface PokemonCardProps {
   isCyberpunk?: boolean;
   row?: boolean;
   reducedData?: boolean;
+  animated?: boolean;
   sortBy?: SortOption;
 }
 
@@ -53,6 +55,7 @@ const PokemonCard: React.FC<PokemonCardProps> = ({
   isCyberpunk,
   row = false,
   reducedData = false,
+  animated = false,
   sortBy = 'id',
 }) => {
   const { id, name, types } = pokemon;
@@ -61,7 +64,11 @@ const PokemonCard: React.FC<PokemonCardProps> = ({
     pokemon.stats?.length === 6 ? pokemon.stats.reduce((sum, s) => sum + s.value, 0) : null;
   const [hovered, setHovered] = useState(false);
   const [failedImage, setFailedImage] = useState<string>();
+  const [failedSprite, setFailedSprite] = useState<string>();
+  const [loadedStill, setLoadedStill] = useState<string>();
+  const [inView, setInView] = useState(false);
   const imageRef = useRef<HTMLImageElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
   const nearViewport = useIsVisible(imageRef, { rootMargin: '160px 0px', freezeOnceVisible: true });
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(hoverTimer.current), [id, row]);
@@ -79,7 +86,28 @@ const PokemonCard: React.FC<PokemonCardProps> = ({
   const artwork =
     sprite === compact || sprite === official ? (row || reducedData ? compact : thumbnail) : sprite;
   const fallback = artwork === compact ? official : compact;
-  const src = artwork && artwork !== failedImage ? artwork : fallback;
+  const still = artwork && artwork !== failedImage ? artwork : fallback;
+  // Prime the offline thumbnail first. Only request larger GIFs once the
+  // card is substantially visible, never for the virtualizer's overscan.
+  const animate = animated && !row && !reducedData && artwork === thumbnail;
+  useEffect(() => {
+    const card = cardRef.current;
+    if (!animate || !card || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setInView(entry.intersectionRatio >= 0.5);
+      },
+      { threshold: 0.5 }
+    );
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [animate]);
+  const gif =
+    animate && (inView || typeof IntersectionObserver === 'undefined') && loadedStill === still
+      ? animatedSprite(id, Boolean(shiny))
+      : undefined;
+  const playing = gif && gif !== failedSprite;
+  const src = playing ? gif : still;
   const teamLabel = isInTeam ? 'Remove from team' : teamIsFull ? 'Team full' : 'Add to team';
   const compareLabel = isInComparison
     ? 'In Comparison'
@@ -89,6 +117,7 @@ const PokemonCard: React.FC<PokemonCardProps> = ({
 
   return (
     <div
+      ref={cardRef}
       className="dex-entry"
       data-theme={theme}
       onPointerEnter={({ pointerType, buttons }) => {
@@ -125,7 +154,14 @@ const PokemonCard: React.FC<PokemonCardProps> = ({
           <img
             ref={imageRef}
             src={nearViewport || typeof IntersectionObserver === 'undefined' ? src : undefined}
-            onError={() => setFailedImage(artwork)}
+            className={playing ? 'dex-sprite' : undefined}
+            onLoad={() => {
+              if (!playing && still === thumbnail) setLoadedStill(still);
+            }}
+            onError={() => {
+              if (playing) setFailedSprite(gif);
+              else setFailedImage(artwork);
+            }}
             alt={name}
             width={160}
             height={160}
