@@ -53,6 +53,47 @@ for (const theme of ['dark', 'light']) {
     await page.evaluate(axe.source);
   }
 
+  test(`first-visit sprites and pause controls in ${theme} mode`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'connection', {
+        value: Object.assign(new EventTarget(), { effectiveType: '4g', saveData: false }),
+      });
+    });
+    await openGuide(page);
+    const walkers = page.locator('img[src*="/media/"][src$="_8fps.gif"]');
+    await expect(walkers).toHaveCount(3);
+    const roster = await walkers.evaluateAll(async (images) => {
+      const sprites = images as HTMLImageElement[];
+      await Promise.all(sprites.map((sprite) => sprite.decode()));
+      return sprites.map((sprite) => sprite.alt);
+    });
+    expect(new Set(roster).size).toBe(3);
+    for (const walker of await walkers.all()) {
+      await expect(walker).toBeVisible();
+      await expect(walker).toHaveCSS('pointer-events', 'none');
+    }
+    const card = page.locator('[data-poke-id="1"]');
+    await expect(card.locator('.dex-art img')).toHaveAttribute('src', /showdown\/1\.gif$/);
+    await scan(page, 'animated catalog and three walkers');
+    await page.setViewportSize(phone);
+    await scan(page, 'animated catalog at 320px');
+    await card.getByRole('button', { name: /view details/i }).press('Enter');
+    const dialog = page.getByRole('dialog');
+    const toggle = dialog.getByRole('button', { name: /animated pokémon sprites/i });
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await scan(page, 'animated profile at 320px');
+    await toggle.press('Space');
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await expect(dialog.locator('.species-plate img')).toHaveAttribute('src', /artwork\/1\.png$/);
+    await scan(page, 'paused profile at 320px');
+    await page.keyboard.press('Escape');
+    await expect(card.locator('.dex-art img')).toHaveAttribute('src', /v1\/1\.webp$/);
+    await expect(walkers).toHaveCount(3);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(walkers).toHaveCount(0);
+  });
+
   test(`catalog and team accessibility in ${theme} mode`, async ({ page }) => {
     await openGuide(page);
     const card = page.getByRole('gridcell').first();
