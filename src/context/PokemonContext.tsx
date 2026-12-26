@@ -1,6 +1,6 @@
 import React, { ReactNode, useMemo, useEffect, useCallback, useRef, useLayoutEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { useQuery } from '@tanstack/react-query';
+import { onlineManager, useQuery } from '@tanstack/react-query';
 import {
   usePokemonStore,
   useStorageConflict,
@@ -42,6 +42,9 @@ const usePokemonQuerySync = () => {
 
   useEffect(() => {
     mountedRef.current = true;
+    // A PWA can launch offline without ever receiving an offline event. Seed
+    // this state so the first online event triggers a stale catalog refresh.
+    if (navigator.onLine === false) onlineManager.setOnline(false);
     usePokemonStore.getState().setRetrying(false);
     return () => {
       mountedRef.current = false;

@@ -89,6 +89,36 @@ test('a second tab cannot undo a restore by searching or editing its previous ro
   expect(await read()).toMatchObject(expected);
 });
 
+test('a restore during Showdown confirmation keeps the draft open and the restored roster intact', async ({
+  page,
+  context,
+}) => {
+  const other = await context.newPage();
+  await other.goto('/');
+  const builder = other.getByLabel('Team builder', { exact: true });
+  await expect(builder).toContainText(/bulbasaur/i);
+  await builder.getByRole('button', { name: 'Export team' }).click();
+  await other.getByRole('button', { name: 'Import', exact: true }).click();
+  const input = other.getByRole('textbox', { name: 'Showdown team to import' });
+  await input.fill('Ivysaur @ Berry');
+  const pending = other.waitForEvent('dialog');
+  const clicked = other.getByRole('button', { name: 'Import Team' }).click();
+  const dialog = await pending;
+  await restore(page, restored);
+  await dialog.accept();
+  await clicked;
+  await expect(input).toHaveAccessibleDescription(/another tab changed/i);
+  await expect(input).toHaveValue('Ivysaur @ Berry');
+  await expect(other.getByText(/successfully imported/i)).toHaveCount(0);
+  expect(
+    await other.evaluate(() => JSON.parse(localStorage.getItem('pokedex-storage')!).state)
+  ).toMatchObject({
+    team: [2],
+    favorites: [2],
+    teamCustomizations: { 2: { selectedItem: 'Leftovers' } },
+  });
+});
+
 for (const action of ['clear storage', 'restore an empty team']) {
   test(`reload drops the stale team URL after another tab chooses to ${action}`, async ({
     page,

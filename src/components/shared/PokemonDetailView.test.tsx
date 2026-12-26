@@ -14,6 +14,59 @@ vi.mock('../pokemon-detail/DetailHeader', () => ({
 }));
 vi.mock('../pokemon-detail/EncountersTab', () => ({ default: () => null }));
 
+it('keeps focus inside the dialog when a focused direction becomes disabled', async () => {
+  const user = userEvent.setup();
+  function Details() {
+    const [id, setId] = useState(1);
+    return (
+      <>
+        <button>Outside</button>
+        <PokemonDetailView
+          pokemonId={id}
+          onPrevious={id === 2 ? () => setId(1) : undefined}
+          onNext={id === 1 ? () => setId(2) : undefined}
+          onClose={vi.fn()}
+        />
+      </>
+    );
+  }
+  renderWithProvider(<Details />);
+  await screen.findByLabelText('Sprite Style');
+  const previous = screen.getByLabelText('Previous Pokemon');
+  const next = screen.getByLabelText('Next Pokemon');
+  const close = screen.getByLabelText('Close');
+  // jsdom has no layout. Expose the sticky controls to the visibility check.
+  for (const button of [previous, next, close]) {
+    Object.defineProperty(button, 'checkVisibility', { value: () => true });
+  }
+  await user.click(next);
+  expect(previous).toHaveFocus();
+  await user.tab({ shift: true });
+  expect(close).toHaveFocus();
+  await user.tab({ shift: true });
+  expect(previous).toHaveFocus();
+  await user.keyboard('{ArrowLeft}');
+  expect(next).toHaveFocus();
+});
+
+it('focuses Close when neither navigation direction remains available', () => {
+  function Details() {
+    const [available, setAvailable] = useState(true);
+    return (
+      <PokemonDetailView
+        pokemonId={1}
+        onNext={available ? () => setAvailable(false) : undefined}
+        onClose={vi.fn()}
+      />
+    );
+  }
+  renderWithProvider(<Details />);
+  const next = screen.getByLabelText('Next Pokemon');
+  next.focus();
+  fireEvent.click(next);
+  expect(screen.getByLabelText('Close')).toHaveFocus();
+});
+
 it('returns to the top when navigating back to a cached species', async () => {
   function Details() {
     const [id, setId] = useState(1);

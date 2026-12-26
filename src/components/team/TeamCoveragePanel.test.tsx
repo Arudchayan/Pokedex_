@@ -53,6 +53,20 @@ describe('Team move coverage', () => {
     expect(screen.getByText('ground').parentElement).toHaveTextContent('x0');
     expect(fetchPokemonMoves).not.toHaveBeenCalled();
   });
+  it('explains estimates and matches selected names to normalized learnset rows', () => {
+    show(
+      ['Freeze-Dry', 'Grass Knot', 'Low Kick'],
+      [
+        { ...attack, name: 'freeze dry', type: 'ice', damageClass: 'special', power: 70 },
+        { ...attack, name: 'grass knot', type: 'grass', damageClass: 'special', power: null },
+        { ...attack, name: 'low kick', type: 'fighting', power: null },
+      ]
+    );
+    expect(screen.getByText(/each single type/)).toHaveTextContent(/Variable-power moves/);
+    expect(screen.getByText('water').parentElement).toHaveTextContent('x2');
+    expect(screen.getByText('rock').parentElement).toHaveTextContent('x2');
+    expect(screen.getByText('steel').parentElement).toHaveTextContent('x1');
+  });
   it('loads uncached moves before displaying counts', async () => {
     vi.mocked(fetchPokemonMoves).mockResolvedValue([attack]);
     show(['ThunderPunch']);
