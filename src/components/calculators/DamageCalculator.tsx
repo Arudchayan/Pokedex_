@@ -708,6 +708,11 @@ const DamageCalculator: React.FC<DamageCalculatorProps> = ({
           >
             Damage Result
           </h3>
+          <p className="mb-3 text-center text-xs">
+            Single-hit estimate for moves with listed power. Includes Huge Power, Pure Power,
+            Technician, Tinted Lens and selected defensive immunities. Other abilities, weather,
+            status, critical hits and special move effects are omitted.
+          </p>
           {hasCalculated && result ? (
             <div className="text-center space-y-4">
               <div className="flex flex-col items-center">

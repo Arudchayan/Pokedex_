@@ -194,6 +194,34 @@ describe('Damage Formula Logic', () => {
       damageClass,
     });
 
+    it.each([
+      ['levitate', 'ground'],
+      ['flash-fire', 'fire'],
+      ['lightning-rod', 'electric'],
+      ['storm-drain', 'water'],
+      ['sap-sipper', 'grass'],
+    ])('recognizes PokeAPI immunity %s', (ability, type) => {
+      const attacker = createPokemon('attacker', ['normal']);
+      const defender = createPokemon('defender', ['normal'], ability);
+      const move = createMove('move', type, 80);
+      expect(calculateDamage({ attacker, defender, move }).max).toBe(0);
+      expect(
+        calculateDamage({ attacker, defender: { ...defender, ability: undefined }, move }).min
+      ).toBeGreaterThan(0);
+    });
+
+    it('applies API ability and held-item slugs independently and together', () => {
+      const attacker = createPokemon('azumarill', ['water', 'fairy'], 'huge-power', { atk: 50 });
+      const defender = createPokemon('dummy', ['normal']);
+      const move = createMove('tackle', 'normal', 40);
+      const damage = (ability: string, item: string) =>
+        calculateDamage({ attacker: { ...attacker, ability, item }, defender, move }).max;
+      expect(damage('huge-power', 'none')).toBe(22);
+      expect(damage('none', 'choice-band')).toBe(17);
+      expect(damage('huge-power', 'choice-band')).toBe(32);
+      expect(damage('huge-power', 'life-orb')).toBe(28);
+    });
+
     it('should double attack with Huge Power', () => {
       const attacker = createPokemon('Azumarill', ['water', 'fairy'], 'Huge Power', { atk: 50 });
       const defender = createPokemon('Dummy', ['normal'], 'None', { def: 100 });
