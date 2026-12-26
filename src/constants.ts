@@ -28,6 +28,8 @@ export const UI_CONSTANTS = {
   MAX_SAVED_TEAMS: 50, // Limit number of saved teams to prevent DoS
 } as const;
 
+export const SAVED_TEAMS_FULL_MESSAGE = `All ${UI_CONSTANTS.MAX_SAVED_TEAMS} saved team slots are full. Export a backup with Download JSON in Data Management, then delete a team in Saved Teams to free a slot.`;
+
 // Animation & Transition Constants
 export const ANIMATION_DURATIONS = {
   SHORT: 150,

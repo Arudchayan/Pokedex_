@@ -359,6 +359,31 @@ describe('DataManagement', () => {
     expect(within(modal).queryByText(/no valid pokémon found/i)).not.toBeInTheDocument();
   });
 
+  it('explains the saved team limit inline and preserves a valid Showdown draft', () => {
+    const savedTeams = Array.from({ length: 50 }, (_, i) => ({
+      ...existingSavedTeam,
+      id: String(i),
+    }));
+    usePokemonStore.setState({ savedTeams });
+    vi.mocked(teamExport.importFromShowdown).mockReturnValue([
+      { ...makeBackup().team[0], stats: [], abilities: [] },
+    ]);
+    openImport();
+    const name = screen.getByLabelText('Team Name');
+    const text = screen.getByLabelText('Paste Showdown Text');
+    const save = screen.getByRole('button', { name: 'Save to My Teams' });
+    fireEvent.change(name, { target: { value: 'Storm' } });
+    fireEvent.change(text, { target: { value: 'Pikachu' } });
+    fireEvent.click(save);
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription(/50.*export.*delete/i);
+    expect(name).toHaveValue('Storm');
+    expect(text).toHaveValue('Pikachu');
+    expect(usePokemonStore.getState().savedTeams).toBe(savedTeams);
+    expect(usePokemonStore.getState().achievements.data_hoarder).toBeUndefined();
+    expect(screen.getByText('Download JSON')).toBeEnabled();
+  });
+
   it('keeps Showdown inputs and avoids a ghost save when storage is full', async () => {
     vi.mocked(teamExport.importFromShowdown).mockReturnValue([
       { ...makeBackup().team[0], stats: [], abilities: [] },

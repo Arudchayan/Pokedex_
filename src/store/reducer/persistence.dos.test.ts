@@ -61,12 +61,26 @@ describe('PokemonStore Persistence DoS Vulnerability', () => {
       }
     }
 
-    // Expectation: Capped at MAX_SAVED_TEAMS
-    expect(state.savedTeams.length).toBe(UI_CONSTANTS.MAX_SAVED_TEAMS);
-
-    // Verify it kept the most recent ones (the ones added last)
-    // Since we prepend: [new, ...old]
-    // The last added one should be at index 0
-    expect(state.savedTeams[0].id).toBe(`team-${TEAMS_TO_ADD - 1}`);
+    expect(state.savedTeams.map(({ id }) => id)).toEqual(
+      Array.from({ length: 50 }, (_, i) => `team-${49 - i}`)
+    );
+    const crowded = {
+      ...state,
+      savedTeams: [...state.savedTeams, { ...state.savedTeams[0], id: 'extra' }],
+    };
+    expect(
+      reducePokemonStorePersistence(
+        state,
+        { type: 'SET_SAVED_TEAMS', payload: crowded.savedTeams },
+        {} as any
+      )
+    ).toBe(state);
+    expect(
+      reducePokemonStorePersistence(
+        crowded,
+        { type: 'SAVE_TEAM_ENTRY', payload: state.savedTeams[0] },
+        {} as any
+      )
+    ).toBe(crowded);
   });
 });

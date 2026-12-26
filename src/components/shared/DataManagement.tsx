@@ -18,6 +18,7 @@ import { importFromShowdown } from '../../utils/teamExport';
 import { MAX_INPUT_LENGTH } from '../../utils/securityUtils';
 import { teamShareUrl } from '../../utils/urlCompression';
 import Modal from '../base/Modal';
+import { SAVED_TEAMS_FULL_MESSAGE, UI_CONSTANTS } from '../../constants';
 
 interface DataManagementProps {
   onClose: () => void;
@@ -34,6 +35,7 @@ const formatCount = (count: number, singular: string): string =>
   `${count} ${singular}${count === 1 ? '' : 's'}`;
 
 const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
+  const full = usePokemonStore((s) => s.savedTeams.length >= UI_CONSTANTS.MAX_SAVED_TEAMS);
   const { theme, teamPokemon: team, favorites, masterPokemonList } = usePokemon();
   const { addToast } = useToast();
   const { unlockAchievement } = useAchievements();
@@ -253,7 +255,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
   };
 
   const handleShowdownImport = async () => {
-    if (isImportingShowdown) return;
+    if (isImportingShowdown || full) return;
 
     if (showdownImportText.length > MAX_INPUT_LENGTH) {
       addToast('Input data too large.', 'error');
@@ -281,6 +283,7 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
 
       // Save into Zustand-persisted savedTeams (single source of truth)
       if (!(await usePokemonStore.getState().saveTeamEntry(newSavedTeam))) {
+        if (usePokemonStore.getState().savedTeams.length >= UI_CONSTANTS.MAX_SAVED_TEAMS) return;
         addToast(
           useStorageConflict.getState()
             ? STORAGE_CONFLICT_MESSAGE
@@ -564,9 +567,15 @@ const DataManagement: React.FC<DataManagementProps> = ({ onClose }) => {
               )}
             </div>
 
+            {full && (
+              <p id="showdown-limit" role="status" className="text-sm">
+                {SAVED_TEAMS_FULL_MESSAGE}
+              </p>
+            )}
             <button
               onClick={handleShowdownImport}
-              disabled={showdownPreview.status !== 'valid' || isImportingShowdown}
+              aria-describedby={full ? 'showdown-limit' : undefined}
+              disabled={full || showdownPreview.status !== 'valid' || isImportingShowdown}
               className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isImportingShowdown ? 'Saving...' : 'Save to My Teams'}

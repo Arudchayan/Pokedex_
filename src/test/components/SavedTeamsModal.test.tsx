@@ -59,6 +59,36 @@ describe('SavedTeamsModal', () => {
     expect(screen.getByLabelText('New team name')).toBeDefined();
   });
 
+  it('blocks Enter at capacity and keeps the draft ready after a confirmed deletion', () => {
+    const savedTeams = Array.from({ length: 50 }, (_, i) => ({
+      ...mockSavedTeams[0],
+      id: String(i),
+    }));
+    usePokemonStore.setState({ savedTeams });
+    render(
+      <SavedTeamsModal
+        isOpen
+        onClose={() => {}}
+        currentTeam={mockTeam}
+        onLoadTeam={() => {}}
+        theme="light"
+      />
+    );
+    const name = screen.getByLabelText('New team name');
+    const save = screen.getByRole('button', { name: 'Save' });
+    fireEvent.change(name, { target: { value: 'Storm' } });
+    fireEvent.keyDown(name, { key: 'Enter' });
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription(/50.*export.*delete/i);
+    expect(usePokemonStore.getState().savedTeams).toBe(savedTeams);
+    fireEvent.click(screen.getAllByLabelText('Delete team')[0]);
+    fireEvent.click(screen.getByLabelText('Confirm deletion'));
+    expect(name).toHaveValue('Storm');
+    expect(save).toBeEnabled();
+    expect(screen.queryByText(/slots are full/i)).toBeNull();
+    expect(usePokemonStore.getState().savedTeams).toEqual(savedTeams.slice(1));
+  });
+
   it('requires confirmation to delete a team', () => {
     render(
       <SavedTeamsModal

@@ -165,12 +165,8 @@ export const getSavedTeamList = (): SavedTeam[] => {
 
 export const saveTeamList = (teams: SavedTeam[]): void => {
   try {
-    // SECURITY: Enforce limit to prevent DoS
-    const limitedTeams =
-      teams.length > UI_CONSTANTS.MAX_SAVED_TEAMS
-        ? teams.slice(0, UI_CONSTANTS.MAX_SAVED_TEAMS)
-        : teams;
-    localStorage.setItem(SAVED_TEAMS_KEY, JSON.stringify(limitedTeams));
+    if (teams.length > UI_CONSTANTS.MAX_SAVED_TEAMS) return;
+    localStorage.setItem(SAVED_TEAMS_KEY, JSON.stringify(teams));
   } catch (error) {
     logger.warn('Error saving team list to storage:', error);
   }

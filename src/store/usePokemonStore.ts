@@ -6,6 +6,7 @@ import {
   ACCENT_COLORS,
   DEFAULT_POKEDEX,
   POKEDEX_OPTIONS,
+  UI_CONSTANTS,
   type AccentColor,
   type PokedexId,
 } from '../constants';
@@ -676,6 +677,7 @@ export const usePokemonStore = create<PokemonState & PokemonActions>()(
               const current = get();
               // Never replace local edits made while waiting for another tab.
               if (
+                backup.savedTeams.length > UI_CONSTANTS.MAX_SAVED_TEAMS ||
                 current.team !== requested.team ||
                 current.teamCustomizations !== requested.teamCustomizations ||
                 current.favorites !== requested.favorites ||
