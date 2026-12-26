@@ -32,25 +32,12 @@ const PokemonWalkersOverlay = ({ settings }: { settings: WalkersSettings }) => {
 
   const [renderWalkers, setRenderWalkers] = useState<WalkerInstance[]>([]);
 
-  const applyWalkerStyle = (
-    el: HTMLImageElement,
-    w: WalkerInstance,
-    baseUrl: string,
-    spriteSizePx: number
-  ) => {
+  const applyWalkerStyle = (el: HTMLImageElement, w: WalkerInstance, baseUrl: string) => {
     el.style.transform = `translate3d(${Math.round(w.x)}px, ${Math.round(w.y)}px, 0) scaleX(${w.facing})`;
-    el.style.width = `${spriteSizePx}px`;
-    el.style.height = `${spriteSizePx}px`;
-    el.style.imageRendering = 'pixelated';
-    el.style.willChange = 'transform';
-    el.style.userSelect = 'none';
-
-    const entry = resolveEntryForSpecies(w.species);
-    if (!entry) return;
-    const nextSrc = spriteUrlFor(baseUrl, entry, w.anim);
-    if (el.dataset.src !== nextSrc) {
-      el.dataset.src = nextSrc;
-      el.src = nextSrc;
+    const state = w.anim === 'idle' ? 'idle' : 'walk';
+    if (el.dataset.animation !== state) {
+      el.dataset.animation = state;
+      el.src = spriteUrlFor(baseUrl, w, state);
     }
   };
 
@@ -60,7 +47,21 @@ const PokemonWalkersOverlay = ({ settings }: { settings: WalkersSettings }) => {
 
     const rect = container.getBoundingClientRect();
     const world = { width: rect.width, height: rect.height };
-    const engine = new WalkersEngine(settings);
+    const engine = new WalkersEngine({
+      ...settings,
+      spreadAlongBottom:
+        settings.placement === 'bottom' &&
+        !settings.interactive &&
+        settings.rosterMode === 'random',
+    });
+    const resize =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(([entry]) => {
+            world.width = entry.contentRect.width;
+            world.height = entry.contentRect.height;
+          });
+    resize?.observe(container);
 
     const chosen =
       settings.rosterMode === 'choose' ? settings.chosenSpecies : randomRoster(settings.count);
@@ -76,13 +77,12 @@ const PokemonWalkersOverlay = ({ settings }: { settings: WalkersSettings }) => {
 
     let frame: number;
     const loop = (ts: number) => {
-      const rect = container.getBoundingClientRect();
-      engine.tick(ts, { width: rect.width, height: rect.height });
+      engine.tick(ts, resize ? world : container.getBoundingClientRect());
 
       for (const w of spawned) {
         const el = walkerElsRef.current.get(w.id);
         if (!el) continue;
-        applyWalkerStyle(el, w, settings.assetBaseUrl, settings.spriteSizePx);
+        applyWalkerStyle(el, w, settings.assetBaseUrl);
       }
 
       frame = requestAnimationFrame(loop);
@@ -91,6 +91,7 @@ const PokemonWalkersOverlay = ({ settings }: { settings: WalkersSettings }) => {
     frame = requestAnimationFrame(loop);
     return () => {
       cancelAnimationFrame(frame);
+      resize?.disconnect();
       dragRef.current = null;
     };
   }, [settings]);
@@ -140,7 +141,7 @@ const PokemonWalkersOverlay = ({ settings }: { settings: WalkersSettings }) => {
 
     const el = walkerElsRef.current.get(w.id);
     if (el) {
-      applyWalkerStyle(el, w, settings.assetBaseUrl, sprite);
+      applyWalkerStyle(el, w, settings.assetBaseUrl);
     }
   };
 
@@ -187,7 +188,7 @@ const PokemonWalkersOverlay = ({ settings }: { settings: WalkersSettings }) => {
             }
             walkerElsRef.current.set(w.id, el);
             // Apply a first style so they don't flash at 0,0.
-            applyWalkerStyle(el, w, settings.assetBaseUrl, settings.spriteSizePx);
+            applyWalkerStyle(el, w, settings.assetBaseUrl);
           }}
           alt={w.species}
           draggable={false}
@@ -200,6 +201,11 @@ const PokemonWalkersOverlay = ({ settings }: { settings: WalkersSettings }) => {
             position: 'absolute',
             left: 0,
             top: 0,
+            width: settings.spriteSizePx,
+            height: settings.spriteSizePx,
+            imageRendering: 'pixelated',
+            willChange: 'transform',
+            userSelect: 'none',
             pointerEvents: settings.interactive ? 'auto' : 'none',
             touchAction: settings.interactive ? 'none' : 'auto',
           }}

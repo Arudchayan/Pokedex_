@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { create, createStore } from 'zustand';
 import { devtools, persist, type StorageValue } from 'zustand/middleware';
+import { useSavedTeamDraft, useShowdownDraft } from './teamDrafts';
 import type { PokemonListItem, TeamMember } from '../types';
 import {
   ACCENT_COLORS,
@@ -318,14 +319,19 @@ useExitWarning.subscribe((warn) => {
   else window.removeEventListener('beforeunload', warnBeforeExit);
 });
 
-// The import text stays in the modal and never enters a storage snapshot.
-export const useHasShowdownDraft = create<boolean>(() => false);
-
-export function reloadLatestData() {
+export function reloadLatestData(localDraft?: 'Showdown' | 'backup') {
   const warnOnExit = useExitWarning.getState();
-  const draft = useHasShowdownDraft.getState();
-  if (warnOnExit || draft) {
-    const changes = draft ? 'your Showdown draft and any other unsaved changes' : 'unsaved changes';
+  const { showdownImportText, importTeamName } = useShowdownDraft.getState();
+  const showdown =
+    localDraft === 'Showdown' ||
+    showdownImportText.length > 0 ||
+    importTeamName !== useShowdownDraft.getInitialState().importTeamName;
+  const hasDraft =
+    showdown || localDraft === 'backup' || useSavedTeamDraft.getState().newTeamName !== '';
+  if (warnOnExit || hasDraft) {
+    let changes = 'unsaved changes';
+    if (hasDraft)
+      changes += showdown ? ', including your Showdown draft' : ', including your drafts';
     if (!window.confirm(`Discard ${changes} in this tab and reload the latest saved data?`)) return;
   }
   if (warnOnExit) {

@@ -15,6 +15,7 @@ const { setTeamMock, setFavoritesMock, setSavedTeamsMock, saveTeamEntryMock } = 
 }));
 
 vi.mock('../../context/PokemonContext', () => ({
+  StorageConflictBanner: () => null,
   usePokemon: () => ({
     theme: 'dark',
     team: [],
