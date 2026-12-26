@@ -71,7 +71,9 @@ const VirtualPokemonList: React.FC<VirtualPokemonListProps> = ({
   isPaginationEnabled = false,
   gridColumnsOverride,
 }) => {
-  const [currentPage, setCurrentPage] = useState(1);
+  const [requestedPage, setCurrentPage] = useState(1);
+  const totalPages = Math.max(1, Math.ceil((pokemonList?.length || 0) / POKEMON_PER_PAGE));
+  const currentPage = Math.min(requestedPage, totalPages);
   const detectedGridColumns = useGridColumns();
   const gridColumns = gridColumnsOverride ?? detectedGridColumns;
   const columns = viewMode === 'grid' ? gridColumns : 1;
@@ -83,11 +85,9 @@ const VirtualPokemonList: React.FC<VirtualPokemonListProps> = ({
     return pokemonList.slice(start, start + POKEMON_PER_PAGE);
   }, [pokemonList, currentPage, isPaginationEnabled]);
 
-  const totalPages = Math.max(1, Math.ceil((pokemonList?.length || 0) / POKEMON_PER_PAGE));
-
   useEffect(() => {
-    setCurrentPage(1);
-  }, [pokemonList, isPaginationEnabled]);
+    setCurrentPage(currentPage);
+  }, [currentPage]);
 
   const rowCount = Math.ceil(itemsToRender.length / columns);
 
