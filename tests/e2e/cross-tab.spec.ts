@@ -526,22 +526,39 @@ for (const choice of ['accept', 'dismiss'] as const) {
   }) => {
     const other = await context.newPage();
     const pending = other.waitForEvent('dialog');
-    const loaded = other.goto('/?team=2#pending');
+    const path = '/?team=2&extra=x#pending';
+    const loaded = other.goto(path);
     const dialog = await pending;
     await restore(page, null);
+    const readRecord = () => page.evaluate(() => localStorage.getItem('pokedex-storage'));
+    const snapshot = await readRecord();
+    expect(JSON.parse(snapshot!).state).toMatchObject({ team: [], favorites: [], savedTeams: [] });
     await dialog[choice]();
     await loaded;
     const reload = other.getByRole('button', { name: 'Reload latest data' });
     await expect(reload).toBeVisible();
-    expect(new URL(other.url()).searchParams.get('team')).toBe('2');
-    expect(
-      await other.evaluate(() => JSON.parse(localStorage.getItem('pokedex-storage')!).state)
-    ).toMatchObject({ team: [], favorites: [], savedTeams: [] });
+    await expect(other).toHaveURL(path);
+    expect(await readRecord()).toBe(snapshot);
+
+    await other.getByRole('button', { name: /view details for bulbasaur/i }).click();
+    const detail = other.getByRole('dialog', { name: /bulbasaur/i });
+    await expect(detail).toBeVisible();
+    await expect(other).toHaveURL('/?team=2&extra=x&pokemon=1#pending');
+    await detail.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(detail).toBeHidden();
+    await expect(other).toHaveURL(path);
+    expect(await readRecord()).toBe(snapshot);
+
     const next = other.waitForEvent('dialog');
     const clicked = reload.click();
-    await (await next).dismiss();
+    const retry = await next;
+    expect(retry.type()).toBe('confirm');
+    expect(retry.message()).toBe('Load the linked team into your empty roster?');
+    expect(await readRecord()).toBe(snapshot);
+    await retry.dismiss();
     await clicked;
     await expect(other.getByLabel('Team builder', { exact: true })).toContainText('0/6');
-    await expect(other).not.toHaveURL(/[?&]team=/);
+    await expect(other).toHaveURL('/?extra=x#pending');
+    expect(await readRecord()).toBe(snapshot);
   });
 }
