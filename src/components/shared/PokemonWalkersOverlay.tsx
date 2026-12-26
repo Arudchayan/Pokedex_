@@ -19,27 +19,37 @@ function randomRoster(count: number) {
 }
 
 type DragState = {
-  walkerId: string;
   pointerId: number;
-  offsetX: number;
-  offsetY: number;
+  startX: number;
+  startY: number;
+  x: number;
+  y: number;
+  moved: boolean;
+  wasSelected: boolean;
 };
+
+function applyWalkerStyle(el: HTMLImageElement, w: WalkerInstance, settings: WalkersSettings) {
+  const target = settings.interactive ? el.parentElement! : el;
+  target.style.transform = `translate3d(${Math.round(w.x)}px, ${Math.round(w.y)}px, 0) scaleX(${w.facing})`;
+  const state = w.anim === 'idle' ? 'idle' : 'walk';
+  if (el.dataset.animation !== state) {
+    el.dataset.animation = state;
+    el.src = spriteUrlFor(settings.assetBaseUrl, w, state);
+  }
+}
 
 const PokemonWalkersOverlay = ({ settings }: { settings: WalkersSettings }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const walkerElsRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const dragRef = useRef<DragState | null>(null);
+  const helpId = React.useId();
+  const [selection, setSelection] = useState<{
+    walker: WalkerInstance;
+    x: number;
+    y: number;
+  } | null>(null);
 
   const [renderWalkers, setRenderWalkers] = useState<WalkerInstance[]>([]);
-
-  const applyWalkerStyle = (el: HTMLImageElement, w: WalkerInstance, baseUrl: string) => {
-    el.style.transform = `translate3d(${Math.round(w.x)}px, ${Math.round(w.y)}px, 0) scaleX(${w.facing})`;
-    const state = w.anim === 'idle' ? 'idle' : 'walk';
-    if (el.dataset.animation !== state) {
-      el.dataset.animation = state;
-      el.src = spriteUrlFor(baseUrl, w, state);
-    }
-  };
 
   useEffect(() => {
     const container = containerRef.current;
@@ -73,6 +83,7 @@ const PokemonWalkersOverlay = ({ settings }: { settings: WalkersSettings }) => {
 
     const spawned = engine.spawnFromEntries(settings.count, entries, world, 'uniqueThenCycle');
     engine.setWalkers(spawned);
+    setSelection(null);
     setRenderWalkers(spawned);
 
     let frame: number;
@@ -82,7 +93,7 @@ const PokemonWalkersOverlay = ({ settings }: { settings: WalkersSettings }) => {
       for (const w of spawned) {
         const el = walkerElsRef.current.get(w.id);
         if (!el) continue;
-        applyWalkerStyle(el, w, settings.assetBaseUrl);
+        applyWalkerStyle(el, w, settings);
       }
 
       frame = requestAnimationFrame(loop);
@@ -96,70 +107,50 @@ const PokemonWalkersOverlay = ({ settings }: { settings: WalkersSettings }) => {
     };
   }, [settings]);
 
-  const onPointerDown = (w: WalkerInstance) => (e: React.PointerEvent<HTMLImageElement>) => {
-    if (!settings.interactive || dragRef.current) return;
-    const container = containerRef.current;
-    if (!container) return;
-
-    const rect = container.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
-
+  const select = (w: WalkerInstance) => {
+    if (selection?.walker === w) return;
+    setSelection({ walker: w, x: w.x, y: w.y });
     w.dragging = true;
     w.anim = 'idle';
-    dragRef.current = {
-      walkerId: w.id,
-      pointerId: e.pointerId,
-      offsetX: px - w.x,
-      offsetY: py - w.y,
-    };
-
-    (e.currentTarget as HTMLImageElement).setPointerCapture(e.pointerId);
-    e.preventDefault();
   };
 
-  const onPointerMove = (e: React.PointerEvent) => {
-    const drag = dragRef.current;
-    if (!drag) return;
-    const container = containerRef.current;
-    if (!container) return;
-    if (e.pointerId !== drag.pointerId) return;
-
-    const rect = container.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
-
-    const w = renderWalkers.find((x) => x.id === drag.walkerId);
-    if (!w) return;
-
+  const move = (w: WalkerInstance, x: number, y: number) => {
+    const rect = containerRef.current!.getBoundingClientRect();
     const sprite = settings.spriteSizePx;
-    w.x = Math.max(0, Math.min(rect.width - sprite, px - drag.offsetX));
-    w.y = Math.max(0, Math.min(rect.height - sprite, py - drag.offsetY));
-    w.anim = 'idle';
-    w.vx = 0;
-    w.facing = 1;
-
-    const el = walkerElsRef.current.get(w.id);
-    if (el) {
-      applyWalkerStyle(el, w, settings.assetBaseUrl);
-    }
+    w.x = Math.max(0, Math.min(rect.width - sprite, x));
+    w.y = Math.max(0, Math.min(rect.height - sprite, y));
   };
 
-  const onPointerUp = (e: React.PointerEvent) => {
-    const drag = dragRef.current;
-    if (!drag) return;
-    if (e.pointerId !== drag.pointerId) return;
-
-    const w = renderWalkers.find((x) => x.id === drag.walkerId);
-    if (w) {
-      w.dragging = false;
-      const dir = Math.random() < 0.5 ? -1 : 1;
-      w.vx = dir * settings.speedPxPerSec;
-      w.facing = w.vx >= 0 ? 1 : -1;
-      w.anim = 'walk';
-    }
-
+  const finish = (cancel: boolean) => {
+    if (!selection) return;
+    const w = selection.walker;
+    if (cancel) move(w, selection.x, selection.y);
+    w.dragging = false;
+    w.anim = 'walk';
     dragRef.current = null;
+    setSelection(null);
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent, w: WalkerInstance) => {
+    if (e.key === 'Escape' && selection) {
+      e.preventDefault();
+      e.stopPropagation();
+      finish(true);
+      return;
+    }
+    if (dragRef.current || e.altKey || e.ctrlKey || e.metaKey) return;
+    const steps: Record<string, number[]> = {
+      ArrowLeft: [-16, 0],
+      ArrowRight: [16, 0],
+      ArrowUp: [0, -16],
+      ArrowDown: [0, 16],
+    };
+    const step = steps[e.key];
+    if (!step) return;
+    e.preventDefault();
+    e.stopPropagation();
+    select(w);
+    move(w, w.x + step[0], w.y + step[1]);
   };
 
   const inline = settings.placement === 'catalog';
@@ -174,48 +165,138 @@ const PokemonWalkersOverlay = ({ settings }: { settings: WalkersSettings }) => {
       style={{
         height: settings.playgroundHeightPx,
         minHeight: settings.spriteSizePx,
-        pointerEvents: 'none',
+        pointerEvents: selection ? 'auto' : 'none',
+        cursor: selection ? 'crosshair' : undefined,
+        boxShadow: selection ? 'inset 0 0 0 2px currentColor' : undefined,
+      }}
+      onPointerDown={(e) => {
+        if (selection && e.target === e.currentTarget) e.preventDefault();
+      }}
+      onClick={(e) => {
+        if (!selection || dragRef.current || e.target !== e.currentTarget) return;
+        const rect = e.currentTarget.getBoundingClientRect();
+        const half = settings.spriteSizePx / 2;
+        move(selection.walker, e.clientX - rect.left - half, e.clientY - rect.top - half);
+        finish(false);
       }}
     >
+      {settings.interactive && (
+        <span id={helpId} className="sr-only">
+          Drag or tap then tap the walking area. Use arrow keys to move, Enter to resume or Escape
+          to cancel.
+        </span>
+      )}
+      {selection && (
+        <span className="pointer-events-none absolute inset-x-0 top-0 z-10 mx-auto w-fit rounded bg-black px-2 text-sm text-white">
+          Tap to place · Arrows to move · Enter to resume · Esc to cancel
+        </span>
+      )}
       {/* We render the elements, but we animate imperatively for perf. */}
-      {renderWalkers.map((w) => (
-        <img
-          key={w.id}
-          ref={(el) => {
-            if (!el) {
-              walkerElsRef.current.delete(w.id);
-              return;
-            }
-            walkerElsRef.current.set(w.id, el);
-            // Apply a first style so they don't flash at 0,0.
-            applyWalkerStyle(el, w, settings.assetBaseUrl);
-          }}
-          alt={w.species}
-          draggable={false}
-          onPointerDown={onPointerDown(w)}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-          onLostPointerCapture={onPointerUp}
-          style={{
-            position: 'absolute',
-            left: 0,
-            top: 0,
-            width: settings.spriteSizePx,
-            height: settings.spriteSizePx,
-            imageRendering: 'pixelated',
-            willChange: 'transform',
-            userSelect: 'none',
-            pointerEvents: settings.interactive ? 'auto' : 'none',
-            touchAction: settings.interactive ? 'none' : 'auto',
-          }}
-          title={settings.interactive ? `${w.species} (drag me)` : undefined}
-          onError={(e) => {
-            // If an asset is missing, hide this walker rather than spam network.
-            (e.currentTarget as HTMLImageElement).style.display = 'none';
-          }}
-        />
-      ))}
+      {renderWalkers.map((w) => {
+        const selected = selection?.walker === w;
+        const sprite = (
+          <img
+            key={w.id}
+            ref={(el) => {
+              if (!el) {
+                walkerElsRef.current.delete(w.id);
+                return;
+              }
+              walkerElsRef.current.set(w.id, el);
+              // Apply a first style so they don't flash at 0,0.
+              applyWalkerStyle(el, w, settings);
+            }}
+            alt={w.species}
+            draggable={false}
+            style={{
+              position: settings.interactive ? 'static' : 'absolute',
+              left: 0,
+              top: 0,
+              width: settings.spriteSizePx,
+              height: settings.spriteSizePx,
+              imageRendering: 'pixelated',
+              willChange: settings.interactive ? undefined : 'transform',
+              userSelect: 'none',
+              pointerEvents: settings.interactive && (!selection || selected) ? 'auto' : 'none',
+              touchAction: settings.interactive ? 'none' : 'auto',
+            }}
+            onError={(e) => {
+              // If an asset is missing, hide this walker rather than spam network.
+              (e.currentTarget.closest('button') ?? e.currentTarget).style.display = 'none';
+              if (selected) finish(true);
+            }}
+          />
+        );
+        if (!settings.interactive) return sprite;
+        return (
+          <button
+            key={w.id}
+            type="button"
+            aria-label={`Move ${w.species}`}
+            aria-describedby={helpId}
+            aria-pressed={selected}
+            title={`Move ${w.species}: drag, tap or use arrow keys`}
+            className="absolute left-0 top-0 cursor-grab touch-none p-0 will-change-transform focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white focus-visible:ring-2 focus-visible:ring-black"
+            style={{
+              width: settings.spriteSizePx,
+              height: settings.spriteSizePx,
+              pointerEvents: selection && !selected ? 'none' : 'auto',
+              boxShadow: selected ? '0 0 0 2px white, 0 0 0 4px black' : undefined,
+              zIndex: selected ? 20 : undefined,
+            }}
+            onKeyDown={(e) => onKeyDown(e, w)}
+            onBlur={() => {
+              if (selected) finish(true);
+            }}
+            onClick={(e) => {
+              // Pointer gestures finish on release. Native keyboard and AT activation use click.
+              if (e.detail === 0 && !dragRef.current) {
+                if (selected) finish(false);
+                else select(w);
+              }
+            }}
+            onPointerDown={(e) => {
+              if (e.button !== 0 || dragRef.current) return;
+              e.preventDefault();
+              e.currentTarget.focus({ preventScroll: true });
+              e.currentTarget.setPointerCapture(e.pointerId);
+              select(w);
+              dragRef.current = {
+                pointerId: e.pointerId,
+                startX: e.clientX,
+                startY: e.clientY,
+                x: w.x,
+                y: w.y,
+                moved: false,
+                wasSelected: selected,
+              };
+            }}
+            onPointerMove={(e) => {
+              const drag = dragRef.current;
+              if (!drag || drag.pointerId !== e.pointerId) return;
+              const dx = e.clientX - drag.startX;
+              const dy = e.clientY - drag.startY;
+              if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+              drag.moved = true;
+              move(w, drag.x + dx, drag.y + dy);
+            }}
+            onPointerUp={(e) => {
+              const drag = dragRef.current;
+              if (!drag || drag.pointerId !== e.pointerId) return;
+              dragRef.current = null;
+              if (drag.moved || drag.wasSelected) finish(!drag.moved);
+            }}
+            onPointerCancel={(e) => {
+              if (dragRef.current?.pointerId === e.pointerId) finish(true);
+            }}
+            onLostPointerCapture={(e) => {
+              if (dragRef.current?.pointerId === e.pointerId) finish(true);
+            }}
+          >
+            {sprite}
+          </button>
+        );
+      })}
     </div>
   );
 };
