@@ -4,6 +4,7 @@ import { useModalStore } from '../../store/useModalStore';
 import { usePokemonStore } from '../../store/usePokemonStore';
 import { AppController } from '../../app/useAppController';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { twMerge } from 'tailwind-merge';
 
 interface CommandPaletteProps {
@@ -28,6 +29,8 @@ export default function CommandPalette({ isOpen, onClose, controller }: CommandP
   const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  const focusSearchAfterClose = useRef(false);
+  useBodyScrollLock(isOpen);
 
   useFocusTrap({
     active: isOpen,
@@ -56,7 +59,7 @@ export default function CommandPalette({ isOpen, onClose, controller }: CommandP
         category: 'Action',
         shortcut: '/',
         action: () => {
-          handleFocusSearch();
+          focusSearchAfterClose.current = true;
           onClose();
         },
         icon: <SearchIcon />,
@@ -245,7 +248,7 @@ export default function CommandPalette({ isOpen, onClose, controller }: CommandP
         icon: <DatabaseIcon />,
       },
     ],
-    [modalStore, handleFocusSearch, handleRandomPokemon, handleToggleShiny]
+    [modalStore, onClose, handleRandomPokemon, handleToggleShiny]
   );
 
   const filteredCommands = useMemo(() => {
@@ -286,15 +289,18 @@ export default function CommandPalette({ isOpen, onClose, controller }: CommandP
 
     setQuery('');
     setSelectedIndex(0);
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
   }, [isOpen]);
 
+  // Wait for the trap to restore the invoker and remove background inert.
+  useEffect(() => {
+    if (!isOpen && focusSearchAfterClose.current) {
+      focusSearchAfterClose.current = false;
+      handleFocusSearch();
+    }
+  }, [isOpen, handleFocusSearch]);
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (!filteredCommands.length || e.nativeEvent.isComposing) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setSelectedIndex((prev) => (prev + 1) % filteredCommands.length);

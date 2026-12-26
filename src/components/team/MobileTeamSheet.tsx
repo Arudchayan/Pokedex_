@@ -7,6 +7,7 @@ import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { playUISound } from '../../services/soundService';
 import ReactDOM from 'react-dom';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
 interface MobileTeamSheetProps {
   team: TeamMember[];
@@ -84,16 +85,7 @@ const MobileTeamSheet: React.FC<MobileTeamSheetProps> = ({
     }
   }, [pickerSlot, isOpen]);
 
-  useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
-    return () => {
-      document.body.style.overflow = '';
-    };
-  }, [isOpen]);
+  useBodyScrollLock(isOpen);
 
   // The sheet is display:none at the lg breakpoint; close it instead of
   // leaving focus trapped inside a hidden dialog.

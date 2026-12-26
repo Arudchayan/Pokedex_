@@ -1,29 +1,61 @@
 import React, { useEffect, useState } from 'react';
 import { usePokemon } from '../../context/PokemonContext';
 import { usePokemonStore } from '../../store/usePokemonStore';
+import Modal from '../base/Modal';
+
+const editingSelector =
+  'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"]';
 
 interface KeyboardShortcutsProps {
   onRandom: () => void;
+  isPaletteOpen: boolean;
+  onTogglePalette: () => void;
+  appModalOpen: boolean;
 }
 
-const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({ onRandom }) => {
+const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({
+  onRandom,
+  isPaletteOpen,
+  onTogglePalette,
+  appModalOpen,
+}) => {
   const { theme } = usePokemon();
   const [showHelp, setShowHelp] = useState(false);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Ignore if user is typing in an input
-      const activeElement = document.activeElement as HTMLElement;
+      if (e.defaultPrevented || e.repeat || e.isComposing || e.altKey) return;
+      const paletteKey = e.ctrlKey !== e.metaKey && !e.shiftKey && e.key.toLowerCase() === 'k';
+      if (!paletteKey && (e.ctrlKey || e.metaKey || (e.key !== '?' && !e.shiftKey))) return;
+
+      // Account for lazy app modals before mount and locally managed dialogs.
       if (
-        activeElement &&
-        (activeElement.tagName === 'INPUT' ||
-          activeElement.tagName === 'TEXTAREA' ||
-          activeElement.isContentEditable)
+        appModalOpen ||
+        document.querySelector(
+          'dialog[open], :is([role="dialog"], [role="alertdialog"]):not([aria-hidden="true"], [hidden])'
+        )
+      ) {
+        // Keep the browser search shortcut from stealing dialog focus.
+        if (paletteKey) {
+          e.preventDefault();
+          if (isPaletteOpen && !appModalOpen) onTogglePalette();
+        }
+        return;
+      }
+      if (
+        (e.target instanceof Element && e.target.closest(editingSelector)) ||
+        document.activeElement?.closest(editingSelector)
       ) {
         return;
       }
 
-      if (e.shiftKey) {
+      if (paletteKey) {
+        e.preventDefault();
+        onTogglePalette();
+      } else if (e.key === '?' || (e.shiftKey && e.key === '/')) {
+        e.preventDefault();
+        setShowHelp(true);
+      } else if (e.shiftKey) {
         if (e.key.toLowerCase() === 't') {
           e.preventDefault();
           usePokemonStore.getState().toggleTheme();
@@ -34,77 +66,38 @@ const KeyboardShortcuts: React.FC<KeyboardShortcutsProps> = ({ onRandom }) => {
           e.preventDefault();
           onRandom();
         }
-      } else if (e.key === '?') {
-        e.preventDefault();
-        setShowHelp((prev) => !prev);
-      } else if (e.key === 'Escape') {
-        setShowHelp(false);
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onRandom]);
+  }, [onRandom, isPaletteOpen, onTogglePalette, appModalOpen]);
 
   if (!showHelp) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 backdrop-blur-sm bg-black/50"
-      onClick={() => setShowHelp(false)}
+    <Modal
+      isOpen={showHelp}
+      onClose={() => setShowHelp(false)}
+      title="Keyboard Shortcuts"
+      size="md"
     >
-      <div
-        className={`relative w-full max-w-md rounded-2xl p-6 shadow-2xl border ${
-          theme === 'dark'
-            ? 'bg-slate-900 border-white/10 text-white'
-            : 'bg-white border-slate-200 text-slate-800'
-        }`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <button
-          onClick={() => setShowHelp(false)}
-          className="absolute top-4 right-4 p-1 rounded-full hover:bg-gray-200/20 transition-colors"
-        >
-          <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M6 18L18 6M6 6l12 12"
-            />
-          </svg>
-        </button>
-
-        <h2 className="text-2xl font-bold mb-6 flex items-center gap-2">
-          <svg className="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"
-            />
-          </svg>
-          Keyboard Shortcuts
-        </h2>
-
-        <div className="space-y-3">
-          <ShortcutRow shortcut="Ctrl + K" description="Open Command Palette" theme={theme} />
-          <ShortcutRow shortcut="Shift + T" description="Toggle Dark/Light Theme" theme={theme} />
-          <ShortcutRow shortcut="Shift + S" description="Toggle Shiny Mode" theme={theme} />
-          <ShortcutRow shortcut="Shift + R" description="Open Random Pokemon" theme={theme} />
-          <ShortcutRow shortcut="/" description="Focus Search Bar" theme={theme} />
-          <ShortcutRow shortcut="Esc" description="Close Modals / Clear Selection" theme={theme} />
-          <ShortcutRow shortcut="?" description="Show this Help Modal" theme={theme} />
-        </div>
-
-        <div
-          className={`mt-6 text-xs text-center ${theme === 'dark' ? 'text-slate-500' : 'text-slate-400'}`}
-        >
-          Press <span className="font-mono font-bold bg-gray-500/20 px-1 rounded">Esc</span> to
-          close
-        </div>
+      <div className="space-y-3 text-slate-800 dark:text-white">
+        <ShortcutRow shortcut="Ctrl + K" description="Open Command Palette" theme={theme} />
+        <ShortcutRow shortcut="Shift + T" description="Toggle Dark/Light Theme" theme={theme} />
+        <ShortcutRow shortcut="Shift + S" description="Toggle Shiny Mode" theme={theme} />
+        <ShortcutRow shortcut="Shift + R" description="Open Random Pokemon" theme={theme} />
+        <ShortcutRow shortcut="/" description="Focus Search Bar" theme={theme} />
+        <ShortcutRow shortcut="Esc" description="Close Modals / Clear Selection" theme={theme} />
+        <ShortcutRow shortcut="?" description="Show this Help Modal" theme={theme} />
       </div>
-    </div>
+
+      <div
+        className={`mt-6 text-xs text-center ${theme === 'dark' ? 'text-slate-500' : 'text-slate-400'}`}
+      >
+        Press <span className="font-mono font-bold bg-gray-500/20 px-1 rounded">Esc</span> to close
+      </div>
+    </Modal>
   );
 };
 

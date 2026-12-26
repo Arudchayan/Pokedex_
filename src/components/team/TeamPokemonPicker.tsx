@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import type { PokemonListItem } from '../../types';
 import TypeBadge from '../charts/TypeBadge';
 import Loader from '../shared/Loader';
@@ -61,15 +62,7 @@ const TeamPokemonPicker: React.FC<TeamPokemonPickerProps> = ({
     onEscape: onCancel,
   });
 
-  // Keep the page behind the picker from scrolling while it is open. Restore
-  // whatever the parent dialog had set so nested cleanup stays correct.
-  useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, []);
+  useBodyScrollLock(true);
 
   const normalizedQuery = query.trim().toLowerCase();
 
